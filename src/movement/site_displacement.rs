@@ -97,7 +97,7 @@ pub(crate) fn fly_destinations(state: &GameState, actor: PlayerId, unit: &Unit, 
     let near = crate::grid::nearby_mask(site_sq, terrain.wrap) & !bit(site_sq);
     geometry::squares(near)
         .filter(|&to| {
-            state.sites[usize::from(to)].is_some_and(|site| !site.is_rubble)
+            state.sites[usize::from(to)].is_some()
                 && geometry::may_fly_to(state, unit, Loc { sq: to, region: Region::Surface }, terrain)
         })
         .collect()

@@ -546,16 +546,21 @@ fn avatar_of_air_flies_unit_from_air_site_to_nearby_site() {
     state.sites[0] = Some(Site::played(card("Windmill"), 0, 0));
     let av = state.players[0].avatar_unit_id;
     let foot = put(&mut state, "Foot Soldier", 0, 0, Region::Surface);
+    // Codex, Rubble: "treated the same as any other site".
+    state.sites[5].as_mut().unwrap().is_rubble = true;
 
-    act(
-        &mut state,
-        0,
-        Action::ActivateAbility {
-            source_id: av,
-            ability: Activation::Printed { slot: 0, target_sq: Some(1), target_unit: Some(foot) },
-        },
-    );
-    assert_eq!(unit(&state, foot).sq, 1);
+    for sq in [1, 5] {
+        let mut state = state.clone();
+        act(
+            &mut state,
+            0,
+            Action::ActivateAbility {
+                source_id: av,
+                ability: Activation::Printed { slot: 0, target_sq: Some(sq), target_unit: Some(foot) },
+            },
+        );
+        assert_eq!(unit(&state, foot).sq, sq);
+    }
 }
 
 #[test]

@@ -266,10 +266,10 @@ fn wuthering_heights_flies_a_minion_atop_it_to_a_nearby_site_once_per_turn() {
 
     let offers = expand_actions_with(&state, 0, &registry);
     for unit in [ally, enemy] {
-        for dest in [1, 3, 6] {
+        // Codex, Rubble: "treated the same as any other site". Square 7 holds one.
+        for dest in [1, 3, 6, 7] {
             assert!(offers.contains(&fly(2, unit, dest)), "{unit} to {dest}");
         }
-        assert!(!offers.contains(&fly(2, unit, 7)), "rubble is not a site");
         assert!(!offers.contains(&fly(2, unit, 8)), "a void is not a site");
         assert!(!offers.contains(&fly(2, unit, 4)), "two columns away is not nearby");
         assert!(!offers.contains(&fly(2, unit, 2)));

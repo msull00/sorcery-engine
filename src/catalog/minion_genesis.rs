@@ -148,7 +148,7 @@ pub(crate) fn genesis_choices(state: &GameState, ctx: &EffectCtx) -> Option<Choi
             }
             let in_range = geometry::locations(state, target).any(|at| {
                 (!ignore_regions && at.region==source.region || ignore_regions)
-                    && (!adjacent_site || (adjacent & bit(at.sq)!=0 && state.sites[at.sq as usize].as_ref().is_some_and(|site| !site.is_rubble)))
+                    && (!adjacent_site || (adjacent & bit(at.sq)!=0 && state.sites[at.sq as usize].is_some()))
             });
             if in_range {
                 choices.push(Action::ChooseGenesisTarget { id: Some(target.id), at: None });

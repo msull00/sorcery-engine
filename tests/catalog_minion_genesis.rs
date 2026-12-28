@@ -453,6 +453,8 @@ fn apprentice_wizard_genesis_draws_a_spell() {
 fn lacuna_drags_only_a_weaker_adjacent_minion_across_regions() {
     let mut state = realm();
     state.sites[7] = Some(Site::played(card("Deep Sea"), 0, 7));
+    // Codex, Rubble: "treated the same as any other site".
+    state.sites[5].as_mut().unwrap().is_rubble = true;
     let weak = summon_token_at(&mut state, "Coy Nixie", 1, 7, Region::Underwater).unwrap();
     let other = token(&mut state, "Foot Soldier", 0, 5);
     let equal = token(&mut state, "Hounds of Ondaros", 1, 11);

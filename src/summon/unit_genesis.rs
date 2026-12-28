@@ -157,7 +157,7 @@ pub(crate) fn apply_rule(state: &mut GameState, ctx: &EffectCtx, rule: UnitGenes
             while adj != 0 {
                 let sq = adj.trailing_zeros() as u8;
                 adj &= adj - 1;
-                if state.sites[usize::from(sq)].is_some_and(|s| !s.is_rubble) {
+                if state.sites[usize::from(sq)].is_some() {
                     summon_token(state, card, ctx.controller, sq, Region::Surface);
                 }
             }

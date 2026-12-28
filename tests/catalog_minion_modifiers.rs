@@ -85,6 +85,8 @@ fn cast_minion(state: &mut GameState, player: u8, name: &str, sq: u8) -> u16 {
 fn master_necromancer_summons_skeletons_to_adjacent_sites_only() {
     let mut state = realm();
     state.sites[7] = None;
+    // Codex, Rubble: "treated the same as any other site".
+    state.sites[1].as_mut().unwrap().is_rubble = true;
     let _mn = cast_minion(&mut state, 0, "Master Necromancer", 6);
     let skel = card("Skeleton");
     for sq in [1u8, 5, 11] {

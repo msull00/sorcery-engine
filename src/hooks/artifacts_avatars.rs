@@ -67,7 +67,7 @@ fn avatar_of_air_choices(
     while dests != 0 {
         let sq = dests.trailing_zeros() as u8;
         dests &= dests - 1;
-        if state.sites[usize::from(sq)].is_some_and(|s| !s.is_rubble) {
+        if state.sites[usize::from(sq)].is_some() {
             valid_dests |= bit(sq);
         }
     }
