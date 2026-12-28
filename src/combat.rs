@@ -818,8 +818,7 @@ pub(crate) fn hunt_attack<const TRACE: bool, R: ScriptRegistry>(
     {
         return;
     }
-    crate::catalog::borrowed_abilities::on_attack_declared(state, i);
-    state.units[i].turn_actions |= Unit::ATTACKED;
+    note_attack(state, i);
     let mut battle = Battle::new(
         state,
         attacker,
@@ -830,6 +829,12 @@ pub(crate) fn hunt_attack<const TRACE: bool, R: ScriptRegistry>(
     declare_attack::<TRACE, R>(state, i, battle, registry, trace);
 }
 
+/// Remember that this unit has made an attack this turn, however the attack was chosen.
+fn note_attack(state: &mut GameState, index: usize) {
+    crate::catalog::borrowed_abilities::on_attack_declared(state, index);
+    state.units[index].turn_actions |= Unit::ATTACKED;
+}
+
 pub(crate) fn begin_attack<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     index: usize,
@@ -837,8 +842,7 @@ pub(crate) fn begin_attack<const TRACE: bool, R: ScriptRegistry>(
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) {
-    crate::catalog::borrowed_abilities::on_attack_declared(state, index);
-    state.units[index].turn_actions |= Unit::ATTACKED;
+    note_attack(state, index);
     let attacker = state.units[index];
     let anchor = Loc { sq: attacker.sq, region: attacker.region };
     let Some(at) = attack_location(state, &attacker, anchor, target) else { return };
@@ -1376,6 +1380,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
                     .expect("validated attack location");
                 battle.target = Some(target);
                 battle.response = Response::Stay;
+                note_attack(state, index);
                 declare_attack::<TRACE, R>(state, index, battle, registry, trace);
             } else {
                 offer_intercept(state, attacker_id);

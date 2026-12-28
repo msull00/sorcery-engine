@@ -330,3 +330,41 @@ fn stygian_archers_shot_still_raises_one_skeleton() {
     act(&mut state, 0, Action::ShootRanged { unit_id: archers, direction: CardinalDirection::East });
     assert_eq!(state.units.iter().filter(|unit| unit.card == card("Skeleton")).count(), 1);
 }
+
+// "If Redcap Powries haven't attacked by the end of your turn, they die."
+#[test]
+fn redcap_powries_that_moved_and_then_attacked_live() {
+    let mut state = realm();
+    site(&mut state, "Arid Desert", 8);
+    state.sites[8].as_mut().unwrap().controller = 1;
+    let powries = put(&mut state, "Redcap Powries", 0, 7, Region::Surface);
+    act(&mut state, 0, Action::MoveUnit { unit_id: powries, dest: surface(8) });
+    act(&mut state, 0, Action::ChooseMoveAttack { attacker_id: powries, target: Some(AttackTarget::Site) });
+    if actions(&state, 1).contains(&Action::Defend { units: 0 }) {
+        act(&mut state, 1, Action::Defend { units: 0 });
+    }
+    act(&mut state, 0, Action::EndTurn);
+    assert!(state.unit_index(powries).is_some());
+}
+
+// "After her first attack each turn, Bladedancer may take a step. When she does, she may attack a unit there."
+#[test]
+fn bladedancer_that_moved_and_then_attacked_steps_afterwards() {
+    let mut state = realm();
+    let avatar = state.units.iter().find(|u| u.is_avatar && u.controller == 0).unwrap().id;
+    unit_mut(&mut state, avatar).card = card("Bladedancer");
+    unit_mut(&mut state, avatar).sq = 6;
+    let first = put(&mut state, "Foot Soldier", 1, 7, Region::Surface);
+    put(&mut state, "Foot Soldier", 1, 8, Region::Surface);
+    move_and_attack(&mut state, avatar, 7, first);
+    if actions(&state, 1).contains(&Action::Defend { units: 0 }) {
+        act(&mut state, 1, Action::Defend { units: 0 });
+    }
+    assert!(state.unit_index(first).is_none());
+    let steps = actions(&state, 0);
+    assert!(
+        steps.iter().any(|a| matches!(a, Action::MoveByPath { unit_id, path, .. }
+            if *unit_id == avatar && path.destination() == Some(surface(8)))),
+        "{steps:?}"
+    );
+}
