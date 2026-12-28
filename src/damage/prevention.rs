@@ -5,6 +5,7 @@ use crate::generated_cards::{DEMON_MINION_TYPE, FAERIE_MINION_TYPE, MINION_TYPES
 use crate::engine::PreparedStrike;
 use crate::grid::{Loc, nearby_mask};
 use crate::state::{GameState, PlayerId, Unit};
+use smallvec::SmallVec;
 
 #[path = "../generated/damage_prevention.rs"]
 mod printed;
@@ -79,11 +80,11 @@ impl UnitTraits {
     }
 }
 
-fn active_printed_prevention(unit: &Unit) -> Option<PrintedPrevention> {
+fn active_printed_prevention(state: &GameState, unit: &Unit) -> SmallVec<[PrintedPrevention; 2]> {
     if unit.silenced || unit.is_disabled() {
-        return None;
+        return SmallVec::new();
     }
-    printed::printed_prevention(unit.card)
+    crate::abilities_layer::passives(state, unit).into_iter().filter_map(printed::printed_prevention).collect()
 }
 
 /// Evaluate Lethal at the recipient after replacement and prevention.
@@ -285,32 +286,32 @@ fn prepare_contribution_from(
             immunities |= 1 << state.artifact_controller(artifact).unwrap_or(artifact.owner);
         }
     }
-    let intrinsic = active_printed_prevention(&target);
-    let immune = match intrinsic {
-        Some(PrintedPrevention::ImmuneToDeserts) => {
+    let intrinsic = active_printed_prevention(state, &target);
+    let immune = intrinsic.iter().any(|&rule| match rule {
+        PrintedPrevention::ImmuneToDeserts => {
             source.is_some_and(crate::generated_cards::is_desert_site)
         }
-        Some(PrintedPrevention::ImmuneToFireMagic) => magic && fire,
-        Some(PrintedPrevention::ImmuneToFireDamage) => fire,
-        Some(PrintedPrevention::ImmuneToUnits(filter)) => source_matches(filter),
+        PrintedPrevention::ImmuneToFireMagic => magic && fire,
+        PrintedPrevention::ImmuneToFireDamage => fire,
+        PrintedPrevention::ImmuneToUnits(filter) => source_matches(filter),
         _ => false,
-    };
+    });
     if immune {
         immunities |= 1 << target.controller;
     }
-    let intrinsic = match intrinsic {
-        Some(PrintedPrevention::Reduce(amount)) => amount,
-        _ => 0,
-    };
+    let intrinsic = intrinsic.iter().fold(0, |sum, rule| match rule {
+        PrintedPrevention::Reduce(amount) => sum + amount,
+        _ => sum,
+    });
     let mut reduction = 0;
     for unit in &state.units {
-        match active_printed_prevention(unit) {
-            Some(PrintedPrevention::NearbyImmuneToMagic)
+        for rule in active_printed_prevention(state, unit) { match rule {
+            PrintedPrevention::NearbyImmuneToMagic
                 if magic && geometry::in_proximity(state, &target, unit, true) =>
             {
                 immunities |= 1 << unit.controller;
             }
-            Some(PrintedPrevention::NearbyAlliesImmuneToUnits { source, faeries_only })
+            PrintedPrevention::NearbyAlliesImmuneToUnits { source, faeries_only }
                 if unit.controller == target.controller
                     && (!faeries_only || (!target.is_avatar && state.effective_minion_types(&target) & FAERIE_MINION_TYPE != 0))
                     && geometry::in_proximity(state, &target, unit, true)
@@ -318,14 +319,14 @@ fn prepare_contribution_from(
             {
                 immunities |= 1 << unit.controller;
             }
-            Some(PrintedPrevention::ReduceNearbyAllied(amount))
+            PrintedPrevention::ReduceNearbyAllied(amount)
                 if unit.controller == target.controller
                     && geometry::in_proximity(state, &target, unit, true) =>
             {
                 reduction += amount;
             }
             _ => {}
-        }
+        } }
     }
     let per_ally = state.immediate_magic.prevention_per_ally[usize::from(target.controller)];
     if per_ally > 0 {
@@ -512,10 +513,7 @@ fn ready_bearer(state: &GameState, unit: &Unit) -> Option<PlayerId> {
 }
 
 fn printed_ready(state: &GameState, unit: &Unit) -> bool {
-    matches!(
-        active_printed_prevention(unit),
-        Some(PrintedPrevention::PreventFirstDamageEachTurn)
-    ) && !state.prevention_used(unit.id, PreventionKind::Printed, state.turn)
+    active_printed_prevention(state, unit).iter().any(|rule| matches!(rule, PrintedPrevention::PreventFirstDamageEachTurn)) && !state.prevention_used(unit.id, PreventionKind::Printed, state.turn)
 }
 
 fn prevention(

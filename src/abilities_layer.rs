@@ -8,6 +8,7 @@
 //! * Activated abilities use a read-only host with a different printed definition.
 //!   No realm projection or recursive expansion is needed for discovery.
 //! * Start and end of turn triggers and Deathrites: collected once per card in `cards`.
+//! * Passive power, movement, range, damage prevention and thresholds: `passives`.
 //! * Keywords: `granted_keywords` adds the printed keywords of every borrowed card.
 
 use crate::cards::CardId;
@@ -124,6 +125,17 @@ pub fn cards(state: &GameState, unit: &Unit) -> CardList {
     out.push(unit.card);
     out.extend(granted(state, unit));
     out
+}
+
+/// `cards`, without the search when nothing can be borrowed. For passive abilities read often.
+#[inline]
+pub(crate) fn passives(state: &GameState, unit: &Unit) -> CardList {
+    if may_borrow(state, unit) {
+        return cards(state, unit);
+    }
+    let mut own = CardList::new();
+    own.push(unit.card);
+    own
 }
 
 /// Check source membership, including grants. Callers decide when a printed ability is active.

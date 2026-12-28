@@ -2128,9 +2128,12 @@ impl GameState {
         }
         for unit in &self.units {
             if unit.controller == player && !unit.is_disabled() && !unit.silenced
-                && let Some(bonus) = affinity_bonus(unit.card).or_else(|| unit.card.site_transform().map(|_| unit.card.def().thresholds))
             {
-                th.add(bonus);
+                for card in crate::abilities_layer::passives(self, unit) {
+                    if let Some(bonus) = affinity_bonus(card).or_else(|| card.site_transform().map(|_| card.def().thresholds)) {
+                        th.add(bonus);
+                    }
+                }
             }
         }
         for artifact in &self.artifacts {

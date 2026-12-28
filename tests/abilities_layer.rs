@@ -1058,3 +1058,62 @@ fn hostile_fight_checks_each_target_before_either_unit_strikes() {
         assert!(!actions(&state, 0).contains(&lies(lord)));
     }
 }
+
+// --- Borrowed passive abilities ---
+
+fn wear(name: &str) -> (GameState, u16) {
+    let mut state = imposter_realm(&[name]);
+    let av = avatar(&state, 0);
+    let mask = mask_action(&state, 0);
+    act(&mut state, 0, mask);
+    (state, av)
+}
+
+#[test]
+fn an_imposter_wearing_avatar_of_earth_grows_with_each_nearby_earth_site() {
+    let mut state = imposter_realm(&["Avatar of Earth"]);
+    let av = avatar(&state, 0);
+    let sq = unit(&state, av).sq;
+    for site in state.sites.iter_mut() {
+        *site = None;
+    }
+    state.sites[usize::from(sq)] = Some(Site::played(card("Valley"), 0, sq));
+    state.sites[usize::from(sq) + 1] = Some(Site::played(card("Aqueduct"), 0, sq + 1));
+    let before = state.unit_power(&unit(&state, av));
+    sorcery_engine::abilities_layer::grant_abilities(
+        &mut state, av, card("Avatar of Earth"), sorcery_engine::abilities_layer::GrantDuration::Mask,
+    );
+    assert_eq!(state.unit_power(&unit(&state, av)), before + 2);
+}
+
+#[test]
+fn an_imposter_wearing_ironclad_takes_two_less_damage() {
+    let (mut state, av) = wear("Ironclad");
+    let life = unit(&state, av).life;
+    sorcery_engine::effects::deal_damage_to_unit_id(&mut state, av, 3);
+    assert_eq!(unit(&state, av).life, life - 1);
+}
+
+#[test]
+fn an_imposter_wearing_elementalist_has_one_more_of_each_element() {
+    let state = imposter_realm(&["Elementalist"]);
+    let before = state.thresholds_of(0);
+    let (state, _) = wear("Elementalist");
+    let after = state.thresholds_of(0);
+    assert_eq!(
+        (after.air, after.earth, after.fire, after.water),
+        (before.air + 1, before.earth + 1, before.fire + 1, before.water + 1)
+    );
+}
+
+#[test]
+fn the_dragonlord_borrows_movement_and_immunity() {
+    let mut state = dragonlord_realm("Adtonitum");
+    let av = avatar(&state, 0);
+    let before = state.movement_range(&unit(&state, av));
+    let borrow = dragonlord_action(&state);
+    act(&mut state, 0, borrow);
+    assert_eq!(state.movement_range(&unit(&state, av)), before + 1);
+    pass_turn(&mut state);
+    assert_eq!(state.movement_range(&unit(&state, av)), before, "only this turn");
+}
