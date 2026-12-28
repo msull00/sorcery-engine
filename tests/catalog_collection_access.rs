@@ -336,6 +336,30 @@ fn silver_bullet_taps_and_sacrifices_for_an_exceptional_collection_spell() {
     assert!(state.units.iter().any(|unit| unit.card == card("Kite Archer")));
 }
 
+// Bureau of Occult Control: "Players must pay (2) to access a collection or cemetery." The FAQ has
+// it paid when the ability is used, as a separate cost.
+#[test]
+fn toolbox_and_silver_bullet_pay_the_bureau_when_used() {
+    for (artifact, spell, cost) in [("Toolbox", "Bosk Troll", 2), ("Silver Bullet", "Kite Archer", 3)] {
+        let (mut state, bearer, id) = toolbox_realm(artifact);
+        state.sites[19] = Some(Site::played(card("Bureau of Occult Control"), 1, 19));
+        let mana = state.available_mana(0);
+        let mut poor = state.clone();
+        for sq in [0, 1, 3, 4, 5, 6, 7, 8, 9] {
+            poor.sites[sq] = None;
+        }
+        assert_eq!(poor.available_mana(0), 1);
+        assert!(!ability_offered(&poor, 0, id), "{artifact}");
+
+        activate(&mut state, id);
+        assert_eq!(state.available_mana(0), mana - 2, "{artifact}");
+        act(&mut state, 0, Action::DrawFromCollection { card: card(spell) });
+        let casts = collection_casts(&state, bearer);
+        act(&mut state, 0, casts[0]);
+        assert_eq!(state.available_mana(0), mana - 2 - cost, "{artifact}");
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Duplicator
 // ---------------------------------------------------------------------------

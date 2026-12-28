@@ -389,6 +389,9 @@ pub(crate) fn offer_artifact_abilities(
     if exceptional && !crate::catalog::artifacts_avatars::can_tap_unit(state, &bearer) {
         return;
     }
+    if state.available_mana(player) < u16::from(crate::collection::access_cost(state)) {
+        return;
+    }
     emit(Action::ActivateAbility {
         source_id: artifact.id,
         ability: Activation::Printed { slot: 0, target_sq: None, target_unit: None },
@@ -401,6 +404,11 @@ pub(crate) fn activate_artifact_ability(
     slot: usize,
     exceptional: bool,
 ) -> Result<(), &'static str> {
+    // Bureau of Occult Control: access is paid for in advance, apart from the spell's own cost.
+    let access = u16::from(crate::collection::access_cost(state));
+    if state.available_mana(player) < access {
+        return Err("not enough mana to access collection");
+    }
     let bearer = state.artifacts[slot].carried_by.expect("validated bearer");
     if exceptional {
         let index = state.unit_index(bearer).expect("validated bearer");
@@ -409,6 +417,7 @@ pub(crate) fn activate_artifact_ability(
     // Sacrifice is the cost.
     remove_artifact_at(state, slot, ArtifactDestination::Cemetery, ArtifactOrder::KeepOrder)
         .map_err(|_| "artifact could not be sacrificed")?;
+    state.record_mana_spent(player, access);
     open_prompt(state, CollectionPrompt::CollectionSpell { player, bearer, exceptional });
     Ok(())
 }
