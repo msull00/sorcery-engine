@@ -89,6 +89,22 @@ fn trace_site_entry<const TRACE: bool>(site: Site, trace: &mut Vec<TraceHit>) {
     }
 }
 
+/// The sites whose granted ability would damage `unit` as it enters, so its route matters.
+pub(crate) fn damaging_sites(state: &GameState, unit: &Unit) -> u32 {
+    if !state.units.iter().any(|other| is_druid(other) && other.flipped && other.controller != unit.controller) {
+        return 0;
+    }
+    state
+        .sites
+        .iter()
+        .flatten()
+        .filter(|site| {
+            let at = Loc { sq: site.sq, region: unit.region };
+            site_entry_damage(state, **site, unit.id, None, at).is_some()
+        })
+        .fold(0, |mask, site| mask | bit(site.sq))
+}
+
 pub(crate) fn site_entry_damage(
     state: &GameState, site: Site, id: u16, from: Option<Loc>, to: Loc,
 ) -> Option<i16> {

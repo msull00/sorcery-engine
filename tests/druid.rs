@@ -1,8 +1,9 @@
 use sorcery_engine::actions::expand_actions_without_hooks;
 use sorcery_engine::cards::{Elements, card_by_name};
 use sorcery_engine::effects::summon_token_at;
-use sorcery_engine::engine::{Action, DeckSpec, apply_action_with, create_game_with_first};
-use sorcery_engine::grid::Region;
+use sorcery_engine::engine::{Action, Activation, DeckSpec, apply_action_with, create_game_with_first};
+use sorcery_engine::grid::{Loc, Region};
+use sorcery_engine::movement::MovePath;
 use sorcery_engine::state::{Artifact, GameState, Phase, Site};
 use sorcery_engine::StaticScriptRegistry;
 
@@ -146,4 +147,33 @@ fn tawny_waits_until_the_played_sites_genesis_choices_finish() {
     }
     assert_eq!(tawny(&state, 0).len(), 1);
     assert_eq!(tawny(&state, 0)[0].sq, origin);
+}
+
+// Nearby allied sites have "Whenever an enemy enters here, it takes 1 damage." A minion that takes 2
+// steps chooses its route, so it can go around those sites.
+#[test]
+fn a_mover_can_choose_a_route_around_the_flipped_druids_sites() {
+    let mut state = game(0, 0, 5);
+    for sq in 0..20 {
+        state.sites[sq as usize] = Some(Site::played(card_by_name("Valley").unwrap(), 0, sq));
+    }
+    let druid = state.avatar_of(0).unwrap().id;
+    let slot = state.unit_index(druid).unwrap();
+    state.units[slot].sq = 8;
+    act(&mut state, 0, Action::activate(druid, Activation::SummonCompanion));
+    let courser = summon_token_at(&mut state, "Fine Courser", 1, 12, Region::Surface).unwrap();
+    let slot = state.unit_index(courser).unwrap();
+    state.units[slot].entered_turn = 1;
+    state.active_player = 1;
+    state.turn = 6;
+
+    let actions = expand_actions_without_hooks(&state, 1);
+    for (via, survives) in [(11, true), (7, false)] {
+        let steps = [via, 6].map(|sq| Loc { sq, region: Region::Surface });
+        let route = Action::MoveByPath { unit_id: courser, path: MovePath::from_steps(&steps).unwrap(), attack: None };
+        assert!(actions.contains(&route), "no route through {via}");
+        let mut state = state.clone();
+        act(&mut state, 1, route);
+        assert_eq!(state.unit_index(courser).is_some(), survives, "through {via}");
+    }
 }

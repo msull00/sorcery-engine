@@ -578,7 +578,7 @@ fn offer_movement<R: ScriptRegistry>(
             && (start.region == Region::Surface || masks[Region::Surface as usize] != 0);
         let path_matters = (range > 1
             && (may_trigger_submerge
-                || movement_hooks & masks.iter().fold(bit(start.sq), |all, squares| all | squares) != 0))
+                || (movement_hooks | crate::catalog::druid::damaging_sites(state, unit)) & masks.iter().fold(bit(start.sq), |all, squares| all | squares) != 0))
             || crate::catalog::artifacts_avatars::undead_in_arcade_row(state, unit)
             || crate::catalog::site_triggers::updraft_ridge_in(
                 state, unit, bit(start.sq) | masks[Region::Surface as usize],
