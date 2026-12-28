@@ -231,13 +231,34 @@ fn thundering_giant_teleports() {
     assert!(unit(&state, other).tapped);
 }
 
+// Codex, Moving to a Specific Location: "the controller of the effect must specify a path that is the
+// fewest possible steps to the destination. If there are multiple equally short paths, the controller
+// chooses." Each site on the way is entered.
 #[test]
-fn vesper_swarm_flies() {
-    let mut state = realm("Sorcerer");
-    site(&mut state, "Troll Bridge", 1, 11);
-    let swarm = put(&mut state, "Vesper Swarm", 0, 1);
-    let wounded = put(&mut state, "Autumn Unicorn", 1, 11);
-    unit_mut(&mut state, wounded).damage = 1;
-    printed(&mut state, swarm, Some(11), Some(wounded));
-    bridge_strikes(&mut state, swarm);
+fn vesper_swarm_flies_by_a_route_its_controller_chooses() {
+    let mut start = realm("Sorcerer");
+    let swarm = put(&mut start, "Vesper Swarm", 0, 1);
+    let wounded = put(&mut start, "Autumn Unicorn", 1, 11);
+    unit_mut(&mut start, wounded).damage = 1;
+    let through = |action: &Action| match action {
+        Action::MoveByPath { unit_id, path, attack: None } if *unit_id == swarm => {
+            path.steps().map(|step| step.sq).collect::<Vec<_>>()
+        }
+        _ => panic!("only routes are offered: {action:?}"),
+    };
+    for (bridge, stops) in [(6, true), (5, false), (11, true)] {
+        let mut state = start.clone();
+        site(&mut state, "Troll Bridge", 1, bridge);
+        printed(&mut state, swarm, Some(11), Some(wounded));
+        let routes = actions(&state, 0);
+        let mut squares: Vec<_> = routes.iter().map(through).collect();
+        squares.sort();
+        assert_eq!(squares, [[5, 11], [6, 11], [7, 11]]);
+        let middle = routes.into_iter().find(|route| through(route)[0] == 6).unwrap();
+        act(&mut state, 0, middle);
+        if stops {
+            bridge_strikes(&mut state, swarm);
+        }
+        assert_eq!(unit(&state, swarm).sq, 11, "bridge at {bridge}");
+    }
 }

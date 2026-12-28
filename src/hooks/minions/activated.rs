@@ -546,11 +546,9 @@ fn resolve_for(state: &mut GameState, ctx: &EffectCtx, input: Activation, effect
         }
         UnitActivated::FlyToWoundedMinion => {
             if let Some(uid) = ctx.source_unit
-                && let Some(tid) = ctx.target_unit
-                && let Some(ti) = state.unit_index(tid)
+                && let Some(target) = ctx.target_unit
             {
-                let dest = Loc { sq: state.units[ti].sq, region: state.units[ti].region };
-                crate::catalog::forced_travel::queue_landing(state, uid, dest, None);
+                crate::catalog::minion_flights::fly_to(state, ctx.controller, uid, target);
             }
         }
     }

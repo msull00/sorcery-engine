@@ -11,7 +11,7 @@ use crate::ecs::geometry;
 use crate::generated_rule_permissions::{EncounterGenesis::*, EndMovement::*, UnitAction::*, UnitResponse::*};
 use crate::effects::{EffectCtx, HookKind, ScriptRegistry, TraceHit};
 use crate::engine::{Action, PromptReply, check_state_based_with, CemeteryCard, Activation};
-use crate::movement::forced::{ForcedMovement, Leg, Tail, shortest_routes};
+use crate::movement::forced::{ForcedMovement, Leg, Tail, own_shortest_routes, shortest_routes};
 use crate::generated_cards::{DEMON_MINION_TYPE, SPIRIT_MINION_TYPE};
 use crate::grid::{CardinalDirection, Loc, Region, bit, nearby_mask};
 use crate::movement::MovePath;
@@ -66,6 +66,8 @@ pub(crate) enum Prompt {
     ImpFighter { player: PlayerId, at: Loc, first: Option<u16> },
     Contact { player: PlayerId, source: u16, rule: &'static Contact },
     Route { player: PlayerId, source: u16, target: u16, rule: &'static Contact },
+    /// Vesper Swarm: the route to the minion it flies to.
+    Fly { player: PlayerId, source: u16, target: u16 },
     /// Hotwheel: the unit to strike at the location it just entered, with `left` steps to go.
     HotwheelStrike { player: PlayerId, source: u16, left: u8 },
     /// Lord of Greed: the artifact to snatch.
@@ -86,6 +88,7 @@ impl AccessPayload for Prompt {
             | Self::ImpFighter { player, .. }
             | Self::Contact { player, .. }
             | Self::Route { player, .. }
+            | Self::Fly { player, .. }
             | Self::HotwheelStrike { player, .. }
             | Self::Snatch { player, .. }
             | Self::Haunt { player, .. }
@@ -120,11 +123,9 @@ impl AccessPayload for Prompt {
                 }
                 if rule.optional { offer(Action::ChooseEntity { entity_id: None }); }
             }
-            Self::Route { source, target, .. } => {
-                if let Some(dest) = unit_at(state, target) {
-                    for path in shortest_routes(state, source, dest) {
-                        offer(Action::MoveByPath { unit_id: source, path, attack: None });
-                    }
+            Self::Route { source, target, .. } | Self::Fly { source, target, .. } => {
+                for path in flights(state, source, target) {
+                    offer(Action::MoveByPath { unit_id: source, path, attack: None });
                 }
             }
             Self::HotwheelStrike { source, .. } => {
@@ -288,6 +289,29 @@ fn fight<const TRACE: bool, R: ScriptRegistry>(
 use crate::generated_rule_permissions::resolution::{Contact, ContactEffect, Participants, Program, Travel};
 use crate::ecs::attachment::UnitTransport;
 
+/// The routes by which `source` can fly to `target`. Codex, Moving to a Specific Location: the
+/// fewest possible steps, and its controller chooses between equal routes.
+fn flights(state: &GameState, source: u16, target: u16) -> Vec<MovePath> {
+    let mut routes = unit_at(state, target)
+        .map_or_else(Vec::new, |dest| own_shortest_routes(state, source, dest, |_| true));
+    routes.retain(|route| !route.is_empty());
+    routes
+}
+
+fn fly(player: PlayerId, source: u16, path: MovePath, dest: Loc) -> ForcedMovement {
+    ForcedMovement::new(player, [Leg { id: source, path: Some(path), dest, own_step: true }], Tail::None)
+}
+
+/// Vesper Swarm: fly to a minion, by the route its controller chooses.
+pub(crate) fn fly_to(state: &mut GameState, player: PlayerId, source: u16, target: u16) {
+    let Some(dest) = unit_at(state, target) else { return };
+    match flights(state, source, target)[..] {
+        [] => {}
+        [route] => crate::catalog::forced_travel::queue(state, fly(player, source, route, dest)),
+        _ => open(state, Prompt::Fly { player, source, target }),
+    }
+}
+
 fn contact_targets(state: &GameState, player: PlayerId, source: u16, rule: &Contact) -> SmallVec<[u16; 8]> {
     let Some(actor) = state.live_unit(source) else { return SmallVec::new() };
     state.units.iter().filter(|unit| {
@@ -301,7 +325,7 @@ fn contact_targets(state: &GameState, player: PlayerId, source: u16, rule: &Cont
             Participants::OtherHere => together,
         };
         eligible && rule.select.visible(state, &actor, unit) && match rule.travel {
-            Travel::FlyTo => !together && !shortest_routes(state, source, here(unit)).is_empty(),
+            Travel::FlyTo => !together && !flights(state, source, unit.id).is_empty(),
             Travel::AlreadyHere => together,
             Travel::PullHere => true,
         }
@@ -341,14 +365,15 @@ fn meet<const TRACE: bool, R: ScriptRegistry>(
         Travel::FlyTo => (source, here(&unit)),
         Travel::PullHere => (target, here(&actor)),
     };
-    let routes = shortest_routes(state, mover, dest);
+    let own_flight = rule.travel == Travel::FlyTo;
+    let routes = if own_flight { flights(state, source, target) } else { shortest_routes(state, mover, dest) };
     let Some(&route) = routes.first() else { return };
-    if routes.len() > 1 && rule.travel == Travel::FlyTo {
+    if routes.len() > 1 && own_flight {
         open(state, Prompt::Route { player, source, target, rule });
         return;
     }
     let after = AfterMove::Contact { source, target, mover, effect: rule.then };
-    follow_route::<TRACE, R>(state, player, mover, route, after, registry, trace);
+    follow_route::<TRACE, R>(state, player, mover, route, own_flight, after, registry, trace);
 }
 
 fn follow_route<const TRACE: bool, R: ScriptRegistry>(
@@ -356,6 +381,7 @@ fn follow_route<const TRACE: bool, R: ScriptRegistry>(
     player: PlayerId,
     mover: u16,
     path: MovePath,
+    own_step: bool,
     arrival: AfterMove,
     registry: &R,
     trace: &mut Vec<TraceHit>,
@@ -364,7 +390,7 @@ fn follow_route<const TRACE: bool, R: ScriptRegistry>(
     if state.unit_index(mover).is_none() {
         return;
     }
-    let leg = Leg { id: mover, path: Some(path), dest, own_step: false };
+    let leg = Leg { id: mover, path: Some(path), dest, own_step };
     ForcedMovement::new(player, [leg], Tail::MinionFlight(arrival))
         .run::<TRACE, R>(state, registry, trace);
 }
@@ -1043,10 +1069,15 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
         (Prompt::Contact { .. }, Action::ChooseEntity { entity_id: None }) => {}
         (Prompt::Route { player, source, target, rule }, Action::MoveByPath { path, .. }) => {
             if contact_targets(state, player, source, rule).contains(&target)
-                && unit_at(state, target).is_some_and(|dest| shortest_routes(state, source, dest).contains(&path))
+                && flights(state, source, target).contains(&path)
             {
                 let after = AfterMove::Contact { source, target, mover: source, effect: rule.then };
-                follow_route::<TRACE, R>(state, player, source, path, after, registry, trace);
+                follow_route::<TRACE, R>(state, player, source, path, true, after, registry, trace);
+            }
+        }
+        (Prompt::Fly { player, source, target }, Action::MoveByPath { path, .. }) => {
+            if let Some(dest) = unit_at(state, target) {
+                fly(player, source, path, dest).run::<TRACE, R>(state, registry, trace);
             }
         }
         (Prompt::HotwheelStrike { source, left, .. }, Action::ChooseEntity { entity_id: Some(id) }) => {

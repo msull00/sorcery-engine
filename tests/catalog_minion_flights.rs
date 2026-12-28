@@ -356,14 +356,14 @@ fn imp_cannot_target_a_location_in_another_region() {
 #[test]
 fn angel_flies_to_a_weaker_ally_and_wards_it() {
     let mut state = realm();
-    let weak = put(&mut state, "Eltham Townsfolk", 0, 9, Region::Surface);
+    let weak = put(&mut state, "Eltham Townsfolk", 0, 7, Region::Surface);
     let equal = put(&mut state, "Bosk Troll", 0, 8, Region::Surface);
     let stronger = put(&mut state, "Gyre Hippogriffs", 0, 14, Region::Surface);
     let enemy = put(&mut state, "Foot Soldier", 1, 13, Region::Surface);
     let angel = cast_minion_anywhere(&mut state, 0, "Guardian Angel", 6);
     let _ = (equal, stronger, enemy);
     assert!(!state.has_pending_response(), "the Townsfolk is the only weaker ally");
-    assert_eq!(square(&state, angel), 9, "flew to the weaker ally");
+    assert_eq!(square(&state, angel), 7, "flew to the weaker ally");
     assert!(unit(&state, weak).ward, "and warded it");
     assert!(!unit(&state, angel).ward);
 }
@@ -381,13 +381,25 @@ fn angel_offers_every_weaker_ally_and_never_a_stronger_or_enemy_one() {
     assert!(!offers.contains(&choose(Some(equal))), "power 3 is not weaker than 3");
     assert!(!offers.contains(&choose(Some(enemy))), "allied minions only");
     act(&mut state, 0, choose(Some(far)));
-    assert!(state.has_pending_response(), "two equally short routes to square 14 remain to choose between");
+    assert!(state.has_pending_response(), "equally short routes to square 14 remain to choose between");
     let routes = actions(&state, 0);
     assert!(routes.iter().all(|a| matches!(a, Action::MoveByPath { unit_id, .. } if *unit_id == angel)));
     act(&mut state, 0, routes[0]);
     assert_eq!(square(&state, angel), 14);
     assert!(unit(&state, far).ward);
     assert!(!unit(&state, near).ward);
+}
+
+// Codex, Airborne: "When taking a step, it may move diagonally." Moving to a Specific Location: the
+// path has "the fewest possible steps".
+#[test]
+fn angel_flies_diagonally_in_1_step() {
+    let mut state = realm();
+    let weak = put(&mut state, "Eltham Townsfolk", 0, 12, Region::Surface);
+    let angel = cast_minion_anywhere(&mut state, 0, "Guardian Angel", 6);
+    assert!(!state.has_pending_response(), "1 diagonal step is the only shortest route");
+    assert_eq!(square(&state, angel), 12);
+    assert!(unit(&state, weak).ward);
 }
 
 #[test]

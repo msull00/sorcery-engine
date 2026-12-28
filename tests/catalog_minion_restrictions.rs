@@ -573,6 +573,9 @@ fn southpaw_dyrodor_stiff_pitch_witch_nimbus_jinn_and_vesper_swarm() {
         },
     )
     .unwrap();
+    let route = expand_actions_with(&state, 0, &StaticScriptRegistry::build())[0];
+    assert!(matches!(route, Action::MoveByPath { unit_id, .. } if unit_id == vesper));
+    apply(&mut state, 0, route).unwrap();
     assert_eq!(state.units[state.unit_index(vesper).unwrap()].sq, 11);
 
     // Stiff-pitch Witch banishes dead minion to deal 2 damage up to 3 steps away.

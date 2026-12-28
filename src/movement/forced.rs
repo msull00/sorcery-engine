@@ -7,7 +7,7 @@ use std::collections::VecDeque;
 use crate::ecs::geometry;
 use crate::effects::{ScriptRegistry, TraceHit};
 use crate::grid::{Loc, NUM_SQUARES, TerrainMasks, adjacent_mask, bit};
-use crate::movement::{MovePath, Walk, protected_from_forced_move};
+use crate::movement::{MovePath, Walk, location_key, protected_from_forced_move, steps_from};
 use crate::state::{GameState, Phase, PlayerId, Unit};
 
 #[cfg_attr(not(test), allow(dead_code))]
@@ -66,6 +66,42 @@ pub(crate) fn shortest_routes(state: &GameState, id: u16, dest: Loc) -> Vec<Move
     let mut routes = Vec::new();
     let mut reversed = vec![dest.sq];
     collect_routes(&before, start, &mut reversed, &mut routes);
+    routes
+}
+
+/// Every route with the fewest steps by which the unit takes itself to `dest`, with its own ways of
+/// moving, such as an Airborne unit's diagonal steps. Its movement allowance doesn't apply. Holds 1
+/// empty route when the unit is already there. `allowed` limits the locations it may pass.
+pub(crate) fn own_shortest_routes(
+    state: &GameState, id: u16, dest: Loc, allowed: impl Fn(Loc) -> bool,
+) -> Vec<MovePath> {
+    let mut routes = Vec::new();
+    let Some(unit) = state.live_unit(id) else { return routes };
+    let terrain = state.terrain_masks();
+    let start = at(&unit);
+    let mut distance = [usize::MAX; NUM_SQUARES * 4];
+    distance[location_key(start)] = 0;
+    let mut queue = VecDeque::from([(start, MovePath::default())]);
+    while let Some((here, path)) = queue.pop_front() {
+        if here == dest {
+            routes.push(path);
+            continue;
+        }
+        if !routes.is_empty() {
+            continue;
+        }
+        let placed = geometry::at_anchor(&unit, here);
+        for next in steps_from(state, &placed, terrain).filter(|&next| allowed(next)) {
+            let known = &mut distance[location_key(next)];
+            if *known < path.len() + 1 {
+                continue;
+            }
+            if let Some(path) = path.append(next) {
+                *known = path.len();
+                queue.push_back((next, path));
+            }
+        }
+    }
     routes
 }
 

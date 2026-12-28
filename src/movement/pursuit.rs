@@ -1,12 +1,12 @@
 //! Resolve water pursuit before continuing the interrupted basic move.
 use crate::engine::PromptReply;
-use super::{MovePath, location_key, shot::Path, steps_from};
+use super::{MovePath, shot::Path};
 use crate::{
     ecs::geometry,
     effects::{ScriptRegistry, TraceHit},
     engine::Action,
-    movement::forced::{ForcedMovement, Leg, Tail},
-    grid::{Loc, NUM_SQUARES, Region},
+    movement::forced::{ForcedMovement, Leg, Tail, own_shortest_routes},
+    grid::{Loc, Region},
     state::{GameState, Phase, PlayerId},
 };
 use std::collections::VecDeque;
@@ -64,46 +64,11 @@ fn present(s: &GameState, id: u16, at: Loc) -> bool {
         .is_some_and(|i| s.units[i].is_alive() && geometry::occupies(s, &s.units[i], at))
 }
 fn shortest(s: &GameState, t: Trigger) -> Vec<MovePath> {
-    let mut paths = vec![];
-    let Some(i) = s.unit_index(t.source) else {
-        return paths;
-    };
-    let u = &s.units[i];
-    if !u.is_alive() || !present(s, t.target, t.at) {
-        return paths;
+    if !present(s, t.target, t.at) {
+        return vec![];
     }
-    let terrain = s.terrain_masks();
-    let start = Loc {
-        sq: u.sq,
-        region: u.region,
-    };
-    let mut distance = [usize::MAX; NUM_SQUARES * 4];
-    distance[location_key(start)] = 0;
-    let mut q = VecDeque::from([(start, MovePath::default())]);
-    while let Some((here, path)) = q.pop_front() {
-        if here == t.at {
-            paths.push(path);
-            continue;
-        }
-        if !paths.is_empty() {
-            continue;
-        }
-        let placed = geometry::at_anchor(u, here);
-        for next in steps_from(s, &placed, terrain) {
-            if terrain.water & (1 << next.sq) == 0 {
-                continue;
-            }
-            let d = &mut distance[location_key(next)];
-            if *d < path.len() + 1 {
-                continue;
-            }
-            if let Some(p) = path.append(next) {
-                *d = p.len();
-                q.push_back((next, p));
-            }
-        }
-    }
-    paths
+    let water = s.terrain_masks().water;
+    own_shortest_routes(s, t.source, t.at, |step| water & (1 << step.sq) != 0)
 }
 pub(crate) fn waiting(s: &GameState) -> bool {
     s.pursuit
