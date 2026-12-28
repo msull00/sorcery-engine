@@ -6,7 +6,9 @@ use sorcery_engine::cards::{CardId, card_by_name};
 use sorcery_engine::effects::summon_token_at;
 use sorcery_engine::engine::{
     Action,
+    Activation,
     DeckSpec,
+    HandChoice,
     apply_action_with,
     check_state_based,
     create_game_in_format,
@@ -55,6 +57,11 @@ fn put(state: &mut GameState, name: &str, owner: u8, sq: u8, region: Region) -> 
     let id = summon_token_at(state, name, owner, sq, region).unwrap();
     unit_mut(state, id).entered_turn = 1;
     id
+}
+
+fn site(state: &mut GameState, name: &str, sq: u8) {
+    let owner = state.sites[usize::from(sq)].map_or(0, |site| site.controller);
+    state.sites[usize::from(sq)] = Some(Site::played(card(name), owner, sq));
 }
 
 fn actions(state: &GameState, player: u8) -> Vec<Action> {
@@ -116,4 +123,24 @@ fn stone_gaze_gorgons_disable_tapped_minions_and_spare_one_that_is_moving() {
         .expect("a mover may decline to attack");
     act(&mut state, 0, stay);
     assert!(unit(&state, mover).is_disabled(), "at rest again");
+}
+
+// An Avatar is an ally, and a thrown unit enters the site where it lands.
+#[test]
+fn siege_giant_throws_its_avatar_and_the_landing_enters_the_site() {
+    let mut state = realm();
+    site(&mut state, "Troll Bridge", 13);
+    let giant = put(&mut state, "Siege Giant", 0, 7, Region::Surface);
+    let avatar = state.players[0].avatar_unit_id;
+    unit_mut(&mut state, avatar).sq = 7;
+    let life = unit(&state, avatar).life;
+    act(&mut state, 0, Action::ActivateAbility {
+        source_id: giant,
+        ability: Activation::ThrowUnit { unit_id: avatar, sq: 13 },
+    });
+    assert_eq!(unit(&state, avatar).sq, 13);
+    if state.has_pending_response() {
+        act(&mut state, 0, Action::ChooseHandCard { choice: HandChoice::DeclineDiscard });
+    }
+    assert_eq!(unit(&state, avatar).life, life - 3, "Troll Bridge deals its damage");
 }

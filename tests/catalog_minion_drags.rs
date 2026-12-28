@@ -2112,13 +2112,14 @@ fn siege_giant_throws_a_weaker_ally_here_to_a_nearby_location_once_per_turn() {
 }
 
 #[test]
-fn siege_giant_cannot_throw_enemies_avatars_or_disabled_itself() {
+fn siege_giant_throws_its_avatar_but_not_enemies_or_while_disabled() {
     let (mut state, giant, _, _) = giant_realm();
     let foe = put(&mut state, "Foot Soldier", 1, 7, Region::Surface);
     let av = avatar(&state, 0);
     unit_mut(&mut state, av).sq = 7;
     let offered = abilities(&state, 0, giant);
-    assert!(!offered.iter().any(|a| matches!(a, Action::ActivateAbility { ability: Activation::ThrowUnit { unit_id: id, .. }, .. } if *id == foe || *id == av)));
+    assert!(!offered.iter().any(|a| matches!(a, Action::ActivateAbility { ability: Activation::ThrowUnit { unit_id: id, .. }, .. } if *id == foe)));
+    assert!(offered.contains(&throw(giant, av, 13)), "an Avatar is an ally");
     unit_mut(&mut state, giant).disabled = true;
     assert!(abilities(&state, 0, giant).is_empty());
 }

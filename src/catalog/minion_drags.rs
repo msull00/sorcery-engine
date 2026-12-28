@@ -1126,7 +1126,10 @@ pub(crate) fn activate_ability<const TRACE: bool, R: ScriptRegistry>(
             let turn = state.turn;
             state.minion_drags.throws.retain(|&(_, when)| when == turn);
             state.minion_drags.throws.push((source_id, turn));
-            crate::effects::move_unit_to(state, ally, sq, region);
+            if let Some(slot) = state.unit_index(ally) {
+                let moves = crate::catalog::cage::teleport_unit_with_moves(state, slot, Loc { sq, region });
+                crate::catalog::cage::Arrivals::new(moves).resume::<TRACE, R>(state, registry, trace);
+            }
         }
         Activation::PullUnit { unit_id: victim } => {
             state.units[index].tapped = true;
@@ -1720,7 +1723,7 @@ pub(crate) fn public_hands_in_range(state: &GameState) -> [bool; 2] {
 
 // --- Siege Giant ---
 
-/// (ally, landing square) pairs: a weaker allied minion here may land on any nearby square that
+/// (ally, landing square) pairs: a weaker ally here, Avatar included, may land on any nearby square that
 /// can hold it in the region it is in.
 fn visit_throws(state: &GameState, player: PlayerId, giant: &Unit, mut offer: impl FnMut(u16, u8)) {
     if giant.silenced
@@ -1734,8 +1737,7 @@ fn visit_throws(state: &GameState, player: PlayerId, giant: &Unit, mut offer: im
     let power = state.unit_power(giant);
     let near = nearby_mask(giant.sq, terrain.wrap);
     for ally in &state.units {
-        if ally.is_avatar
-            || ally.id == giant.id
+        if ally.id == giant.id
             || ally.controller != player
             || !ally.is_alive()
             || ally.carried_by.is_some()
