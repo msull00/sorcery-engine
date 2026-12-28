@@ -143,6 +143,13 @@ pub(crate) fn has_rule(state: &GameState, unit: &Unit, matches: impl Fn(CardId) 
     matches(unit.card) || (may_borrow(state, unit) && granted(state, unit).into_iter().any(matches))
 }
 
+/// The first rule found on `unit`'s own card or on a card it borrows from.
+pub(crate) fn rule<T>(state: &GameState, unit: &Unit, find: impl Fn(CardId) -> Option<T>) -> Option<T> {
+    find(unit.card).or_else(|| {
+        may_borrow(state, unit).then(|| granted(state, unit).into_iter().find_map(find)).flatten()
+    })
+}
+
 pub fn has_source(state: &GameState, unit: &Unit, source: CardId) -> bool {
     unit.card == source || (may_borrow(state, unit) && granted(state, unit).contains(&source))
 }

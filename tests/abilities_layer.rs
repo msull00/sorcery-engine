@@ -1117,3 +1117,54 @@ fn the_dragonlord_borrows_movement_and_immunity() {
     pass_turn(&mut state);
     assert_eq!(state.movement_range(&unit(&state, av)), before, "only this turn");
 }
+
+#[test]
+fn an_imposter_wearing_enchantress_may_animate_an_aura_when_it_casts() {
+    let (mut state, _) = wear("Enchantress");
+    let id = state.alloc_id();
+    state.auras.push(sorcery_engine::state::Aura {
+        mesmerism: None,
+        id,
+        card: card("Jihad"),
+        owner: 0,
+        controller: 0,
+        sq_mask: 0b1100011,
+        entered_turn: 1,
+        entered_at: 1,
+        border: None,
+        animation: None,
+        copied_from: None,
+    });
+    state.players[0].hand.push(card("War Horse"));
+    let cast = actions(&state, 0).into_iter().find(|action| matches!(action, Action::CastMinion { .. }));
+    act(&mut state, 0, cast.expect("a minion cast"));
+    let animate = Action::AnimateAura { aura_id: Some(id) };
+    assert!(actions(&state, 0).contains(&animate));
+    act(&mut state, 0, animate);
+    // Jihad costs 2 and is an allied fire minion in its own area, so it has 3 power.
+    assert_eq!(state.unit_power(&unit(&state, id)), 3);
+}
+
+#[test]
+fn an_imposter_wearing_animist_casts_magics_as_spirits() {
+    let (mut state, av) = wear("Animist");
+    state.players[0].hand.push(card("Firebolts"));
+    let spirit = actions(&state, 0).into_iter().find(|action| matches!(
+        action,
+        Action::CastSpell { caster_id, target: sorcery_engine::engine::CastTarget::Spirit { .. }, .. } if *caster_id == av
+    ));
+    let before = state.units.len();
+    act(&mut state, 0, spirit.expect("a Spirit cast"));
+    assert_eq!(state.units.len(), before + 1);
+}
+
+#[test]
+fn an_imposter_wearing_geomancer_fills_a_void_after_an_earth_site() {
+    let (mut state, av) = wear("Geomancer");
+    unit_mut(&mut state, av).sq = 0;
+    state.sites[1] = None;
+    state.sites[5] = None;
+    state.players[0].hand = vec![card("Valley")].into_iter().collect();
+    act(&mut state, 0, Action::AvatarPlaySite { hand_idx: 0, sq: 1 });
+    assert!(state.sites[5].is_some_and(|site| site.is_rubble));
+}

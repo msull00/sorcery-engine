@@ -5,9 +5,13 @@ use crate::grid::{Loc, NUM_SQUARES, Region, TerrainMasks, bit};
 use crate::state::{GameState, PlayerId};
 use crate::summon::MinionEntry;
 
-fn available(state: &GameState, player: PlayerId) -> bool {
-    state.avatar_of(player).is_some_and(|avatar| {
-        matches!(avatar.card.avatar_cast_mode(),Some(crate::generated_rule_permissions::AvatarCastMode::HandMagicAsSpirit { .. })) && !avatar.silenced && !avatar.is_disabled()
+/// The power a Spirit has for each mana its spell costs, while the Avatar can cast magics as Spirits.
+fn power_per_cost(state: &GameState, player: PlayerId) -> Option<i16> {
+    use crate::generated_rule_permissions::AvatarCastMode::HandMagicAsSpirit;
+    let avatar = state.avatar_of(player).filter(|avatar| !avatar.silenced && !avatar.is_disabled())?;
+    crate::abilities_layer::rule(state, avatar, |card| match card.avatar_cast_mode() {
+        Some(HandMagicAsSpirit { power_per_cost }) => Some(power_per_cost),
+        _ => None,
     })
 }
 
@@ -82,8 +86,7 @@ impl Caster {
             (None, Some(x)) => (i16::try_from(x).ok()?, self.price.with_variable(x)?),
             _ => return None,
         };
-        let crate::generated_rule_permissions::AvatarCastMode::HandMagicAsSpirit { power_per_cost } = state.avatar_of(player)?.card.avatar_cast_mode()? else {return None};
-        let power = power.checked_mul(power_per_cost)?;
+        let power = power.checked_mul(power_per_cost(state, player)?)?;
         if !entry_allowed(terrain, dest, power)
             || !self.permits_destination(state.site_owner_mask(player), terrain, dest)
         {
@@ -152,7 +155,7 @@ pub(crate) fn quote(
     dest: Loc,
     x: Option<u16>,
 ) -> Result<(MinionEntry, u16), &'static str> {
-    if !available(state, player) || !is_spirit_spell(state, player, card) {
+    if power_per_cost(state, player).is_none() || !is_spirit_spell(state, player, card) {
         return Err("Animist cannot cast this card as a Spirit");
     }
     let caster =
@@ -166,7 +169,7 @@ pub(crate) fn quote(
 }
 
 pub(crate) fn offer_hand(state: &GameState, player: PlayerId, out: &mut Vec<Action>) {
-    if !available(state, player) || state.remaining_unit_slots() == 0 {
+    if power_per_cost(state, player).is_none() || state.remaining_unit_slots() == 0 {
         return;
     }
     let hand = &state.players[usize::from(player)].hand;

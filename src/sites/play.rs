@@ -428,7 +428,7 @@ pub(crate) fn play_collection_site<const TRACE: bool, R: ScriptRegistry>(
     let unit = state.avatar_of_mut(player).expect("validated avatar");
     unit.tapped = true;
     unit.interact();
-    if let Some(AtlasPlay::ReplaceRubble {fill_void_after_earth: earth}) = avatar.card.atlas_play() {
+    if let Some(earth) = rubble_after_earth(state, &avatar) {
         state.site_follow_up = Some(SiteFollowUp::Geomancer { avatar: avatar.id, sq, earth });
     }
     druid_follow_up(state, &avatar, player);
@@ -791,7 +791,7 @@ pub(crate) fn commit_site_play<const TRACE: bool, R: ScriptRegistry>(
             sq: site.sq,
         });
     }
-    if hand_idx.is_some() && let Some(AtlasPlay::ReplaceRubble {fill_void_after_earth: earth}) = avatar.card.atlas_play() {
+    if hand_idx.is_some() && let Some(earth) = rubble_after_earth(state, avatar) {
         state.site_follow_up = Some(SiteFollowUp::Geomancer {
             earth, avatar: avatar.id,
             sq: site.sq,
@@ -1253,6 +1253,14 @@ pub(crate) fn install_site<const TRACE: bool, R: ScriptRegistry>(
     {
         check_state_based_with::<TRACE, R>(state, registry, trace);
     }
+}
+
+/// The earth a site needs for the Geomancer's Rubble, printed or borrowed.
+fn rubble_after_earth(state: &GameState, avatar: &Unit) -> Option<u8> {
+    crate::abilities_layer::rule(state, avatar, |card| match card.atlas_play() {
+        Some(AtlasPlay::ReplaceRubble { fill_void_after_earth }) => Some(fill_void_after_earth),
+        _ => None,
+    })
 }
 
 fn rubble_choices(state: &GameState, avatar: u16) -> u32 {

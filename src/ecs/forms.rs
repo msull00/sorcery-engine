@@ -133,7 +133,8 @@ fn eligible(state: &GameState, player: PlayerId, spell: Spell) -> impl Iterator<
 pub(crate) fn animation_source(state: &GameState, player: PlayerId) -> Option<usize> {
     let index = state.unit_index(state.players[usize::from(player)].avatar_unit_id)?;
     let source = &state.units[index];
-    (matches!(source.card.animation_rule(),Some(crate::generated_rule_permissions::AnimationRule::OnCastMayAnimateAuraUntilNextStart {..})) && !source.silenced && !source.is_disabled())
+    let animates = |card: CardId| matches!(card.animation_rule(), Some(crate::generated_rule_permissions::AnimationRule::OnCastMayAnimateAuraUntilNextStart {..}));
+    (!source.silenced && !source.is_disabled() && crate::abilities_layer::has_rule(state, source, animates))
         .then_some(index)
 }
 
