@@ -397,6 +397,36 @@ fn roots_of_yggdrasil_dark_alley_and_old_mortimers_den() {
     assert!(state.sites[2].unwrap().is_rubble);
 }
 
+// The Roots answer their own destruction, so a warded minion that was destroyed by the same spell
+// has already lost its Ward. A minion the spell passed over still has its Ward.
+#[test]
+fn roots_of_yggdrasil_follow_the_effect_that_destroyed_them() {
+    let registry = StaticScriptRegistry::build();
+    let mut state = realm();
+    state.sites[8] = Some(Site::played(card("Roots of Yggdrasil"), 0, 8));
+    let unique = summon_token_at(&mut state, "Archangel Michael", 1, 12, Region::Surface).unwrap();
+    let ordinary = summon_token_at(&mut state, "Order of the White Wing", 1, 13, Region::Surface).unwrap();
+    while state.has_pending_response() {
+        let chooser = state.action_player();
+        let next = expand_actions_with(&state, chooser, &registry)[0];
+        act(&mut state, &registry, chooser, next);
+    }
+    for id in [unique, ordinary] {
+        let slot = state.unit_index(id).unwrap();
+        state.units[slot].ward = true;
+    }
+    for (sq, name) in [(0, "Active Volcano"), (1, "Active Volcano"), (3, "Active Volcano")] {
+        state.sites[sq] = Some(Site::played(card(name), 0, sq as u8));
+    }
+    state.gain_mana(0, 10);
+    state.players[0].hand = vec![card("Peasant Revolt")];
+    let caster_id = state.players[0].avatar_unit_id;
+    act(&mut state, &registry, 0, Action::CastMagic { hand_idx: 0, caster_id, target_sq: None, target_unit: None });
+    assert!(state.unit_index(unique).is_none());
+    let slot = state.unit_index(ordinary).expect("its Ward protected it");
+    assert!(!state.units[slot].ward);
+}
+
 #[test]
 fn garden_of_eden_and_iceberg() {
     let registry = StaticScriptRegistry::build();

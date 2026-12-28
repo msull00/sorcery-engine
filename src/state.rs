@@ -474,6 +474,10 @@ impl Unit {
         self.death_request.get_or_insert(DeathRequest::Destroy);
     }
 
+    pub(crate) fn is_marked_for_destruction(&self) -> bool {
+        self.death_request == Some(DeathRequest::Destroy)
+    }
+
     pub(crate) fn request_sacrifice(&mut self) {
         self.death_request = Some(DeathRequest::Sacrifice);
     }
