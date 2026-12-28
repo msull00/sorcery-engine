@@ -587,6 +587,7 @@ pub(crate) fn on_minion_summoned(state: &mut GameState, id: u16) {
     if entrant.is_avatar {
         return;
     }
+    crate::catalog::minion_restrictions::on_unit_entered_void(state, id);
     let taps = state.units.iter().any(|nymph| {
         nymph.id != id
             && !nymph.silenced

@@ -237,6 +237,37 @@ pub(crate) fn on_unit_departed_site(state: &mut GameState, unit_id: u16, departe
     }
 }
 
+/// Each void square is its own location, so a unit enters the void when it is summoned
+/// there, steps into it, or steps between two void squares.
+pub(crate) fn on_unit_entered_void(state: &mut GameState, unit_id: u16) {
+    let Some(idx) = state.unit_index(unit_id) else { return };
+    let unit = state.units[idx];
+    if unit.region != Region::Void || unit.silenced || unit.is_disabled() {
+        return;
+    }
+    match unit.card.minion_passive() {
+        Some(crate::sites::rules::MinionPassive::GainStealthOnVoidEntry) => {
+            state.units[idx].stealth = true;
+        }
+        Some(crate::sites::rules::MinionPassive::KillEnemiesOnVoidEntry) => {
+            let enemies: Vec<u16> = state
+                .units
+                .iter()
+                .filter(|u| {
+                    u.controller != unit.controller
+                        && u.region == Region::Void
+                        && (geometry::occupied_squares(u) & bit(unit.sq)) != 0
+                })
+                .map(|u| u.id)
+                .collect();
+            for eid in enemies {
+                kill_unit_id(state, eid);
+            }
+        }
+        _ => {}
+    }
+}
+
 pub(crate) fn on_unit_moved_to(state: &mut GameState, unit_id: u16, from: Loc, to: Loc) {
     if from == to {
         return;
@@ -252,28 +283,10 @@ pub(crate) fn on_unit_moved_to(state: &mut GameState, unit_id: u16, from: Loc, t
         Some(crate::sites::rules::MinionPassive::LoseStealthOnMove) => {
             state.units[idx].stealth = false;
         }
-        Some(crate::sites::rules::MinionPassive::GainStealthOnVoidEntry) => {
-            if to.region == Region::Void && from.region != Region::Void {
-                state.units[idx].stealth = true;
-            }
-        }
-        Some(crate::sites::rules::MinionPassive::KillEnemiesOnVoidEntry) => {
-            if to.region == Region::Void {
-                let enemies: Vec<u16> = state
-                    .units
-                    .iter()
-                    .filter(|u| {
-                        u.controller != unit.controller
-                            && u.region == Region::Void
-                            && (geometry::occupied_squares(u) & bit(to.sq)) != 0
-                    })
-                    .map(|u| u.id)
-                    .collect();
-                for eid in enemies {
-                    kill_unit_id(state, eid);
-                }
-            }
-        }
+        Some(
+            crate::sites::rules::MinionPassive::GainStealthOnVoidEntry
+            | crate::sites::rules::MinionPassive::KillEnemiesOnVoidEntry,
+        ) if to.region == Region::Void => on_unit_entered_void(state, unit_id),
         Some(crate::sites::rules::MinionPassive::DrawOnFirstCornerEntry) => {
             let corner_bit = match to.sq {
                 0 => 1u8,

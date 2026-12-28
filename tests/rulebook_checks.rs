@@ -1,0 +1,95 @@
+//! Rulings found by comparing games with a second engine. One test for each correction.
+
+use sorcery_engine::StaticScriptRegistry;
+use sorcery_engine::actions::expand_actions_with;
+use sorcery_engine::cards::{CardId, card_by_name};
+use sorcery_engine::effects::summon_token_at;
+use sorcery_engine::engine::{
+    Action,
+    DeckSpec,
+    apply_action_with,
+    check_state_based,
+    create_game_in_format,
+};
+use sorcery_engine::grid::{Loc, Region};
+use sorcery_engine::state::{GameFormat, GameState, Phase, Site, Unit};
+
+fn card(name: &str) -> CardId {
+    card_by_name(name).unwrap_or_else(|| panic!("missing card {name}"))
+}
+
+/// Player 0 owns squares 0 to 9 and player 1 the rest, all Valleys.
+fn realm() -> GameState {
+    let deck = || DeckSpec {
+        avatar: card("Sorcerer"),
+        atlas: vec![card("Valley"); 15],
+        spellbook: vec![card("Foot Soldier"); 30],
+        collection: vec![],
+    };
+    let mut state = create_game_in_format([deck(), deck()], 7, 0, GameFormat::Constructed);
+    state.phase = Phase::Main;
+    state.turn = 5;
+    for sq in 0..20u8 {
+        state.sites[usize::from(sq)] = Some(Site::played(card("Valley"), u8::from(sq >= 10), sq));
+    }
+    for (player, sq) in [(0usize, 0u8), (1, 19)] {
+        let id = state.players[player].avatar_unit_id;
+        unit_mut(&mut state, id).sq = sq;
+        state.players[player].hand.clear();
+        state.gain_mana(player as u8, 15);
+    }
+    check_state_based(&mut state);
+    state
+}
+
+fn unit_mut(state: &mut GameState, id: u16) -> &mut Unit {
+    let index = state.unit_index(id).unwrap();
+    &mut state.units[index]
+}
+
+fn unit(state: &GameState, id: u16) -> &Unit {
+    &state.units[state.unit_index(id).unwrap()]
+}
+
+fn put(state: &mut GameState, name: &str, owner: u8, sq: u8, region: Region) -> u16 {
+    let id = summon_token_at(state, name, owner, sq, region).unwrap();
+    unit_mut(state, id).entered_turn = 1;
+    id
+}
+
+fn actions(state: &GameState, player: u8) -> Vec<Action> {
+    expand_actions_with(state, player, &StaticScriptRegistry::build())
+}
+
+fn act(state: &mut GameState, player: u8, action: Action) {
+    let offers = actions(state, player);
+    assert!(offers.contains(&action), "{action:?} not in {offers:?}");
+    apply_action_with::<true, _>(state, player, action, &StaticScriptRegistry::build(), &mut Vec::new()).unwrap();
+}
+
+fn void(sq: u8) -> Loc {
+    Loc { sq, region: Region::Void }
+}
+
+// Each void square is its own location, so a step between two of them enters the void again.
+#[test]
+fn phase_assassin_gains_stealth_whenever_it_enters_a_void_location() {
+    let mut state = realm();
+    state.sites[11] = None;
+    state.sites[12] = None;
+    let assassin = put(&mut state, "Phase Assassin", 0, 11, Region::Void);
+    assert!(unit(&state, assassin).stealth, "summoned into the void");
+    unit_mut(&mut state, assassin).stealth = false;
+    act(&mut state, 0, Action::MoveUnit { unit_id: assassin, dest: void(12) });
+    assert!(unit(&state, assassin).stealth, "from one void square to another");
+}
+
+#[test]
+fn varistus_kills_enemies_where_he_is_summoned_into_the_void() {
+    let mut state = realm();
+    state.sites[12] = None;
+    let enemy = put(&mut state, "Phase Assassin", 1, 12, Region::Void);
+    put(&mut state, "Varistus the Evictor", 0, 12, Region::Void);
+    check_state_based(&mut state);
+    assert!(state.unit_index(enemy).is_none());
+}
