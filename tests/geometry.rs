@@ -1787,3 +1787,37 @@ fn a_hut_cannot_exchange_with_bedrock_or_strand_a_back_row_edge() {
     assert_eq!(state.sites[8].unwrap().card, card("Edge of the World"));
     assert_eq!(state.sites[0].unwrap().card, card("Baba Yaga's Hut"));
 }
+
+// Codex, Mandatory Actions: "If your Avatar is in the void, you may and must use their ability to
+// play a site under them, ignoring normal site adjacency rules."
+#[test]
+fn an_avatar_in_the_void_must_play_a_site_under_itself() {
+    let registry = StaticScriptRegistry::build();
+    let mut state = realm();
+    for slot in state.sites.iter_mut() {
+        *slot = None;
+    }
+    // The only allied site is far from the avatar, so normal adjacency doesn't reach it.
+    state.sites[0] = Some(Site::played(card("Valley"), 0, 0));
+    let id = state.players[0].avatar_unit_id;
+    let slot = state.unit_index(id).unwrap();
+    (state.units[slot].sq, state.units[slot].region, state.units[slot].tapped) = (12, Region::Void, false);
+
+    // With no site in hand, the main phase goes on as usual.
+    state.players[0].hand.clear();
+    assert!(expand_actions_with(&state, 0, &registry).contains(&Action::EndTurn));
+
+    state.players[0].hand = vec![card("Bosk Troll"), card("Windmill"), card("Valley")];
+    let under = |hand_idx| Action::AvatarPlaySite { hand_idx, sq: 12 };
+    assert_eq!(expand_actions_with(&state, 0, &registry), vec![under(1), under(2)]);
+
+    // A tapped avatar can't use the ability, so nothing is mandatory.
+    let mut tapped = state.clone();
+    tapped.units[slot].tapped = true;
+    assert!(expand_actions_with(&tapped, 0, &registry).contains(&Action::EndTurn));
+
+    act(&mut state, &registry, under(1));
+    assert_eq!(state.sites[12].unwrap().card, card("Windmill"));
+    assert_eq!(unit(&state, id).region, Region::Surface);
+    assert!(expand_actions_with(&state, 0, &registry).contains(&Action::EndTurn));
+}

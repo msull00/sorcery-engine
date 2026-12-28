@@ -453,6 +453,30 @@ pub(crate) fn can_draw_site(state: &GameState, player: PlayerId, avatar: &Unit) 
         && avatar.card.avatar_site_action().is_some_and(|a| a.draw_from_atlas)
 }
 
+/// The square of an avatar in the void. Codex, Mandatory Actions: its controller may and must use
+/// its ability to play a site there, ignoring normal site adjacency.
+pub(crate) fn void_under_avatar(state: &GameState, player: PlayerId) -> Option<u8> {
+    state.avatar_of(player).filter(|avatar| avatar.region == Region::Void).map(|avatar| avatar.sq)
+}
+
+/// Where the avatar's own ability can play a site with no placement rule of its own.
+pub(crate) fn avatar_site_mask(state: &GameState, player: PlayerId) -> u32 {
+    let under = void_under_avatar(state, player)
+        .filter(|&sq| !crate::catalog::site_modifiers::salt_the_earth_blocks_site_play(state, sq));
+    state.legal_site_mask(player) | under.map_or(0, bit)
+}
+
+/// Whether the action is the avatar's ability playing a site to this square.
+pub(crate) fn plays_site_at(action: &Action, square: u8) -> bool {
+    match *action {
+        Action::AvatarPlaySite { sq, .. }
+        | Action::AvatarPlayAtlasSite { sq }
+        | Action::PlaySiteCopy { sq, .. }
+        | Action::PullApart { source: PullApartSource::Site { .. }, sq, .. } => sq == square,
+        _ => false,
+    }
+}
+
 pub(crate) fn validate_hand_site(
     state: &GameState,
     player: PlayerId,
@@ -465,7 +489,7 @@ pub(crate) fn validate_hand_site(
     }
     let card = state.players[player as usize].hand.get(usize::from(hand_idx)).copied()
         .filter(|card| card.def().card_type == CardType::Site).ok_or("not a site in hand")?;
-    let ordinary = state.legal_site_mask(player);
+    let ordinary = avatar_site_mask(state, player);
     if usize::from(sq) >= state.sites.len()
         || hand_site_squares(state, player, avatar, card, ordinary) & bit(sq) == 0
         || (is_mirror(card) && mirror_sources(state, player, avatar, false, sq) != 0)
@@ -579,7 +603,7 @@ pub(crate) fn mirror_sources(
     let ordinary = if from_atlas {
         0
     } else {
-        state.legal_site_mask(player)
+        avatar_site_mask(state, player)
     };
     filter_squares(nearby_mask(sq, state.edges_connected()) & !bit(sq), |source| {
         state.sites[source].is_some_and(|site| {

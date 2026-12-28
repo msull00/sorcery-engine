@@ -869,25 +869,28 @@ pub(crate) fn has_attack_obligations(state: &GameState) -> bool {
 }
 
 /// Tvinnax Berserker, a minion near Mask of Mayhem and an enemy that can attack The Green Knight
-/// must attack. Codex, Mandatory Actions: they're resolved during the main phase before doing
-/// anything else, 1 at a time in any order. So while such an attack is possible, nothing else is
-/// offered. Returns whether one is.
-pub(crate) fn enforce_attacks(state: &GameState, out: &mut Vec<Action>) -> bool {
-    if !has_attack_obligations(state) {
-        return false;
-    }
-    let obliged: SmallVec<[u16; 4]> = out
-        .iter()
-        .filter_map(|action| complies(state, action))
-        .filter(|&(_, compliance)| compliance == Compliance::Meets)
-        .map(|(attacker, _)| attacker)
-        .collect();
-    if obliged.is_empty() {
+/// must attack, and an avatar in the void must play a site under itself. Codex, Mandatory Actions:
+/// they're resolved during the main phase before doing anything else, 1 at a time in any order. So
+/// while such an action is possible, nothing else is offered. Returns whether one is.
+pub(crate) fn enforce_mandatory(state: &GameState, player: PlayerId, out: &mut Vec<Action>) -> bool {
+    let foundation = crate::sites::play::void_under_avatar(state, player);
+    let founds = |action: &Action| foundation.is_some_and(|sq| crate::sites::play::plays_site_at(action, sq));
+    let obliged: SmallVec<[u16; 4]> = if has_attack_obligations(state) {
+        out.iter()
+            .filter_map(|action| complies(state, action))
+            .filter(|&(_, compliance)| compliance == Compliance::Meets)
+            .map(|(attacker, _)| attacker)
+            .collect()
+    } else {
+        SmallVec::new()
+    };
+    if obliged.is_empty() && !out.iter().any(founds) {
         return false;
     }
     out.retain(|action| {
-        complies(state, action)
-            .is_some_and(|(attacker, compliance)| compliance != Compliance::Breaks && obliged.contains(&attacker))
+        founds(action)
+            || complies(state, action)
+                .is_some_and(|(attacker, compliance)| compliance != Compliance::Breaks && obliged.contains(&attacker))
     });
     true
 }

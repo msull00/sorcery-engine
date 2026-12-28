@@ -497,6 +497,7 @@ pub fn direct_combat_actions<R: ScriptRegistry>(
     let mut out = Vec::new();
     if state.turn_controlled || crate::abilities_layer::any_active(state)
         || crate::catalog::minion_triggers::has_attack_obligations(state)
+        || site_play::void_under_avatar(state, player).is_some()
     {
         expand_actions_into_with(state, player, registry, &mut out);
     } else {
@@ -508,7 +509,7 @@ pub fn direct_combat_actions<R: ScriptRegistry>(
 }
 
 fn offer_hand_sites(state: &GameState, player: PlayerId, av: &crate::state::Unit, out: &mut Vec<Action>) {
-    let legal_sites = state.legal_site_mask(player);
+    let legal_sites = site_play::avatar_site_mask(state, player);
     let mut seen_site = StackVec::<CardId, 16>::new();
     for (idx, &card) in state.players[player as usize].hand.iter().enumerate() {
         if card.def().card_type != CardType::Site || seen_site.contains(&card) {
@@ -1046,7 +1047,7 @@ fn expand_without_priority<R: ScriptRegistry>(
     }
     crate::catalog::mephistopheles::offer(state, player, out);
     // 5. End turn
-    if !crate::catalog::minion_triggers::enforce_attacks(state, out) {
+    if !crate::catalog::minion_triggers::enforce_mandatory(state, player, out) {
         out.push(Action::EndTurn);
     }
 }
