@@ -1147,7 +1147,6 @@ fn mark_wave<const TRACE: bool, R: ScriptRegistry>(
             .map(|strike| strike.attacker)
             .into_iter()
             .chain(killers.killers(unit.id));
-        let killer_id = sources.clone().next();
         // Units that share the credit for a kill each count as having made it.
         let mut credited = smallvec::SmallVec::<[u16; 4]>::new();
         for source in sources {
@@ -1160,8 +1159,8 @@ fn mark_wave<const TRACE: bool, R: ScriptRegistry>(
                 killer.killed_for_this_turn |= 1 << unit.controller;
             }
         }
-        crate::catalog::minion_conditions::on_unit_died(state, &unit, killer_id);
-        crate::catalog::minion_drags::on_unit_died(state, &unit, killer_id);
+        crate::catalog::minion_conditions::on_unit_died(state, &unit, &credited);
+        crate::catalog::minion_drags::on_unit_died(state, &unit, &credited);
         let striker = credit.filter(|strike| strike.damaged.contains(&unit.id)).map(|strike| strike.attacker);
         for &killer in &credited {
             crate::catalog::minion_entry::on_unit_died(state, &unit, Some(killer), striker == Some(killer));

@@ -345,22 +345,23 @@ pub(crate) fn on_unit_moved(state: &mut GameState, unit_id: u16, from: Loc) {
     }
 }
 
-pub(crate) fn on_unit_died(state: &mut GameState, unit: &Unit, killer_id: Option<u16>) {
+/// Units that share a kill each made it, so `killers` holds every one of them.
+pub(crate) fn on_unit_died(state: &mut GameState, unit: &Unit, killers: &[u16]) {
     let types = if unit.is_avatar { 0 } else { state.effective_minion_types(unit) };
     state.minion_conditions.ally_died_this_turn[usize::from(unit.controller)] = true;
     if let Some(MinionRule::KillKillersOtherAllies { nearby }) = unit.active_minion_rule()
-        && let Some(kid) = killer_id
-        && let Some(ki) = state.unit_index(kid)
     {
-        let killer = state.units[ki];
+        let killers: Vec<Unit> = killers.iter().filter_map(|&id| state.unit_index(id)).map(|i| state.units[i]).collect();
         let to_kill: Vec<u16> = state
             .units
             .iter()
             .filter(|other| {
                 !other.is_avatar
-                    && other.id != killer.id
-                    && other.controller == killer.controller
-                    && geometry::in_proximity(state, &killer, other, nearby)
+                    && killers.iter().any(|killer| {
+                        other.id != killer.id
+                            && other.controller == killer.controller
+                            && geometry::in_proximity(state, killer, other, nearby)
+                    })
             })
             .map(|other| other.id)
             .collect();
@@ -386,10 +387,11 @@ pub(crate) fn on_unit_died(state: &mut GameState, unit: &Unit, killer_id: Option
         }
         state.minion_conditions.hollow_one_enabled.extend(to_enable);
     }
-    if !unit.is_avatar
-        && let Some(kid) = killer_id
-        && let Some(ki) = state.unit_index(kid)
-    {
+    for &killer in killers {
+        if unit.is_avatar {
+            break;
+        }
+        let Some(ki) = state.unit_index(killer) else { continue };
         let killer = state.units[ki];
         if state.belongs_to(&killer, GIANT_MINION_TYPE)
             && let Some(power) = state.units.iter().find_map(|u| {
@@ -398,7 +400,7 @@ pub(crate) fn on_unit_died(state: &mut GameState, unit: &Unit, killer_id: Option
             })
         {
             state.units[ki].power_mod = state.units[ki].power_mod.saturating_add(power);
-            if !state.unit_is_token(unit) {
+            if !state.unit_is_token(unit) && !state.minion_conditions.blunderbore_banish.contains(&unit.id) {
                 state.minion_conditions.blunderbore_banish.push(unit.id);
             }
         }

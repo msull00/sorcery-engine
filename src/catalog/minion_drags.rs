@@ -663,12 +663,18 @@ fn lady_returns<const TRACE: bool, R: ScriptRegistry>(
 // --- Megalurker ---
 
 /// A unit died. Megalurker reads this for "an ally died last turn" and "the killer".
-pub(crate) fn on_unit_died(state: &mut GameState, dead: &Unit, killer: Option<u16>) {
+pub(crate) fn on_unit_died(state: &mut GameState, dead: &Unit, killers: &[u16]) {
     let turn = state.turn;
     state.minion_drags.deaths.retain(|death| death.turn + 1 >= turn);
-    state.minion_drags.deaths.push(Death { turn, controller: dead.controller, killer });
+    let death = |killer| Death { turn, controller: dead.controller, killer };
+    if killers.is_empty() {
+        state.minion_drags.deaths.push(death(None));
+    }
+    state.minion_drags.deaths.extend(killers.iter().map(|&killer| death(Some(killer))));
     scourge_trigger(state, dead);
-    pellinore_trigger(state, dead, killer);
+    for &killer in killers {
+        pellinore_trigger(state, dead, killer);
+    }
 }
 
 // --- Draws with a choice of deck ---
@@ -737,8 +743,8 @@ pub(crate) fn after_draw(state: &mut GameState, drawer: PlayerId) {
 }
 
 /// Sir Pellinore killed `dead`; draw if it was the strongest enemy minion.
-fn pellinore_trigger(state: &mut GameState, dead: &Unit, killer: Option<u16>) {
-    let Some(knight) = killer.and_then(|id| state.live_unit(id)) else { return };
+fn pellinore_trigger(state: &mut GameState, dead: &Unit, killer: u16) {
+    let Some(knight) = state.live_unit(killer) else { return };
     if !matches!(active(&knight),Some(Rule::DrawOnStrongestKill))
         || dead.is_avatar
         || dead.controller == knight.controller
