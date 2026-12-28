@@ -1058,7 +1058,7 @@ fn deal_damage_batch(
     let mut death_blows = 0;
     let lethal = source.is_some_and(|card| {
             card.def().card_type == CardType::Magic && card.def().keywords.has(Keywords::LETHAL)
-        });
+        }) || unit_source.is_some_and(|unit| unit.is_lethal(state));
     for (index, &damage) in totals[..state.units.len()].iter().enumerate() {
         death_blows |= apply_unit_damage(state, index, damage.reduced, lethal);
     }

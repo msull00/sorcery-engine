@@ -32,6 +32,16 @@ impl UnitSource {
     pub(crate) fn ability(id: u16, element: Option<crate::cards::Element>) -> Self {
         Self { id, ranged: false, element }
     }
+
+    /// The unit whose ability deals the damage has Lethal.
+    pub(crate) fn is_lethal(self, state: &GameState) -> bool {
+        state.unit_index(self.id)
+            .is_some_and(|index| state.unit_keywords(&state.units[index]).has(crate::cards::Keywords::LETHAL))
+    }
+
+    pub(crate) fn id(self) -> u16 {
+        self.id
+    }
 }
 
 struct UnitTraits {
@@ -812,8 +822,7 @@ impl<const N: usize> DamageBatch<N> {
                     && source.def().keywords.has(crate::cards::Keywords::LETHAL);
                 let ability_lethal = credit
                     .filter(|(cause, _)| *cause == crate::ecs::credit::Cause::Ability)
-                    .and_then(|(_, unit)| state.unit_index(unit))
-                    .is_some_and(|index| state.unit_keywords(&state.units[index]).has(crate::cards::Keywords::LETHAL));
+                    .is_some_and(|(_, unit)| UnitSource::new(unit, false).is_lethal(state));
                 self.lethal_effect || spell_lethal || ability_lethal
             },
             PreparedStrike::lethal,

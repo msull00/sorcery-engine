@@ -466,6 +466,29 @@ fn shrine_of_the_dragonlord_teleports_dragons_and_provides_mana_and_thresholds()
     );
 }
 
+// FAQ, Sparkmage: the tap ability deals the damage itself, so a Poisonous Dagger makes it Lethal.
+#[test]
+fn sparkmage_with_a_poisonous_dagger_deals_lethal_damage() {
+    let mut state = realm_with_avatars("Sparkmage", "Sorcerer");
+    for sq in 0..2 {
+        state.sites[sq] = Some(Site::played(card("Windmill"), 0, sq as u8));
+    }
+    state.gain_mana(0, 4);
+    let sparkmage = state.players[0].avatar_unit_id;
+    put_artifact(&mut state, "Poisonous Dagger", 0, 0, Some(sparkmage));
+    let slug = put(&mut state, "Ten-tonne Slug", 1, 1, Region::Surface);
+    state.players[0].hand = vec![card("Arc Lightning")];
+    act(&mut state, 0, Action::CastMagic {
+        hand_idx: 0, caster_id: sparkmage, target_sq: Some(1), target_unit: Some(slug),
+    });
+    assert!(state.unit_index(slug).is_some(), "the damage of a spell isn't Lethal");
+    act(&mut state, 0, Action::ActivateAbility {
+        source_id: sparkmage,
+        ability: Activation::Printed { slot: 0, target_sq: Some(1), target_unit: None },
+    });
+    assert!(state.unit_index(slug).is_none());
+}
+
 #[test]
 fn sparkmage_deals_air_threshold_damage_to_random_nearby_unit() {
     let mut state = realm_with_avatars("Sparkmage", "Sorcerer");

@@ -299,6 +299,18 @@ fn colicky_dragonettes_kill_a_one_life_minion() {
     assert!(!alive(&state, victim));
 }
 
+// FAQ, Sparkmage: a unit with Lethal deals Lethal damage with its ability.
+#[test]
+fn colicky_dragonettes_with_lethal_kill_what_they_shoot() {
+    let mut state = realm();
+    let dragonettes = put(&mut state, "Colicky Dragonettes", 0, 6);
+    let victim = put(&mut state, "Ogre Goons", 1, 7);
+    unit_mut(&mut state, dragonettes).temp_keywords = Keywords(Keywords::LETHAL);
+    act(&mut state, 0, Action::EndTurn);
+    act(&mut state, 0, face(CardinalDirection::East));
+    assert!(!alive(&state, victim));
+}
+
 #[test]
 fn colicky_dragonettes_hit_an_ally_in_the_path() {
     let mut state = realm();
