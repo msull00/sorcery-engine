@@ -615,10 +615,10 @@ pub(crate) fn on_minion_entered_site(
     }
 
     // Mariner's Curse: Whenever a minion enters an affected water site, submerge it and return to hand.
+    // A minion already under water enters the site too, and the Curse still returns.
     if state.sites[usize::from(sq)].is_some()
         && state.terrain_masks().water & square != 0
-        && let Some(u_idx) = state.unit_index(unit_id)
-        && state.units[u_idx].region != Region::Underwater
+        && state.unit_index(unit_id).is_some()
         && let Some(aura_idx) = state.auras.iter().position(|aura| {
             aura.card.terrain_rule() == Some(TerrainRule::SubmergeOnWaterEntryAndReturn)
                 && aura.sq_mask & square != 0

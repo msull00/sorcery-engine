@@ -1163,3 +1163,25 @@ fn sun_wraps_westward_across_both_columns_while_magellan_globe_connects_edges() 
     assert_eq!(state.auras[0].sq_mask, (1 << 8) | (1 << 9) | (1 << 13) | (1 << 14));
     assert!(state.unit_index(far).is_none());
 }
+
+// Mariner's Curse: "Whenever a minion enters an affected water site, submerge it and return
+// Mariner's Curse to its owner's hand." A minion that swims in under water enters the site too.
+#[test]
+fn mariners_curse_returns_when_a_submerged_minion_enters() {
+    let registry = StaticScriptRegistry::build();
+    let mut state = realm();
+    for sq in [6u8, 7] {
+        state.sites[usize::from(sq)] = Some(Site::played(card("Pond"), 0, sq));
+    }
+    let aura = place_aura(&mut state, &registry, "Mariner's Curse", 0, 7);
+    let unit_id = summon_token_at(&mut state, "Shellycoat", 0, 6, Region::Underwater).unwrap();
+    let slot = state.unit_index(unit_id).unwrap();
+    state.units[slot].entered_turn = 0;
+    assert!(state.auras.iter().any(|a| a.id == aura));
+    let dest = sorcery_engine::grid::Loc { sq: 7, region: Region::Underwater };
+    act(&mut state, &registry, 0, Action::MoveUnit { unit_id, dest });
+    let unit = &state.units[state.unit_index(unit_id).unwrap()];
+    assert_eq!((unit.sq, unit.region), (7, Region::Underwater));
+    assert!(!state.auras.iter().any(|a| a.id == aura));
+    assert!(state.players[0].hand.contains(&card("Mariner's Curse")));
+}
