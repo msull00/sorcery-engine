@@ -5,7 +5,7 @@ use crate::cards::{CardId, Keywords};
 use crate::ecs::geometry;
 use crate::effects::{deal_damage_from_effect, kill_unit_id, EffectCtx};
 use crate::grid::{
-    adjacent_area, bit, nearby_mask, sq_of, xy_of, Loc, Region, TerrainMasks, GRID_W,
+    bit, nearby_mask, sq_of, xy_of, Loc, Region, TerrainMasks, GRID_W,
 };
 use crate::state::{GameState, PlayerId, Unit};
 
@@ -24,23 +24,6 @@ pub(crate) fn unit_silenced_by_minion(state: &GameState, target: &Unit) -> bool 
             source.id != target.id
                 && matches!(source.active_minion_rule(), Some(MinionRule::SilenceOtherMinions { nearby }) if geometry::in_proximity(state, source, target, nearby))
         })
-}
-
-pub(crate) fn minion_disables_unit(state: &GameState, target: &Unit) -> bool {
-    if target.is_avatar || state.active_units.contains(&target.id) {
-        return false;
-    }
-    let wrap = state.edges_connected();
-    let target_squares = geometry::occupied_squares(target);
-    state.units.iter().any(|gorgon| {
-        gorgon.id != target.id
-            && gorgon.card.minion_passive()
-                == Some(crate::sites::rules::MinionPassive::DisableAdjacentRestingMinions)
-            && !gorgon.silenced
-            && !gorgon.independently_disabled()
-            && gorgon.region == target.region
-            && (adjacent_area(gorgon.sq, wrap) & target_squares) != 0
-    })
 }
 
 pub(crate) fn cannot_be_destroyed(unit: &Unit) -> bool {

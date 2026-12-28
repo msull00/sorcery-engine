@@ -152,7 +152,7 @@ fn bound_disabled(unit: &Unit, terrain: TerrainMasks) -> bool {
 }
 
 impl Unit {
-    fn passive_order(&self) -> u16 {
+    pub(crate) fn passive_order(&self) -> u16 {
         self.passive_timestamp.unwrap_or(self.id)
     }
 }
@@ -921,7 +921,6 @@ impl GameState {
             .iter()
             .any(has_bound_keywords)
             .then(|| self.terrain_masks());
-        let resting_field = crate::resting::field(self);
         let spider_squares = self
             .units
             .iter()
@@ -946,9 +945,7 @@ impl GameState {
                             && !self.unit_ignores_site_abilities(unit))
                         || crate::catalog::artifacts_avatars::artifact_disables_unit(self, unit)
                         || crate::catalog::equipment_rules::artifact_disables_unit(self, unit)
-                        || resting_field.disables(self,unit)
                         || crate::catalog::minion_conditions::hollow_one_disabled(self, unit)
-                        || crate::catalog::minion_restrictions::minion_disables_unit(self, unit)
                         || crate::catalog::minion_genesis::minion_disables_unit(self, unit)
                         || crate::catalog::minion_turn_choices::minion_disables_unit(self, unit)
                         || crate::catalog::special_actions::carried_enemy_disabled(self, unit)
@@ -962,6 +959,7 @@ impl GameState {
                     mask
                 }
             });
+        disabled |= crate::resting::disabled_slots(self, disabled);
         // Ignore the previous derived flag, but respect independent disables.
         for &index in bound {
             let spirit = &self.units[index];

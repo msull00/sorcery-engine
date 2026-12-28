@@ -368,3 +368,40 @@ fn bladedancer_that_moved_and_then_attacked_steps_afterwards() {
         "{steps:?}"
     );
 }
+
+/// Move a unit and decline to attack, which leaves every unit at rest.
+fn move_only(state: &mut GameState, unit_id: u16, sq: u8) {
+    act(state, 0, Action::MoveUnit { unit_id, dest: surface(sq) });
+    while let Some(stay) = actions(state, 0).into_iter()
+        .find(|action| matches!(action, Action::ChooseMoveAttack { target: None, .. }))
+    {
+        act(state, 0, stay);
+    }
+}
+
+// Codex, Minions Disabled While "At Rest": of 2 minions that would disable each other, the one that
+// isn't at rest wins, for as long as the other stays at rest. If both are at rest, the older wins.
+#[test]
+fn only_one_of_two_gorgons_or_basilisks_disables_the_other() {
+    for (name, from) in [("Stone-gaze Gorgons", 5), ("Hillock Basilisk", 8)] {
+        let to = if from == 5 { 6 } else { 7 };
+        let mut state = realm();
+        let first = put(&mut state, name, 0, 7, Region::Surface);
+        let second = put(&mut state, name, 0, from, Region::Surface);
+        let walker = put(&mut state, "Foot Soldier", 0, 17, Region::Surface);
+        let mut old = state.clone();
+
+        // The second one steps up to the first and wins, although it's younger.
+        move_only(&mut state, walker, 18);
+        assert!(!unit(&state, first).is_disabled() && !unit(&state, second).is_disabled(), "{name}: too far apart");
+        move_only(&mut state, second, to);
+        assert!(unit(&state, first).is_disabled(), "{name}");
+        assert!(!unit(&state, second).is_disabled(), "{name}");
+
+        // Side by side with both at rest, the older one wins.
+        unit_mut(&mut old, second).sq = to;
+        move_only(&mut old, walker, 18);
+        assert!(!unit(&old, first).is_disabled(), "{name}");
+        assert!(unit(&old, second).is_disabled(), "{name}");
+    }
+}
