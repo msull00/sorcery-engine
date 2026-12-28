@@ -7,13 +7,14 @@ use crate::catalog::minion_conditions::{
 use crate::catalog::minion_genesis as special;
 use crate::effects::{
     EffectCtx, burrow_minion, conjure_artifact, deal_damage_from_effect,
-    move_unit_to, step_toward_sq, tap_unit_id, unit_ward_blocks, untap_unit,
+    move_unit_to, tap_unit_id, unit_ward_blocks, untap_unit,
 };
 use crate::engine::{Activation, draw_spellbook, strike_unit};
 use crate::ecs::geometry;
 use crate::grid::{
     CardinalDirection, GRID_H, GRID_W, Region, adjacent_area, adjacent_mask, bit, nearby_mask, sq_of, xy_of,
 };
+use crate::movement::forced::{ForcedMovement, Leg, Tail};
 use crate::state::{GameState, Unit};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -170,7 +171,14 @@ pub(crate) fn choices_for(
                     && geometry::in_proximity(state, unit, target, true)
                     && state.can_see_unit(unit, target)
                 {
-                    add(None, Some(target.id));
+                    let steps = crate::casting::reactions::closer_steps(state, target, unit);
+                    if steps.len() > 1 {
+                        for step in steps {
+                            add(Some(step.sq), Some(target.id));
+                        }
+                    } else {
+                        add(None, Some(target.id));
+                    }
                 }
             }
         }
@@ -392,8 +400,18 @@ fn resolve_for(state: &mut GameState, ctx: &EffectCtx, input: Activation, effect
             if unit_ward_blocks(&mut state.units[ti], ctx.controller) {
                 return;
             }
-            step_toward_sq(state, ctx.controller, tid, ctx.sq);
+            let target = state.units[ti];
+            let step = ctx.source_unit.and_then(|id| state.live_unit(id)).and_then(|source| {
+                crate::casting::reactions::closer_steps(state, &target, &source)
+                    .into_iter()
+                    .find(|step| ctx.target_sq.is_none_or(|sq| sq == step.sq))
+            });
             tap_unit_id(state, tid);
+            if let Some(leg) = step.and_then(|step| Leg::along(state, tid, &[step])) {
+                crate::catalog::forced_travel::queue(
+                    state, ForcedMovement::new(ctx.controller, [leg.lure()], Tail::None),
+                );
+            }
         }
         UnitActivated::TapCardinalMoveAndStrikeUntapped { .. } => {
             let Some(uid) = ctx.source_unit else { return };

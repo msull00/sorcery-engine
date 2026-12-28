@@ -92,6 +92,13 @@ fn move_and_attack(state: &mut GameState, attacker_id: u16, sq: u8, target: u16)
     act(state, 0, Action::ChooseMoveAttack { attacker_id, target: Some(AttackTarget::Unit(target)) });
 }
 
+fn printed(source_id: u16, target_sq: Option<u8>, target: u16) -> Action {
+    Action::ActivateAbility {
+        source_id,
+        ability: Activation::Printed { slot: 0, target_sq, target_unit: Some(target) },
+    }
+}
+
 // Each void square is its own location, so a step between two of them enters the void again.
 #[test]
 fn phase_assassin_gains_stealth_whenever_it_enters_a_void_location() {
@@ -133,6 +140,24 @@ fn stone_gaze_gorgons_disable_tapped_minions_and_spare_one_that_is_moving() {
         .expect("a mover may decline to attack");
     act(&mut state, 0, stay);
     assert!(unit(&state, mover).is_disabled(), "at rest again");
+}
+
+// Coy Nixie's controller picks between equally close steps, and the enemy steps there itself.
+#[test]
+fn coy_nixie_controller_picks_the_step_and_the_enemy_enters_the_site() {
+    let mut state = realm();
+    site(&mut state, "Troll Bridge", 7);
+    state.sites[7].as_mut().unwrap().controller = 0;
+    let nixie = put(&mut state, "Coy Nixie", 0, 6, Region::Surface);
+    let enemy = put(&mut state, "Bosk Troll", 1, 12, Region::Surface);
+    let offers = actions(&state, 0);
+    assert!(!offers.contains(&printed(nixie, None, enemy)));
+    assert!(offers.contains(&printed(nixie, Some(11), enemy)));
+    act(&mut state, 0, printed(nixie, Some(7), enemy));
+    assert_eq!(unit(&state, enemy).sq, 7);
+    assert!(unit(&state, enemy).tapped);
+    act(&mut state, 1, Action::ChooseHandCard { choice: HandChoice::DeclineDiscard });
+    assert!(state.unit_index(enemy).is_none(), "Troll Bridge deals its damage");
 }
 
 // An Avatar is an ally, and a thrown unit enters the site where it lands.
