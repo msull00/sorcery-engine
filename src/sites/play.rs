@@ -1205,8 +1205,7 @@ pub(crate) fn install_site<const TRACE: bool, R: ScriptRegistry>(
                 .push(existing.physical_card());
         }
     }
-    state.site_modifiers.site_ability_used_turn &= !bit(sq);
-    state.site_triggers.site_ability_used_turn &= !bit(sq);
+    forget_uses(state, sq);
     state.sites[sq as usize] = Some(site);
     if was_void {
         for unit in &mut state.units {
@@ -1277,9 +1276,16 @@ pub(crate) fn offer_rubble(state: &GameState, out: &mut Vec<Action>) {
     }
 }
 
-pub(crate) fn create_rubble(state: &mut GameState, player: PlayerId, sq: u8) {
+/// A new site hasn't used anything yet, whatever the last site here did.
+fn forget_uses(state: &mut GameState, sq: u8) {
     state.site_modifiers.site_ability_used_turn &= !bit(sq);
     state.site_triggers.site_ability_used_turn &= !bit(sq);
+    state.site_modifiers.dark_alley_used &= !bit(sq);
+    state.site_modifiers.dread_thicket_used &= !bit(sq);
+}
+
+pub(crate) fn create_rubble(state: &mut GameState, player: PlayerId, sq: u8) {
+    forget_uses(state, sq);
     state.sites[sq as usize] = Some(Site::rubble(player, sq));
 }
 

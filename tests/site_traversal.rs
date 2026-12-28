@@ -715,6 +715,20 @@ fn dark_alley_gives_stealth_to_the_skeleton_a_boulevard_of_bones_summons_there()
     assert!(state.units.iter().any(|unit| unit.card == card("Skeleton") && unit.stealth));
 }
 
+// "The first minion that enters here" counts for each Dark Alley, not for the square it's on.
+#[test]
+fn a_second_dark_alley_on_the_same_square_hides_its_own_first_minion() {
+    let registry = StaticScriptRegistry::build();
+    let mut state = realm();
+    state.sites[12] = Some(Site::played(card("Boulevard of Bones"), 0, 12));
+    play_site_as(&mut state, &registry, 0, "Dark Alley", 7);
+    state.sites[7] = None;
+    pass_turn(&mut state, &registry);
+    pass_turn(&mut state, &registry);
+    play_site_as(&mut state, &registry, 0, "Dark Alley", 7);
+    assert!(state.units.iter().any(|unit| unit.card == card("Skeleton") && unit.stealth), "the new Alley's first minion");
+}
+
 #[test]
 fn boulevard_of_bones_triggers_for_another_boulevard_and_for_each_adjacent_boulevard() {
     let registry = StaticScriptRegistry::build();
