@@ -489,6 +489,17 @@ fn geistwood_fires_genesis_abilities_the_summon_path_handles_natively() {
     assert_eq!(ghouls, 2, "Young Master Damion's Genesis summoned his Ghouls when he died");
 }
 
+#[test]
+fn geistwood_echoes_a_genesis_that_asks_for_a_target() {
+    let mut state = realm(0);
+    state.sites[5] = Some(Site::played(card("The Geistwood"), 0, 5));
+    let imp = put(&mut state, "Vile Imp", 0, 5, Region::Surface);
+    let victim = put(&mut state, "Ogre Goons", 1, 6, Region::Surface);
+    kill(&mut state, imp);
+    act(&mut state, 0, Action::ChooseEntity { entity_id: Some(victim) });
+    assert_eq!(unit(&state, victim).damage, 2);
+}
+
 // --- Battlefield and conjuring broken artifacts ---
 
 fn play_battlefield(state: &mut GameState, sq: u8) {

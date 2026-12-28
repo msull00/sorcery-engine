@@ -207,12 +207,9 @@ fn open(state: &mut GameState, prompt: Prompt) {
 // --- Targets ---
 
 fn unit_candidates(state: &GameState, rule: UnitRule, source: u16) -> SmallVec<[u16; 8]> {
-    // A dying Green Knight still strikes from the realm.
-    let source = match rule {
-        UnitRule::GreenKnight => state.unit_index(source).map(|index| state.units[index]),
-        _ => state.live_unit(source),
-    };
-    let Some(source) = source else {
+    // A dying unit is still in the realm while its Deathrite resolves, and The Geistwood
+    // makes a Genesis a Deathrite.
+    let Some(source) = state.unit_index(source).map(|index| state.units[index]) else {
         return SmallVec::new();
     };
     state
@@ -236,7 +233,7 @@ fn unit_candidates(state: &GameState, rule: UnitRule, source: u16) -> SmallVec<[
 
 /// Avatars nearby Raphael that its Genesis can target.
 fn raphael_targets(state: &GameState, source: u16) -> SmallVec<[u16; 2]> {
-    let Some(source) = state.live_unit(source) else {
+    let Some(source) = state.unit_index(source).map(|index| state.units[index]) else {
         return SmallVec::new();
     };
     state
@@ -326,7 +323,7 @@ fn resolve_unit<const TRACE: bool>(
     }
     match rule {
         UnitRule::MayDamageAdjacent { damage } => {
-            if let Some(unit) = state.live_unit(source)
+            if let Some(unit) = state.unit_index(source).map(|index| state.units[index])
                 && let Some(index) = state.unit_index(target)
                 && !crate::effects::unit_ward_blocks(&mut state.units[index], player)
             {
