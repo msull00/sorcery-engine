@@ -204,7 +204,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
                 .ok_or("invalid copied Magic declaration")?;
             request.origin = origin;
             if let Some(result) = crate::casting::costs::declare_copy::<TRACE, R>(
-                state, player, action, card, caster_id, registry, trace,
+                state, player, action, card, caster_id, false, registry, trace,
             ) {
                 return result;
             }

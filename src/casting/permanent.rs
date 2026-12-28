@@ -927,6 +927,9 @@ pub(crate) fn offer_magic_copy<R: ScriptRegistry>(
     registry: &R,
     out: &mut Vec<Action>,
 ) {
+    if !crate::casting::costs::declarable(state, player, card, None) {
+        return;
+    }
     let spell = PrivateSpell { caster, owner: player, card };
     magic_declarations(state, player, spell, MagicPayment::PaidCopy, registry, |origin, target| {
         out.push(Action::CastCopiedMagic { index, caster_id: caster, origin, target });

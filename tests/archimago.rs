@@ -63,6 +63,43 @@ fn choose_magic(state: &GameState, name: &str, caster_id: u16, target_unit: Opti
     }).unwrap_or_else(|| panic!("{name} must offer the requested cast in {actions:?}"))
 }
 
+// FAQ, Archimago: casting the copy still costs mana. Codex, Cost: the total includes additional
+// costs, such as "discarding a site for Craterize".
+#[test]
+fn archimago_pays_the_additional_cost_of_the_copy() {
+    for held in [true, false] {
+        let mut state = realm();
+        let caster = state.players[0].avatar_unit_id;
+        for sq in 0..20 {
+            state.sites[sq] = Some(Site::played(card("Valley"), 0, sq as u8));
+        }
+        state.gain_mana(0, 20);
+        state.players[0].cemetery = vec![card("Craterize"), card("Zap!"), card("Blink")].into();
+        state.players[0].hand = if held { vec![card("Pond"), card("Spire")] } else { vec![card("Zap!")] };
+        select_three(&mut state, [0, 1, 2]);
+        // Craterize is the only one of the 3 these sites allow, so without its discard nothing is left to cast.
+        let copies = state.magic_copies(0);
+        assert_eq!(copies.is_some(), held, "a copy whose cost can't be paid can't be cast");
+        let Some(copies) = copies else { continue };
+        let craterize = copies.iter().position(|&id| id == card("Craterize")).unwrap() as u8;
+        let cast = expand_actions_with(&state, 0, &NoopRegistry).into_iter().find(|action| {
+            matches!(action, Action::CastCopiedMagic { index, target: CastTarget::Magic { target_sq: Some(12), .. }, .. }
+                if *index == craterize)
+        }).expect("Craterize can target the site on 12");
+        assert_eq!(cast, Action::CastCopiedMagic {
+            index: craterize, caster_id: caster, origin: None,
+            target: CastTarget::Magic { target_sq: Some(12), target_unit: None },
+        });
+        apply_action_without_hooks(&mut state, 0, cast).unwrap();
+        let discards = expand_actions_with(&state, 0, &NoopRegistry);
+        assert_eq!(discards.len(), 2, "1 for each site in hand: {discards:?}");
+        apply_action_without_hooks(&mut state, 0, discards[0]).unwrap();
+        assert_eq!(state.players[0].hand.len(), 1);
+        assert_eq!(state.players[0].cemetery.len(), 2, "the discarded site and the destroyed one");
+        assert!(state.sites[12].unwrap().is_rubble);
+    }
+}
+
 #[test]
 fn archimago_banishes_exact_occurrences_and_casts_a_copy_with_normal_cost_and_a_chosen_caster() {
     #[cfg(feature = "ecs-replay")]

@@ -894,9 +894,7 @@ impl PreparedMagic {
         state.record_mana_spent(player, self.access);
         if self.copied {
             state.record_mana_spent(player, self.cost);
-            if crate::casting::costs::extra(card).is_some() {
-                crate::casting::costs::commit(state, player, card);
-            }
+            crate::casting::costs::commit(state, player, card);
         } else {
             crate::casting::costs::spend(state, player, self.cost);
             crate::casting::costs::commit(state, player, card);

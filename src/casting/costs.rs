@@ -452,7 +452,7 @@ pub(crate) fn max_reduction(
 }
 
 /// Whether some declaration of the required cost exists, so the spell can be offered at all.
-pub(crate) fn declarable(state: &GameState, player: PlayerId, card: CardId, hand_slot: usize) -> bool {
+pub(crate) fn declarable(state: &GameState, player: PlayerId, card: CardId, hand_slot: Option<usize>) -> bool {
     let Some(rule) = rule_of(card) else { return true };
     // A primary target can determine the extra choices. Its offer must check
     // those choices with the actual binding, which is unavailable here.
@@ -478,7 +478,7 @@ pub(crate) fn declarable(state: &GameState, player: PlayerId, card: CardId, hand
         return true;
     }
     let facts = Facts { card, caster: None, dest: None, target_unit: None };
-    let declared = Declared::new(card, Some(hand_slot));
+    let declared = Declared::new(card, hand_slot);
     rule.required.iter().any(|pay| match pay {
         Pay::Life(amount) => life_payable(state, player, *amount),
         Pay::Offer(offering) => !candidates(state, player, &facts, offering, &declared).is_empty(),
@@ -951,9 +951,12 @@ pub(crate) fn cancel(state: &mut GameState) {
 /// validated action while collecting targets, then re-enter its prompt once.
 pub(crate) fn declare_copy<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState, player: PlayerId, action: Action, card: CardId, caster: u16,
-    registry: &R, trace: &mut Vec<TraceHit>,
+    free: bool, registry: &R, trace: &mut Vec<TraceHit>,
 ) -> Option<Result<(), &'static str>> {
-    if state.cast_costs.declared.is_some() || extra(card).is_none() {
+    // "For free" pays no additional costs either (Codex, For Free). It still chooses its targets.
+    let owes = extra(card).is_some()
+        || !free && rule_of(card).is_some_and(|rule| !rule.required.is_empty() || !rule.optional.is_empty());
+    if state.cast_costs.declared.is_some() || !owes {
         return None;
     }
     let (dest, target) = match action {

@@ -852,7 +852,7 @@ fn expand_without_priority<R: ScriptRegistry>(
                 crate::casting::permanent::offer_hand(state, player, card, idx, out);
             }
             CardType::Magic => {
-                if !crate::casting::costs::declarable(state, player, card, idx) {
+                if !crate::casting::costs::declarable(state, player, card, Some(idx)) {
                     continue;
                 }
                 crate::casting::permanent::offer_artifact_casters(state, player, card, idx, registry, out);
