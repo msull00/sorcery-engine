@@ -214,20 +214,22 @@ fn pudge_butcher_with_nothing_in_the_way_only_taps() {
 }
 
 #[test]
-fn ward_prevents_drag_and_arrival_choice_for_both_hook_abilities() {
+fn ward_neither_breaks_nor_stops_the_drag_for_both_hook_abilities() {
     for source in ["Pudge Butcher", "Nelly Longarms"] {
         let mut state = realm();
         set_site(&mut state, 7, "Stream");
         let shooter = put(&mut state, source, 0, 7, Region::Surface);
-        let victim = put(&mut state, "Ten-tonne Slug", 1, 9, Region::Surface);
+        let victim = put(&mut state, "Foot Soldier", 1, 9, Region::Surface);
         unit_mut(&mut state, victim).ward = true;
         let hook = abilities(&state, 0, shooter)[0];
         choose(&mut state, hook);
         choose(&mut state, shoot(CardinalDirection::East));
-        assert!(!unit(&state, victim).ward);
-        assert_eq!(square(&state, victim), 9);
+        // A projectile hits without targeting (Codex, Errata: Truesight Crossbow), and the hook
+        // neither damages nor destroys what it hits.
+        assert!(unit(&state, victim).ward);
+        assert_eq!(square(&state, victim), 7);
         let options = actions(&state, 0);
-        assert!(!options.contains(&fight_choice(victim)) && !options.contains(&yes(victim)));
+        assert!(options.contains(&fight_choice(victim)) || options.contains(&yes(victim)));
     }
 }
 

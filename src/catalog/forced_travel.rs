@@ -5,7 +5,7 @@ use crate::cards::CardId;
 use crate::catalog::cage::Landed;
 use crate::ecs::access::{AccessPayload, AccessPrompt};
 use crate::ecs::geometry;
-use crate::effects::{EffectCtx, HookKind, ScriptRegistry, TraceHit, consume_ward};
+use crate::effects::{EffectCtx, HookKind, ScriptRegistry, TraceHit};
 use crate::engine::{Action, PromptReply, check_state_based_with, Activation};
 use crate::movement::forced::{ForcedMovement, Leg, Outcome, Tail};
 use crate::grid::{GRID_H, GRID_W, Loc, sq_of, xy_of};
@@ -392,16 +392,8 @@ pub(crate) fn drag<const TRACE: bool, R: ScriptRegistry>(
     let player = ctx.controller;
     let (mover, arrival) = match drag {
         Drag::Shooter(action) => (shooter_unit, action),
-        Drag::HitUnit(action) => {
-            if victim_unit.controller != player
-                && state
-                    .unit_index(victim_unit.id)
-                    .is_some_and(|i| consume_ward(&mut state.units[i]))
-            {
-                return;
-            }
-            (victim_unit, action)
-        }
+        // Hitting a unit doesn't target it, so a Ward neither breaks nor stops the drag.
+        Drag::HitUnit(action) => (victim_unit, action),
     };
     let mut path: Vec<Loc> = squares.iter().map(|&sq| Loc { sq, region: mover.region }).collect();
     if matches!(drag, Drag::HitUnit(_)) {
