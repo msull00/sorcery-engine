@@ -7,7 +7,7 @@ use sorcery_engine::engine::{
     Action, DeckChoice, DeckSpec, apply_action_with, check_state_based, create_game_in_format,
 };
 use sorcery_engine::grid::Region;
-use sorcery_engine::state::{GameFormat, GameState, Phase, Site};
+use sorcery_engine::state::{Artifact, GameFormat, GameState, Phase, Site};
 use sorcery_engine::StaticScriptRegistry;
 
 fn card(name: &str) -> CardId {
@@ -451,6 +451,28 @@ fn garden_of_eden_and_iceberg() {
         },
     );
     assert_eq!(state.players[1].hand.len(), hand_after_one);
+}
+
+// FAQ, Garden of Eden: a spell drawn by an Omphalos counts toward the 1 spell a player may draw.
+#[test]
+fn garden_of_eden_counts_the_spells_an_omphalos_draws() {
+    let registry = StaticScriptRegistry::build();
+    for (garden, held) in [(true, 0), (false, 1)] {
+        let mut state = realm();
+        if garden {
+            state.sites[2] = Some(Site::played(card("Garden of Eden"), 0, 2));
+        }
+        let id = state.next_id;
+        state.next_id += 1;
+        state.artifacts.push(Artifact {
+            id, card: card("Char Omphalos"), owner: 1, controller: 1, sq: 10, region: Region::Surface,
+            carried_by: None, tapped: false, facing: 0,
+        });
+        pass_to_player_main(&mut state, &registry);
+        let spells = state.players[1].spellbook.len();
+        act(&mut state, &registry, 1, Action::EndTurn);
+        assert_eq!(spells - state.players[1].spellbook.len(), held, "Garden of Eden: {garden}");
+    }
 }
 
 #[test]

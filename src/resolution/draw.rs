@@ -592,6 +592,9 @@ fn advance<const TRACE: bool>(
                 add_triggers(state, &mut flow, player);
             }
             DrawJob::Private { player, caster, remaining } => {
+                if crate::catalog::site_modifiers::garden_of_eden_blocks_spell_draw(state, player) {
+                    continue;
+                }
                 let Some(card) = state.players[usize::from(player)].take_spellbook_top() else {
                     state.phase = Phase::Over;
                     state.winner = Some(1 - player);
@@ -600,6 +603,8 @@ fn advance<const TRACE: bool>(
                 };
                 let count = &mut state.drawn_this_turn[player as usize];
                 *count = count.saturating_add(1);
+                let spells = &mut state.site_modifiers.spells_drawn_this_turn[usize::from(player)];
+                *spells = spells.saturating_add(1);
                 if state.unit_index(caster).is_some() || state.artifacts.iter().any(|artifact| artifact.id == caster) {
                     state.private_spells.push(crate::casting::permanent::PrivateSpell { caster, owner: player, card });
                 } else {
@@ -611,7 +616,12 @@ fn advance<const TRACE: bool>(
                 add_triggers(state, &mut flow, player);
             }
             DrawJob::BothSpellbooks { source, remaining } => {
-                let drawn = [0, 1].map(|player| draw_one(state, player, DeckChoice::Spellbook));
+                let blocked = [0, 1].map(|player| {
+                    crate::catalog::site_modifiers::garden_of_eden_blocks_spell_draw(state, player)
+                });
+                let drawn = [0, 1].map(|player| {
+                    if blocked[usize::from(player)] { None } else { draw_one(state, player, DeckChoice::Spellbook) }
+                });
                 if TRACE {
                     for (player, card) in drawn.into_iter().enumerate() {
                         if let Some(card) = card {
@@ -628,7 +638,7 @@ fn advance<const TRACE: bool>(
                         }
                     }
                 }
-                let missing = drawn.map(|card| card.is_none());
+                let missing = [0, 1].map(|player: usize| !blocked[player] && drawn[player].is_none());
                 if missing[0] || missing[1] {
                     state.phase = Phase::Over;
                     state.decked_out = true;
