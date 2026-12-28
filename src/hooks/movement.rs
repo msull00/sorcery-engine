@@ -37,7 +37,7 @@ fn kill_entering(
     if unit.ward && !unit.is_disabled() {
         state.units[index].ward = false;
     } else {
-        state.units[index].damage = state.unit_defence(&unit);
+        state.units[index].request_destruction();
     }
 }
 

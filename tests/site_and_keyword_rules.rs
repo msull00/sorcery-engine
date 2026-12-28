@@ -396,3 +396,19 @@ fn printed_ranged_strikes_the_first_unit_without_retaliation() {
         assert!(!state.has_pending_response());
     }
 }
+
+// "Whenever a non-Airborne minion enters this site, kill it." A Frog has 0 defence, so counting the
+// kill as damage up to its defence left it alive.
+#[test]
+fn bottomless_pit_kills_a_frog() {
+    let registry = StaticScriptRegistry::build();
+    let mut state = realm();
+    state.sites[7] = Some(Site::played(card("Bottomless Pit"), 0, 7));
+    let frog = summon_token_at(&mut state, "Frog", 0, 6, Region::Surface).unwrap();
+    let slot = state.unit_index(frog).unwrap();
+    state.units[slot].entered_turn = 0;
+    let dest = Loc { sq: 7, region: Region::Surface };
+    let step = offered_step(&expand_actions_with(&state, 0, &registry), frog, dest).unwrap();
+    apply_action_with::<false, _>(&mut state, 0, step, &registry, &mut Vec::new()).unwrap();
+    assert!(state.unit_index(frog).is_none());
+}
