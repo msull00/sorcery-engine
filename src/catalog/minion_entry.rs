@@ -619,7 +619,10 @@ pub(crate) fn on_unit_died(state: &mut GameState, dead: &Unit, killer: Option<u1
         && !killer.is_disabled()
         && let Some(MinionEntryRule::SummonOnKill(token)) = killer.card.minion_entry_rule()
     {
-        crate::effects::summon_token(state, token, killer.controller, dead.sq, dead.region);
+        let token = crate::effects::summon_token(state, token, killer.controller, dead.sq, dead.region);
+        if let Some(token) = token {
+            crate::movement::pursuit::enter(state, token, Loc { sq: dead.sq, region: dead.region });
+        }
     }
     if attack_kill
         && !dead.is_avatar

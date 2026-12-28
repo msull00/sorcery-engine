@@ -7,6 +7,8 @@ use sorcery_engine::effects::summon_token_at;
 use sorcery_engine::engine::{
     Action,
     Activation,
+    AttackTarget,
+    CardinalDirection,
     DeckSpec,
     HandChoice,
     apply_action_with,
@@ -82,6 +84,12 @@ fn void(sq: u8) -> Loc {
     Loc { sq, region: Region::Void }
 }
 
+/// Player 0's unit moves to `sq` and then attacks `target` there.
+fn move_and_attack(state: &mut GameState, attacker_id: u16, sq: u8, target: u16) {
+    act(state, 0, Action::MoveUnit { unit_id: attacker_id, dest: surface(sq) });
+    act(state, 0, Action::ChooseMoveAttack { attacker_id, target: Some(AttackTarget::Unit(target)) });
+}
+
 // Each void square is its own location, so a step between two of them enters the void again.
 #[test]
 fn phase_assassin_gains_stealth_whenever_it_enters_a_void_location() {
@@ -143,4 +151,36 @@ fn siege_giant_throws_its_avatar_and_the_landing_enters_the_site() {
         act(&mut state, 0, Action::ChooseHandCard { choice: HandChoice::DeclineDiscard });
     }
     assert_eq!(unit(&state, avatar).life, life - 3, "Troll Bridge deals its damage");
+}
+
+// Units that deal the killing damage together share the credit.
+#[test]
+fn each_of_two_stygian_archers_raises_a_skeleton_from_a_shared_kill() {
+    let mut state = realm();
+    let first = put(&mut state, "Stygian Archers", 1, 12, Region::Surface);
+    let second = put(&mut state, "Stygian Archers", 1, 12, Region::Surface);
+    let attacker = put(&mut state, "Foot Soldier", 0, 7, Region::Surface);
+    move_and_attack(&mut state, attacker, 12, first);
+    let defender = 1 << state.unit_index(second).unwrap();
+    act(&mut state, 1, Action::Defend { units: defender });
+    for _ in 0..8 {
+        if !state.has_pending_response() {
+            break;
+        }
+        let player = state.action_player();
+        let action = *actions(&state, player).last().unwrap();
+        act(&mut state, player, action);
+    }
+    assert!(state.unit_index(attacker).is_none());
+    let skeletons = state.units.iter().filter(|unit| unit.card == card("Skeleton") && unit.sq == 12).count();
+    assert_eq!(skeletons, 2);
+}
+
+#[test]
+fn stygian_archers_shot_still_raises_one_skeleton() {
+    let mut state = realm();
+    let archers = put(&mut state, "Stygian Archers", 0, 5, Region::Surface);
+    put(&mut state, "Foot Soldier", 1, 6, Region::Surface);
+    act(&mut state, 0, Action::ShootRanged { unit_id: archers, direction: CardinalDirection::East });
+    assert_eq!(state.units.iter().filter(|unit| unit.card == card("Skeleton")).count(), 1);
 }
