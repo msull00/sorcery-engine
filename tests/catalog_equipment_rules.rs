@@ -455,6 +455,33 @@ fn rhongomyniad_grants_first_strike_and_throws_piercing_projectile() {
     assert!(state.artifacts[0].carried_by.is_none());
 }
 
+// Codex, Piercing Projectile: it hits 1 unit at each location, may hit an enemy where it starts, and
+// stops at a region border. FAQ, Rhongomyniad: it's left in the final location along its path.
+#[test]
+fn rhongomyniad_hits_one_unit_a_location_and_lands_at_the_border() {
+    let mut state = realm();
+    state.sites[3] = None;
+    let foot = put(&mut state, "Foot Soldier", 0, 0, Region::Surface);
+    let spear = put_artifact(&mut state, "Rhongomyniad", 0, 0, Some(foot));
+    let near = put(&mut state, "Foot Soldier", 1, 0, Region::Surface);
+    let first = put(&mut state, "Foot Soldier", 1, 1, Region::Surface);
+    let second = put(&mut state, "Foot Soldier", 1, 1, Region::Surface);
+    let beyond = put(&mut state, "Foot Soldier", 1, 4, Region::Surface);
+    act(&mut state, 0, Action::ActivateAbility {
+        source_id: spear,
+        ability: Activation::Aim(CardinalDirection::East),
+    });
+    act(&mut state, 0, Action::ChooseProjectileHit { unit_id: second });
+
+    assert!(state.unit_index(near).is_none());
+    assert!(state.unit_index(first).is_some());
+    assert!(state.unit_index(second).is_none());
+    assert!(state.unit_index(beyond).is_some());
+    let thrown = state.artifacts.iter().find(|a| a.id == spear).unwrap();
+    assert_eq!((thrown.sq, thrown.region, thrown.carried_by), (2, Region::Surface, None));
+    assert!(unit(&state, foot).tapped);
+}
+
 #[test]
 fn pile_of_skulls_banishes_cemetery_card_to_summon_skeleton_once_per_turn() {
     let mut state = realm();

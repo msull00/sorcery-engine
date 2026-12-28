@@ -884,45 +884,8 @@ pub(crate) fn activate_artifact_ability(
             let bi = state.unit_index(bearer_id).ok_or("missing bearer")?;
             state.units[bi].tapped = true;
             state.units[bi].interact();
-            let start_sq = state.units[bi].sq;
-            let region = state.units[bi].region;
-            let wrap = state.edges_connected();
-            let mut cur = start_sq;
-            let mut last_sq = start_sq;
-            let mut hits = Vec::new();
-            for _ in 0..5 {
-                let Some(next_sq) = dir.adjacent(cur, wrap) else {
-                    break;
-                };
-                if wrap && next_sq == start_sq {
-                    break;
-                }
-                cur = next_sq;
-                last_sq = cur;
-                for u in &state.units {
-                    if u.id != bearer_id && u.sq == cur && u.region == region {
-                        hits.push((u.id, damage));
-                    }
-                }
-            }
-            // Drop Rhongomyniad at the end of the ray
-            if let Some(aslot) = state.artifacts.iter().position(|a| a.id == artifact.id) {
-                state.artifacts[aslot].carried_by = None;
-                state.artifacts[aslot].sq = last_sq;
-                state.artifacts[aslot].region = region;
-            }
-            if !hits.is_empty() {
-                let ctx = EffectCtx {
-                    source_card: artifact.card,
-                    source_unit: Some(bearer_id),
-                    controller: player,
-                    sq: start_sq,
-                    region,
-                    target_unit: None,
-                    target_sq: None,
-                };
-                deal_damage_from_effect(state, &ctx, hits);
-            }
+            let bearer = state.units[bi];
+            crate::combat::projectile::queue_throw(state, player, &bearer, &artifact, damage, dir);
         }
         (Equipment::TeleportAndKill, Activation::Printed { target_unit: Some(target_id), .. }
             | Activation::UnitAt { unit_id: target_id, .. }) => {

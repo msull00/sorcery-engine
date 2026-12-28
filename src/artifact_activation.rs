@@ -107,7 +107,9 @@ impl Ability {
                 relics::activate_artifact_ability(state, player, slot, rule, action)
             }
             Self::Equipment(rule) => {
-                equipment::activate_artifact_ability(state, player, slot, rule, action)
+                equipment::activate_artifact_ability(state, player, slot, rule, action)?;
+                crate::combat::projectile::resume::<TRACE, R>(state, registry, trace);
+                Ok(())
             }
             Self::Collection { exceptional } => {
                 collection::activate_artifact_ability(state, player, slot, exceptional)
