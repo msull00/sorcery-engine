@@ -479,7 +479,7 @@ fn movement_and_combat_sites_alcazar_fence_wall_pass_tunnel_updraft_dread() {
     );
     assert_eq!(state.units[state.unit_index(worm).unwrap()].sq, 8);
 
-    // Updraft Ridge: Airborne minions atop Updraft Ridge move freely away (don't tap)
+    // Updraft Ridge: Airborne minions atop Updraft Ridge move freely away, which saves the step but not the tap
     let mut state = realm();
     state.sites[2] = Some(Site::played(card("Updraft Ridge"), 0, 2));
     let flyer = summon_token_at(&mut state, "Sacred Scarabs", 0, 2, Region::Surface).unwrap();
@@ -488,15 +488,13 @@ fn movement_and_combat_sites_alcazar_fence_wall_pass_tunnel_updraft_dread() {
         &mut state,
         &registry,
         0,
-        Action::MoveUnit {
+        Action::MoveByPath {
             unit_id: flyer,
-            dest: Loc {
-                sq: 3,
-                region: Region::Surface,
-            },
+            path: sorcery_engine::movement::MovePath::from_steps(&[Loc { sq: 3, region: Region::Surface }]).unwrap(),
+            attack: None,
         },
     );
-    assert!(!state.units[state.unit_index(flyer).unwrap()].tapped);
+    assert!(state.units[state.unit_index(flyer).unwrap()].tapped);
 
     // Dread Thicket: first attack out of this site each turn can't be defended
     let mut state = realm();

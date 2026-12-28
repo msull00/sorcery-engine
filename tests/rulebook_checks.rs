@@ -2,7 +2,7 @@
 
 use sorcery_engine::StaticScriptRegistry;
 use sorcery_engine::actions::expand_actions_with;
-use sorcery_engine::cards::{CardId, card_by_name};
+use sorcery_engine::cards::{CardId, Keywords, card_by_name};
 use sorcery_engine::effects::{conjure_artifact_for, summon_token_at};
 use sorcery_engine::engine::{
     Action,
@@ -17,6 +17,7 @@ use sorcery_engine::engine::{
     create_game_in_format,
 };
 use sorcery_engine::grid::{Loc, Region};
+use sorcery_engine::movement::MovePath;
 use sorcery_engine::state::{GameFormat, GameState, Phase, Site, Unit};
 
 fn card(name: &str) -> CardId {
@@ -230,6 +231,37 @@ fn giant_shark_fights_the_skeleton_from_watery_grave() {
     }
     assert!(!state.units.iter().any(|unit| unit.card == card("Skeleton")), "the Shark fought it");
     assert_eq!(unit(&state, shark).sq, 8);
+}
+
+// "Moves freely" makes the step away free. The minion still taps, and may take its own step too.
+#[test]
+fn updraft_ridge_gives_an_airborne_minion_a_free_step_and_still_taps_it() {
+    let mut state = realm();
+    site(&mut state, "Updraft Ridge", 2);
+    let flyer = put(&mut state, "Sacred Scarabs", 0, 2, Region::Surface);
+    assert!(state.unit_keywords(unit(&state, flyer)).has(Keywords::AIRBORNE));
+    let walker = put(&mut state, "Foot Soldier", 0, 2, Region::Surface);
+    let two = |id| Action::MoveByPath {
+        unit_id: id,
+        path: MovePath::from_steps(&[surface(7), surface(12)]).unwrap(),
+        attack: None,
+    };
+    let offers = actions(&state, 0);
+    assert!(!offers.contains(&two(walker)));
+    act(&mut state, 0, two(flyer));
+    assert_eq!(unit(&state, flyer).sq, 12);
+    assert!(unit(&state, flyer).tapped);
+}
+
+#[test]
+fn updraft_ridge_free_step_also_helps_a_defender() {
+    let mut state = realm();
+    site(&mut state, "Updraft Ridge", 12);
+    let flyer = put(&mut state, "Sacred Scarabs", 1, 12, Region::Surface);
+    let target = put(&mut state, "Foot Soldier", 1, 14, Region::Surface);
+    let attacker = put(&mut state, "Foot Soldier", 0, 9, Region::Surface);
+    move_and_attack(&mut state, attacker, 14, target);
+    assert!(actions(&state, 1).contains(&Action::ChooseDefender { unit_id: flyer }));
 }
 
 #[test]

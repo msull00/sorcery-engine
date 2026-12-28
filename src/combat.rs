@@ -707,7 +707,13 @@ fn defense_destinations(
     let masks = state.reachable_by(unit, terrain, state.movement_range(unit));
     let mut destinations = StackVec::<Loc, { NUM_SQUARES * 4 }>::new();
     if unit.footprint.is_none() {
-        if masks[destination.region as usize] & bit(destination.sq) != 0 {
+        // Free steps extend the walk beyond the unit's movement allowance.
+        let surface = bit(unit.sq) | masks[Region::Surface as usize];
+        if masks[destination.region as usize] & bit(destination.sq) != 0
+            || ((crate::catalog::site_triggers::updraft_ridge_in(state, unit, surface)
+                || crate::catalog::artifacts_avatars::undead_in_arcade_row(state, unit))
+                && shortest_path(state, unit, destination).is_some())
+        {
             destinations.push(destination);
         }
     } else {

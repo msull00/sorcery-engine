@@ -1470,9 +1470,7 @@ fn move_and_attack<const TRACE: bool, R: ScriptRegistry>(
     } else {
         None
     };
-    if attack.is_some() || !crate::catalog::site_triggers::updraft_ridge_free_move(state, &mover) {
-        state.units[index].tapped = true;
-    }
+    state.units[index].tapped = true;
     MoveAttack {
         walk: Walk::new(mover.id, path),
         dest,

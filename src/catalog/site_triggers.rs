@@ -629,13 +629,27 @@ pub(crate) fn secret_tunnel_squares(state: &GameState, unit: &Unit) -> u32 {
     mask
 }
 
-pub(crate) fn updraft_ridge_free_move(state: &GameState, unit: &Unit) -> bool {
-    unit.region == Region::Surface
+/// Whether `unit` can leave an Updraft Ridge within `area` for free.
+pub(crate) fn updraft_ridge_in(state: &GameState, unit: &Unit, area: u32) -> bool {
+    !unit.is_avatar
+        && state.sites.iter().flatten().any(|s| {
+            area & bit(s.sq) != 0
+                && s.card.site_trigger() == Some(crate::sites::rules::SiteTrigger::FreeAirborneDeparture)
+                && site_active(state, s)
+        })
         && state.unit_keywords(unit).has(crate::cards::Keywords::AIRBORNE)
-        && state.sites[usize::from(unit.sq)].is_some_and(|s| {
+}
+
+/// Updraft Ridge: an Airborne minion atop it spends no movement on the step away.
+pub(crate) fn updraft_ridge_step_is_free(state: &GameState, unit: &Unit, from: Loc, to: Loc) -> bool {
+    from.region == Region::Surface
+        && from.sq != to.sq
+        && !unit.is_avatar
+        && state.sites[usize::from(from.sq)].is_some_and(|s| {
             s.card.site_trigger() == Some(crate::sites::rules::SiteTrigger::FreeAirborneDeparture)
                 && site_active(state, &s)
         })
+        && state.unit_keywords(unit).has(crate::cards::Keywords::AIRBORNE)
 }
 
 pub(crate) fn heirloom_lost_squares(state: &GameState, card: CardId) -> u32 {
