@@ -596,7 +596,7 @@ fn egg_turn_ends<const TRACE: bool>(
     }
 }
 
-fn lose(state: &mut GameState, player: PlayerId) {
+pub(crate) fn lose(state: &mut GameState, player: PlayerId) {
     if state.phase != crate::state::Phase::Over {
         state.phase = crate::state::Phase::Over;
         state.winner = Some(1 - player);

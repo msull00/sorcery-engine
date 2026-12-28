@@ -112,6 +112,11 @@ impl AfterEntry {
             Self::Flip(id) => {
                 if let Some(i) = state.unit_index(id) {
                     state.units[i].flipped = true;
+                    let unit = state.units[i];
+                    // Only the Druid has a back. Any other Avatar that flips is no longer an Avatar.
+                    if unit.is_avatar && unit.physical_card().companion_rule().is_none() {
+                        crate::catalog::permanent_actions::lose(state, unit.controller);
+                    }
                 }
                 false
             }

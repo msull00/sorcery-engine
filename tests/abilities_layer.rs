@@ -1168,3 +1168,10 @@ fn an_imposter_wearing_geomancer_fills_a_void_after_an_earth_site() {
     act(&mut state, 0, Action::AvatarPlaySite { hand_idx: 0, sq: 1 });
     assert!(state.sites[5].is_some_and(|site| site.is_rubble));
 }
+
+#[test]
+fn an_imposter_that_flips_as_the_druid_loses() {
+    let (mut state, av) = wear("Druid");
+    act(&mut state, 0, Action::activate(av, Activation::SummonCompanion));
+    assert_eq!((state.phase, state.winner), (Phase::Over, Some(1)));
+}
