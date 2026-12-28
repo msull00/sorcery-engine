@@ -7,6 +7,7 @@ use crate::effects::{
     EffectCtx, HookKind, TraceHit, bounce_minion, burrow_minion, consume_ward, deal_damage_from_effect,
     kill_unit_id,
 };
+use crate::catalog::cage::Landed;
 use crate::catalog::forced_travel::AfterMove;
 use crate::engine::{Action, strike_unit};
 use crate::movement::forced::{ForcedMovement, Leg, Tail};
@@ -203,12 +204,9 @@ pub(crate) fn resolve_genesis(state: &mut GameState, ctx: &EffectCtx, action: Ac
     state.kill_credit.record(crate::ecs::credit::Cause::Ability, ctx.source_unit, None);
     if ctx.source_card.prompted_genesis()==Some(PromptedGenesis::MayTeleportToLastKillerAndStrike) {
         if let (Some(source), Some(killer), Some(dest)) = (ctx.source_unit, id, at) {
-            crate::effects::move_unit_to(state, source, dest.sq, dest.region);
-            if let (Some(moved), Some(victim)) = (live_unit(state, Some(source)), live_unit(state, Some(killer)))
-                && geometry::units_share_location(state, &moved, &victim)
-            {
-                strike_unit(state, source, killer);
-            }
+            crate::catalog::forced_travel::queue_landing(
+                state, source, dest, Some(Landed::Strike { source, target: killer }),
+            );
         }
         return;
     }
@@ -401,12 +399,10 @@ fn pull_then_strike(state: &mut GameState, ctx: &EffectCtx, target: u16, strike:
         if !open || crate::movement::protected_from_forced_move(state, ctx.controller, &unit) {
             return;
         }
-        crate::effects::move_unit_to(state, target, source.sq, source.region);
-    }
-    if strike
-        && let Some(moved) = live_unit(state, Some(target))
-        && geometry::units_share_location(state, &source, &moved)
-    {
+        let dest = Loc { sq: source.sq, region: source.region };
+        let then = strike.then_some(Landed::Strike { source: source.id, target });
+        crate::catalog::forced_travel::queue_landing(state, target, dest, then);
+    } else if strike {
         strike_unit(state, source.id, target);
     }
 }

@@ -395,7 +395,7 @@ fn push_one<const TRACE: bool, R: ScriptRegistry>(
     if to.region == Region::Void {
         // The void is not a step the unit can take: it is placed there and banished unless it has Voidwalk.
         if state.live_unit(victim).is_some_and(|unit| !crate::movement::protected_from_forced_move(state, actor, &unit)) {
-            crate::effects::move_unit_to(state, victim, to.sq, to.region);
+            crate::catalog::cage::land::<TRACE, R>(state, victim, to, None, registry, trace);
         }
         return;
     }
@@ -1126,10 +1126,7 @@ pub(crate) fn activate_ability<const TRACE: bool, R: ScriptRegistry>(
             let turn = state.turn;
             state.minion_drags.throws.retain(|&(_, when)| when == turn);
             state.minion_drags.throws.push((source_id, turn));
-            if let Some(slot) = state.unit_index(ally) {
-                let moves = crate::catalog::cage::teleport_unit_with_moves(state, slot, Loc { sq, region });
-                crate::catalog::cage::Arrivals::new(moves).resume::<TRACE, R>(state, registry, trace);
-            }
+            crate::catalog::cage::land::<TRACE, R>(state, ally, Loc { sq, region }, None, registry, trace);
         }
         Activation::PullUnit { unit_id: victim } => {
             state.units[index].tapped = true;
@@ -1145,7 +1142,7 @@ pub(crate) fn activate_ability<const TRACE: bool, R: ScriptRegistry>(
             if let Some(victim) = pulled {
                 let at = here(&unit);
                 if state.terrain_masks().locations(at.region) & bit(at.sq) != 0 || state.unit_keywords(&victim).has(Keywords::VOIDWALK) {
-                    crate::effects::move_unit_to(state, victim.id, at.sq, at.region);
+                    crate::catalog::cage::land::<TRACE, R>(state, victim.id, at, None, registry, trace);
                 }
             }
         }
@@ -1285,7 +1282,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
         }
         (Prompt::Lady { .. }, Action::ChooseCemeteryCard { card: None }) => {}
         (Prompt::Lurker { source, .. }, Action::ChooseEntity { entity_id: Some(killer) }) => {
-            drag_killer(state, source, killer);
+            drag_killer::<TRACE, R>(state, source, killer, registry, trace);
         }
         (Prompt::Lurker { .. }, Action::ChooseEntity { entity_id: None }) => {}
         _ => unreachable!("validated minion choice"),
@@ -1315,7 +1312,9 @@ fn here(unit: &Unit) -> Loc {
 
 /// Megalurker drags the killer here. An Avatar cannot leave the surface, so it stops at the
 /// surface of this square.
-fn drag_killer(state: &mut GameState, source: u16, killer: u16) {
+fn drag_killer<const TRACE: bool, R: ScriptRegistry>(
+    state: &mut GameState, source: u16, killer: u16, registry: &R, trace: &mut Vec<TraceHit>,
+) {
     let (Some(lurker), Some(victim)) = (state.live_unit(source), state.live_unit(killer)) else { return };
     if !lurker_targets(state, source).contains(&killer) {
         return;
@@ -1329,7 +1328,7 @@ fn drag_killer(state: &mut GameState, source: u16, killer: u16) {
     {
         return;
     }
-    crate::effects::move_unit_to(state, killer, dest.sq, dest.region);
+    crate::catalog::cage::land::<TRACE, R>(state, killer, dest, None, registry, trace);
 }
 
 pub(crate) fn offer_revealed(state: &mut GameState, source: &Unit, revealed: Revealed) {

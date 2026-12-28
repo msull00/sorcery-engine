@@ -160,6 +160,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
         }
     } else if catalog {
         crate::catalog::minion_genesis::resolve_genesis(state, &ctx, action);
+        crate::catalog::forced_travel::run_queued::<TRACE, R>(state, registry, trace);
     } else if let Some(index) = unit_id.and_then(|id| state.unit_index(id))
         && !state.units[index].is_disabled()
         && !state.unit_cannot_be_modified(&state.units[index])

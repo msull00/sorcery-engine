@@ -2,12 +2,13 @@
 //! cards built on `forced_movement`.
 
 use crate::cards::CardId;
+use crate::catalog::cage::Landed;
 use crate::ecs::access::{AccessPayload, AccessPrompt};
 use crate::ecs::geometry;
 use crate::effects::{EffectCtx, HookKind, ScriptRegistry, TraceHit, consume_ward};
 use crate::engine::{Action, PromptReply, check_state_based_with, Activation};
 use crate::movement::forced::{ForcedMovement, Leg, Outcome, Tail};
-use crate::grid::Loc;
+use crate::grid::{GRID_H, GRID_W, Loc, sq_of, xy_of};
 use crate::state::{Artifact, GameState, Phase, PlayerId};
 
 /// Prompt and queue state for movement cards.
@@ -18,10 +19,17 @@ pub(crate) struct Effects {
     pub(crate) prompt: Option<AccessPrompt<Prompt>>,
     /// Movement started by a callback that has no registry. The engine runs it next.
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
-    queued: Option<Box<ForcedMovement>>,
+    queued: Option<Queued>,
     /// Units Blaze was cast on, with the turn it lasts for.
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
     blazing: Vec<Blaze>,
+}
+
+#[derive(Clone, Debug)]
+#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+enum Queued {
+    Walk(Box<ForcedMovement>),
+    Land { id: u16, dest: Loc, then: Option<Landed> },
 }
 
 impl Effects {
@@ -85,7 +93,31 @@ pub(crate) fn cancel(state: &mut GameState) {
 
 /// Hold a movement for the engine to run once the callback that built it returns.
 pub(crate) fn queue(state: &mut GameState, movement: ForcedMovement) {
-    state.forced_travel.queued = Some(Box::new(movement));
+    state.forced_travel.queued = Some(Queued::Walk(Box::new(movement)));
+}
+
+/// Hold a move straight to `dest` in the same way.
+pub(crate) fn queue_landing(state: &mut GameState, id: u16, dest: Loc, then: Option<Landed>) {
+    state.forced_travel.queued = Some(Queued::Land { id, dest, then });
+}
+
+/// Bull Demons of Adum: take `left` steps in a line, striking at each location entered.
+pub(crate) fn queue_charge(state: &mut GameState, player: PlayerId, id: u16, line: (i8, i8), left: u8) {
+    if let Some(charge) = next_charge(state, player, id, line, left) {
+        queue(state, charge);
+    }
+}
+
+fn next_charge(state: &GameState, player: PlayerId, id: u16, line: (i8, i8), left: u8) -> Option<ForcedMovement> {
+    let unit = state.live_unit(id).filter(|_| left > 0)?;
+    let (x, y) = xy_of(unit.sq);
+    let (x, y) = (x.checked_add_signed(line.0.into())?, y.checked_add_signed(line.1.into())?);
+    if x >= GRID_W || y >= GRID_H {
+        return None;
+    }
+    let leg = Leg::along(state, id, &[Loc { sq: sq_of(x, y), region: unit.region }])?;
+    let after = AfterMove::Charge { player, id, line, left: left - 1 };
+    Some(ForcedMovement::new(player, [leg.lure()], Tail::Travel(after)))
 }
 
 /// Run a movement queued by a registry-free callback.
@@ -94,8 +126,12 @@ pub(crate) fn run_queued<const TRACE: bool, R: ScriptRegistry>(
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) {
-    if let Some(movement) = state.forced_travel.queued.take() {
-        movement.resume::<TRACE, R>(state, registry, trace);
+    match state.forced_travel.queued.take() {
+        Some(Queued::Walk(movement)) => movement.resume::<TRACE, R>(state, registry, trace),
+        Some(Queued::Land { id, dest, then }) => {
+            crate::catalog::cage::land::<TRACE, R>(state, id, dest, then, registry, trace);
+        }
+        None => {}
     }
 }
 
@@ -358,6 +394,8 @@ pub(crate) enum AfterMove {
     DamageAndHeal { ctx: EffectCtx, damage:i16, heal:i16 },
     /// Gloam Toads: the dragged unit may be struck once it arrives.
     StrikeOnArrival { ctx: EffectCtx, strike: bool },
+    /// Bull Demons of Adum: strike each untapped unit here, then take the next step.
+    Charge { player: PlayerId, id: u16, line: (i8, i8), left: u8 },
     Shot { ctx: EffectCtx, arrival: OnArrival },
 }
 
@@ -365,9 +403,9 @@ impl AfterMove {
     pub(crate) fn run<const TRACE: bool, R: ScriptRegistry>(
         self,
         state: &mut GameState,
-        _outcome: &Outcome<'_>,
-        _registry: &R,
-        _trace: &mut Vec<TraceHit>,
+        outcome: &Outcome<'_>,
+        registry: &R,
+        trace: &mut Vec<TraceHit>,
     ) {
         match self {
             Self::DamageAndHeal { ctx,damage,heal } => {
@@ -385,6 +423,22 @@ impl AfterMove {
                 };
                 if strike && geometry::units_share_location(state, &source, &target) {
                     crate::engine::strike_unit(state, source.id, target.id);
+                }
+            }
+            Self::Charge { player, id, line, left } => {
+                let Some(mover) = state.live_unit(id).filter(|_| outcome.entered(state, id)) else { return };
+                let untapped: Vec<u16> = state.units.iter()
+                    .filter(|u| u.id != id && !u.tapped && geometry::units_share_location(state, &mover, u))
+                    .map(|u| u.id)
+                    .collect();
+                for target in untapped {
+                    if state.unit_index(id).is_none() {
+                        return;
+                    }
+                    crate::engine::strike_unit(state, id, target);
+                }
+                if let Some(next) = next_charge(state, player, id, line, left) {
+                    next.run::<TRACE, R>(state, registry, trace);
                 }
             }
             Self::Shot { ctx, arrival } => {

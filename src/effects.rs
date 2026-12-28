@@ -916,23 +916,6 @@ pub fn burrow_minion(state: &mut GameState, actor: PlayerId, unit_id: u16) -> bo
     true
 }
 
-pub fn step_toward_sq(state: &mut GameState, actor: PlayerId, unit_id: u16, dest_sq: u8) -> bool {
-    let Some(idx) = state.unit_index(unit_id) else { return false };
-    let unit = state.units[idx];
-    if unit.sq == dest_sq || crate::movement::protected_from_forced_move(state, actor, &unit) {
-        return false;
-    }
-    let (ux, uy) = xy_of(unit.sq);
-    let (dx, dy) = xy_of(dest_sq);
-    let next_sq = if ux != dx {
-        sq_of(if dx > ux { ux + 1 } else { ux - 1 }, uy)
-    } else {
-        sq_of(ux, if dy > uy { uy + 1 } else { uy - 1 })
-    };
-    move_unit_to(state, unit_id, next_sq, unit.region);
-    true
-}
-
 pub fn deal_damage_to_unit_id(state: &mut GameState, unit_id: u16, amount: i16) {
     if amount <= 0 || state.phase == Phase::Over {
         return;

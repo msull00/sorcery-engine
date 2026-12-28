@@ -247,11 +247,58 @@ pub(crate) struct Arrivals {
     relocation: Option<RelocationHooks>,
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
     spell: Option<FinalZone>,
+    /// The rest of the effect, once everything the arrival triggers is over.
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    then: Option<Landed>,
+}
+
+/// What an effect does after the unit it moved has landed.
+#[derive(Clone, Copy, Debug)]
+#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+pub(crate) enum Landed {
+    Strike { source: u16, target: u16 },
+    Burrow { player: PlayerId, target: u16 },
+    TapOthers { id: u16, at: Loc },
+}
+
+impl Landed {
+    fn resolve(self, state: &mut GameState) {
+        match self {
+            Self::Strike { source, target } => {
+                if let (Some(actor), Some(victim)) = (state.live_unit(source), state.live_unit(target))
+                    && geometry::units_share_location(state, &actor, &victim)
+                {
+                    crate::engine::strike_unit(state, source, target);
+                }
+            }
+            Self::Burrow { player, target } => {
+                crate::effects::burrow_minion(state, player, target);
+            }
+            Self::TapOthers { id, at } => {
+                let others: Vec<u16> = state.units.iter()
+                    .filter(|u| u.id != id && u.sq == at.sq && u.region == at.region && !u.tapped)
+                    .map(|u| u.id)
+                    .collect();
+                for other in others {
+                    crate::effects::tap_unit_id(state, other);
+                }
+            }
+        }
+    }
+}
+
+/// Put a unit straight at `dest`, then resolve what its arrival triggers.
+pub(crate) fn land<const TRACE: bool, R: ScriptRegistry>(
+    state: &mut GameState, id: u16, dest: Loc, then: Option<Landed>, registry: &R, trace: &mut Vec<TraceHit>,
+) {
+    let moves = state.unit_index(id)
+        .map_or_else(ForcedMoves::new, |index| teleport_unit_with_moves(state, index, dest));
+    Arrivals { then, ..Arrivals::new(moves) }.resume::<TRACE, R>(state, registry, trace);
 }
 
 impl Arrivals {
     pub(crate) fn new(moves: ForcedMoves) -> Self {
-        Self { moves, grouped: 0, next: 0, relocation: None, spell: None }
+        Self { moves, grouped: 0, next: 0, relocation: None, spell: None, then: None }
     }
 
     pub(crate) fn with_spell(mut self, zone: FinalZone) -> Self {
@@ -292,6 +339,9 @@ impl Arrivals {
         // and equipment. Finish all arrivals before declaring any draws.
         if state.phase != Phase::Over {
             crate::catalog::vaults::stopped_together::<TRACE>(state, &self.moves, trace);
+            if let Some(then) = self.then {
+                then.resolve(state);
+            }
         }
         if let Some(zone) = self.spell {
             let caller = crate::resolution::declared_draw::Continuation::TeleportSpell(zone);

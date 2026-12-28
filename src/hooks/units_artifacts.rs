@@ -8,6 +8,7 @@ use crate::effects::{
     unit_ward_blocks,
 };
 use crate::grid::{Loc, Region, adjacent_area, adjacent_mask, bit, nearby_mask};
+use crate::movement::forced::{ForcedMovement, Leg, Tail};
 use crate::stackvec::StackVec;
 use crate::state::{GameState, Unit};
 
@@ -286,7 +287,10 @@ pub(crate) fn run_resolve<const TRACE: bool, R: ScriptRegistry>(
         UnitRuleAbility::MoveToAdjacentWaterSite => {
             let Some(uid) = ctx.source_unit else { return };
             let Some(sq) = ctx.target_sq else { return };
-            move_unit_to(state, uid, sq, ctx.region);
+            // The Longship takes this step itself.
+            if let Some(leg) = Leg::along(state, uid, &[Loc { sq, region: ctx.region }]) {
+                ForcedMovement::new(ctx.controller, [leg.lure()], Tail::None).run::<TRACE, R>(state, registry, trace);
+            }
         }
     }
     crate::engine::check_state_based_with::<TRACE, R>(state, registry, trace);

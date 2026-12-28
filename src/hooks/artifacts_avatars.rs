@@ -2,8 +2,8 @@
 
 use crate::hooks::CardHooks;
 use crate::generated_rule_permissions::AvatarAction;
-use crate::effects::{EffectCtx, UnitAbility, deal_damage_from_effect, move_unit_to};
-use crate::grid::{Region, bit, nearby_mask};
+use crate::effects::{EffectCtx, UnitAbility, deal_damage_from_effect};
+use crate::grid::{Loc, Region, bit, nearby_mask};
 use crate::state::{GameState, Unit};
 
 fn sparkmage_choices(
@@ -89,7 +89,8 @@ fn avatar_of_air_choices(
 fn avatar_of_air_resolve(state: &mut GameState, ctx: &EffectCtx) {
     let Some(dest_sq) = ctx.target_sq else { return };
     let Some(target_id) = ctx.target_unit else { return };
-    move_unit_to(state, target_id, dest_sq, Region::Surface);
+    let dest = Loc { sq: dest_sq, region: Region::Surface };
+    crate::catalog::forced_travel::queue_landing(state, target_id, dest, None);
 }
 
 pub fn register(table: &mut [CardHooks]) {
