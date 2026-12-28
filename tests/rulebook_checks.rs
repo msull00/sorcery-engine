@@ -3,12 +3,13 @@
 use sorcery_engine::StaticScriptRegistry;
 use sorcery_engine::actions::expand_actions_with;
 use sorcery_engine::cards::{CardId, card_by_name};
-use sorcery_engine::effects::summon_token_at;
+use sorcery_engine::effects::{conjure_artifact_for, summon_token_at};
 use sorcery_engine::engine::{
     Action,
     Activation,
     AttackTarget,
     CardinalDirection,
+    DeckChoice,
     DeckSpec,
     HandChoice,
     apply_action_with,
@@ -174,6 +175,20 @@ fn each_of_two_stygian_archers_raises_a_skeleton_from_a_shared_kill() {
     assert!(state.unit_index(attacker).is_none());
     let skeletons = state.units.iter().filter(|unit| unit.card == card("Skeleton") && unit.sq == 12).count();
     assert_eq!(skeletons, 2);
+}
+
+// The Start Phase untaps its controller's cards.
+#[test]
+fn tombstone_wardens_turns_back_untapped() {
+    let mut state = realm();
+    conjure_artifact_for(&mut state, "Tombstone Wardens", 0, 2, Region::Surface, None);
+    act(&mut state, 0, Action::EndTurn);
+    act(&mut state, 1, Action::DrawChoice { deck: DeckChoice::Spellbook });
+    let warden = state.units.iter().find(|unit| unit.card == card("Tombstone Wardens")).unwrap().id;
+    unit_mut(&mut state, warden).tapped = true;
+    act(&mut state, 1, Action::EndTurn);
+    act(&mut state, 0, Action::DrawChoice { deck: DeckChoice::Spellbook });
+    assert!(!state.artifacts.iter().find(|item| item.card == card("Tombstone Wardens")).unwrap().tapped);
 }
 
 #[test]
