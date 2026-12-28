@@ -208,6 +208,30 @@ fn riptide_pulling_an_enemy_onto_troll_bridge_triggers_it_before_the_draw() {
     assert!(state.players[0].cemetery.contains(&card("Riptide")));
 }
 
+// A summoned minion enters, so Giant Shark swims to the Skeleton that Watery Grave makes.
+#[test]
+fn giant_shark_fights_the_skeleton_from_watery_grave() {
+    let mut state = realm();
+    for (sq, name) in [(2, "Watery Grave"), (3, "Spring River"), (4, "Spring River"), (8, "Spring River")] {
+        site(&mut state, name, sq);
+    }
+    let shark = put(&mut state, "Giant Shark", 1, 4, Region::Surface);
+    let drowner = put(&mut state, "Bosk Troll", 1, 8, Region::Surface);
+    act(&mut state, 0, Action::EndTurn);
+    act(&mut state, 1, Action::DrawChoice { deck: DeckChoice::Spellbook });
+    unit_mut(&mut state, drowner).region = Region::Underwater;
+    // The next action settles the drowning.
+    act(&mut state, 1, Action::EndTurn);
+    assert!(state.unit_index(drowner).is_none());
+    for _ in 0..4 {
+        let player = state.action_player();
+        let Some(route) = actions(&state, player).into_iter().find(|a| matches!(a, Action::Pursue { .. })) else { break };
+        act(&mut state, player, route);
+    }
+    assert!(!state.units.iter().any(|unit| unit.card == card("Skeleton")), "the Shark fought it");
+    assert_eq!(unit(&state, shark).sq, 8);
+}
+
 #[test]
 fn stygian_archers_shot_still_raises_one_skeleton() {
     let mut state = realm();
