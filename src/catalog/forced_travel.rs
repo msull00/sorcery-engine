@@ -20,6 +20,9 @@ pub(crate) struct Effects {
     /// Movement started by a callback that has no registry. The engine runs it next.
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
     queued: Option<Queued>,
+    /// Tokens summoned by a callback, whose entries the engine resolves next.
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "smallvec::SmallVec::is_empty"))]
+    entering: smallvec::SmallVec<[u16; 4]>,
     /// Units Blaze was cast on, with the turn it lasts for.
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
     blazing: Vec<Blaze>,
@@ -35,7 +38,7 @@ enum Queued {
 impl Effects {
     #[cfg(feature = "ecs-replay")]
     pub(crate) fn is_empty(&self) -> bool {
-        self.prompt.is_none() && self.queued.is_none() && self.blazing.is_empty()
+        self.prompt.is_none() && self.queued.is_none() && self.entering.is_empty() && self.blazing.is_empty()
     }
 }
 
@@ -89,6 +92,30 @@ impl AccessPayload for Prompt {
 pub(crate) fn cancel(state: &mut GameState) {
     state.forced_travel.prompt = None;
     state.forced_travel.queued = None;
+    state.forced_travel.entering.clear();
+}
+
+/// Hold the entry of a token until the effect that summoned it settles.
+pub(crate) fn queue_entry(state: &mut GameState, id: u16) {
+    state.forced_travel.entering.push(id);
+}
+
+/// Tokens summoned together enter together.
+pub(crate) fn enter_queued<const TRACE: bool, R: ScriptRegistry>(
+    state: &mut GameState, registry: &R, trace: &mut Vec<TraceHit>,
+) {
+    if state.forced_travel.entering.is_empty() || state.phase == Phase::Over
+        || state.death_flow.is_some() || state.has_pending_response()
+    {
+        return;
+    }
+    let mut batch = crate::summon::EntryBatch::default();
+    for id in std::mem::take(&mut state.forced_travel.entering) {
+        if state.unit_index(id).is_some() {
+            batch.push(id);
+        }
+    }
+    batch.resume::<TRACE, R>(state, registry, trace);
 }
 
 /// Hold a movement for the engine to run once the callback that built it returns.

@@ -1184,10 +1184,24 @@ pub fn summon_token_at(
     sq: u8,
     region: Region,
 ) -> Option<u16> {
-    summon_token(state, crate::cards::card_by_name(token_name)?, controller, sq, region)
+    place_token(state, crate::cards::card_by_name(token_name)?, controller, sq, region)
 }
 
+/// Summon a token during an effect. What its entry triggers follows once the effect settles.
 pub fn summon_token(
+    state: &mut GameState,
+    card: CardId,
+    controller: PlayerId,
+    sq: u8,
+    region: Region,
+) -> Option<u16> {
+    let id = place_token(state, card, controller, sq, region)?;
+    crate::catalog::forced_travel::queue_entry(state, id);
+    Some(id)
+}
+
+/// Put a token in the realm. The caller resolves its entry.
+pub(crate) fn place_token(
     state: &mut GameState,
     card: CardId,
     controller: PlayerId,

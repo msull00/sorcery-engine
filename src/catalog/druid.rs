@@ -1,6 +1,6 @@
 //! The Druid's front-face Bruin ability and back-face site ability.
 
-use crate::effects::{HookKind, ScriptRegistry, TraceHit, summon_token};
+use crate::effects::{HookKind, ScriptRegistry, TraceHit, place_token};
 use crate::engine::{Action, Activation};
 use crate::grid::{Loc, bit, nearby_mask};
 use crate::state::{GameState, Phase, Site, Unit};
@@ -44,7 +44,7 @@ pub(crate) fn activate<const TRACE: bool, R: ScriptRegistry>(
         });
     }
     let mut batch = crate::summon::EntryBatch::default();
-    if let Some(id) = summon_token(state, tap, druid.controller, druid.sq, druid.region) {
+    if let Some(id) = place_token(state, tap, druid.controller, druid.sq, druid.region) {
         batch.push(id);
     }
     batch.flip_after_entry(druid.id);

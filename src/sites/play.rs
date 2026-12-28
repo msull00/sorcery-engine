@@ -1390,7 +1390,7 @@ pub(crate) fn finish_site_play<const TRACE: bool, R: ScriptRegistry>(
                 let unit = &state.units[index];
                 Loc { sq: unit.sq, region: unit.region }
             });
-            if let Some(id) = crate::effects::summon_token(state, token, player, at.sq, at.region) {
+            if let Some(id) = crate::effects::place_token(state, token, player, at.sq, at.region) {
                 crate::engine::finish_minion_entry::<TRACE, R>(state, id, registry, trace);
             }
         }

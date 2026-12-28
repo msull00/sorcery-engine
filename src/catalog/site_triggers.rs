@@ -1659,9 +1659,7 @@ pub(crate) fn on_minion_drowned(state: &mut GameState, drowned_controller: Playe
             .then_some((site.controller, token))
     }).collect();
     for (controller, token) in summons {
-        if let Some(id) = summon_token(state, token, controller, sq, Region::Surface) {
-            crate::movement::pursuit::enter(state, id, Loc { sq, region: Region::Surface });
-        }
+        summon_token(state, token, controller, sq, Region::Surface);
     }
 }
 

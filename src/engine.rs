@@ -2151,6 +2151,7 @@ pub(crate) fn settle_with_credit<const TRACE: bool, R: ScriptRegistry>(
     }
     #[cfg(feature = "ecs-replay")]
     crate::ecs::snapshot::settlement("after_death_scan", state, trace.len());
+    crate::catalog::forced_travel::enter_queued::<TRACE, R>(state, registry, trace);
     if state.minion_conditions.proceed_to_end_phase && !state.has_pending_response() && state.phase == Phase::Main {
         state.minion_conditions.proceed_to_end_phase = false;
         crate::turn::end::start::<TRACE, R>(state, registry, trace);

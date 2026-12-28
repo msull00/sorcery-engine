@@ -704,6 +704,17 @@ fn boulevard_of_bones_answers_only_orthogonally_adjacent_site_plays_for_its_cont
     assert_eq!(skeletons(&state), [(7, 0), (13, 0)]);
 }
 
+// Dark Alley hides the first minion that enters it, a summoned Skeleton included.
+#[test]
+fn dark_alley_gives_stealth_to_the_skeleton_a_boulevard_of_bones_summons_there() {
+    let registry = StaticScriptRegistry::build();
+    let mut state = realm();
+    state.sites[12] = Some(Site::played(card("Boulevard of Bones"), 0, 12));
+    play_site_as(&mut state, &registry, 0, "Dark Alley", 7);
+    assert_eq!(skeletons(&state), [(7, 0)]);
+    assert!(state.units.iter().any(|unit| unit.card == card("Skeleton") && unit.stealth));
+}
+
 #[test]
 fn boulevard_of_bones_triggers_for_another_boulevard_and_for_each_adjacent_boulevard() {
     let registry = StaticScriptRegistry::build();
