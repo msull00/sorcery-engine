@@ -104,9 +104,6 @@ fn overflow_sites(
     choices: &mut Vec<Action>,
 ) {
     let squares = state.legal_site_mask(player);
-    if squares == 0 {
-        return;
-    }
     let hand = &state.players[usize::from(player)].hand;
     for (hand_idx, card) in hand.iter().enumerate() {
         if card.def().card_type != crate::cards::CardType::Site
@@ -115,6 +112,25 @@ fn overflow_sites(
             continue;
         }
         let mut open = edge_safe_squares(state, *card, squares);
+        let special = state.avatar_of(player)
+            .zip(u8::try_from(hand_idx).ok())
+            .filter(|(avatar, _)| !avatar.card.plays_only_from_atlas());
+        match (card.placement(), special) {
+            (Some(SitePlacement::OpenRift), Some((avatar, slot))) => {
+                offer_rift_plays(state, player, avatar, Some(slot), choices);
+            }
+            (Some(SitePlacement::CopyNearby), Some((avatar, slot))) => {
+                let first = choices.len();
+                offer_mirror_plays(state, player, avatar, Some(slot), open, choices);
+                for choice in &mut choices[first..] {
+                    if let Action::AvatarPlaySite { sq, .. } = *choice {
+                        *choice = Action::ChoosePlacement { placement: Some(Placement::Hand { hand_idx, sq }) };
+                    }
+                }
+                open = 0;
+            }
+            _ => {}
+        }
         while open != 0 {
             let sq = open.trailing_zeros() as u8;
             open &= open - 1;
@@ -139,45 +155,38 @@ impl OverflowChoice {
         state: &mut GameState,
         PromptReply { player, action, registry, trace }: PromptReply<'_, TRACE, R>,
     ) -> Result<(), &'static str> {
-        let Action::ChoosePlacement { placement } = action else {
-            return Err("choose a water site or decline");
-        };
-        let pending = state.overflow_choice.as_ref().expect("pending Overflow");
+        let pending = state.overflow_choice.as_mut().expect("pending Overflow");
         if player != pending.player() {
             return Err("waiting for the Overflow caster");
         }
-        let site = if let Some(Placement::Hand { hand_idx, sq }) = placement {
-            let AtlasSpell::DrawThenMayPlay { water: want_water, .. } = pending.spell.card.atlas_spell().ok_or("missing atlas spell")?;
-            let card = state.players[usize::from(player)]
-                .hand
-                .get(hand_idx)
-                .copied()
-                .filter(|card| {
-                    card.def().card_type == crate::cards::CardType::Site
-                        && card.def().is_water_site == want_water
-                })
-                .ok_or("not an eligible site in hand")?;
-            if usize::from(sq) >= state.sites.len() || state.legal_site_mask(player) & bit(sq) == 0
-                || !preserves_void(state, card, sq)
-            {
-                return Err("illegal site square");
-            }
-            Some((hand_idx, Site::played(card, player, sq)))
-        } else if placement.is_none() {
-            None
-        } else {
-            return Err("choose a site in hand or decline");
-        };
-        let pending = state.overflow_choice.as_mut().unwrap();
         pending
             .frame
             .accept(player, &action)
             .map_err(|_| "illegal Overflow choice")?;
+        // The offer listed every legal placement, so the accepted one needs no second check.
+        let (hand_idx, sq, copy_from, direction) = match action {
+            Action::ChoosePlacement { placement: Some(Placement::Hand { hand_idx, sq }) } => (Some(hand_idx), sq, None, None),
+            Action::PlaySiteCopy { hand_idx: Some(slot), sq, source_sq } => (Some(slot.into()), sq, Some(source_sq), None),
+            Action::PullApart { source: PullApartSource::Site { hand_idx: Some(slot), copy_from }, sq, direction } => {
+                (Some(slot.into()), sq, copy_from, Some(direction))
+            }
+            _ => (None, 0, None, None),
+        };
+        let site = hand_idx.map(|hand_idx| {
+            let card = state.players[usize::from(player)].hand[hand_idx];
+            let site = copy_from.and_then(|source| state.sites[usize::from(source)])
+                .map_or_else(|| Site::played(card, player, sq), |source| mirror_copy(card, player, sq, source));
+            (hand_idx, site)
+        });
+        let shift = direction.map(|direction| RiftShift::plan(state, sq, direction).expect("offered shift"));
         let OverflowChoice { spell, frame } = *state.overflow_choice.take().unwrap();
         frame.finish();
         if let Some((hand_idx, site)) = site {
             take_site_from_hand(&mut state.players[usize::from(player)], hand_idx, &site);
             state.site_follow_up = Some(SiteFollowUp::OverflowAfterSite(spell));
+            if let Some(shift) = shift {
+                shift.apply::<TRACE>(state, player, trace);
+            }
             place_site::<TRACE, R>(state, site, registry, trace);
             finish_site_play::<TRACE, R>(state, registry, trace);
         } else {

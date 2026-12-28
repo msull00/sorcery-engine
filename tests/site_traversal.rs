@@ -863,6 +863,37 @@ fn landmass_may_be_declined_and_skips_the_choice_without_a_land_site_to_play() {
     assert!(state.players[0].cemetery.contains(&card("Landmass")));
 }
 
+// The spell plays the site, so a site with its own way to be placed keeps it.
+#[test]
+fn landmass_plays_rift_valley_in_a_rift_and_mirror_realm_as_a_copy() {
+    use sorcery_engine::engine::PullApartSource;
+    let registry = StaticScriptRegistry::build();
+    let mut state = landmass_realm();
+    state.players[0].atlas.push(card("Rift Valley"));
+    state.players[0].hand = vec![card("Landmass"), card("Mirror Realm")];
+    cast_landmass(&mut state, &registry);
+    let offers = expand_actions_with(&state, 0, &registry);
+    let rift = offers.iter().copied().find(|offer| matches!(
+        offer, Action::PullApart { source: PullApartSource::Site { copy_from: None, .. }, .. }
+    )).expect("Rift Valley may pull a row or column apart");
+    let copy = offers.iter().copied().find(|offer| matches!(offer, Action::PlaySiteCopy { .. }))
+        .expect("Mirror Realm may copy a nearby site");
+
+    let mut rifted = state.clone();
+    let Action::PullApart { sq, .. } = rift else { unreachable!() };
+    act(&mut rifted, &registry, 0, rift);
+    assert_eq!(rifted.sites[usize::from(sq)].unwrap().card, card("Rift Valley"));
+
+    let Action::PlaySiteCopy { sq, source_sq, .. } = copy else { unreachable!() };
+    act(&mut state, &registry, 0, copy);
+    assert_eq!(state.sites[usize::from(sq)].unwrap().card, state.sites[usize::from(source_sq)].unwrap().card);
+    for state in [&state, &rifted] {
+        assert!(!state.avatar_of(0).unwrap().tapped, "the spell plays the site, not the Avatar");
+        assert!(state.players[0].cemetery.contains(&card("Landmass")));
+        assert_eq!(state.players[0].hand.len(), 1);
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Blizzard
 // ---------------------------------------------------------------------------
