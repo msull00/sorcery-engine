@@ -27,7 +27,7 @@ pub(crate) fn unit_silenced_by_minion(state: &GameState, target: &Unit) -> bool 
 }
 
 pub(crate) fn minion_disables_unit(state: &GameState, target: &Unit) -> bool {
-    if target.is_avatar || target.tapped {
+    if target.is_avatar || state.active_units.contains(&target.id) {
         return false;
     }
     let wrap = state.edges_connected();

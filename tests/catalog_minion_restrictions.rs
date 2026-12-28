@@ -199,15 +199,15 @@ fn sister_stefania_silences_other_nearby_minions() {
 }
 
 #[test]
-fn stone_gaze_gorgons_disables_untapped_adjacent_minions() {
+fn stone_gaze_gorgons_disables_adjacent_minions_tapped_or_not() {
     let mut state = realm();
-    let _gorgon = summon_token_at(&mut state, "Stone-gaze Gorgons", 0, 6, Region::Surface).unwrap();
     let adj_untapped = summon_token_at(&mut state, "Foot Soldier", 1, 7, Region::Surface).unwrap();
     let adj_tapped = summon_token_at(&mut state, "Foot Soldier", 1, 1, Region::Surface).unwrap();
     unit_mut(&mut state, adj_tapped).tapped = true;
+    let _gorgon = summon_token_at(&mut state, "Stone-gaze Gorgons", 0, 6, Region::Surface).unwrap();
     settle(&mut state);
     assert!(state.units[state.unit_index(adj_untapped).unwrap()].is_disabled());
-    assert!(!state.units[state.unit_index(adj_tapped).unwrap()].is_disabled());
+    assert!(state.units[state.unit_index(adj_tapped).unwrap()].is_disabled());
 }
 
 #[test]
@@ -854,9 +854,9 @@ fn golem_keeps_the_atlas_blind_until_placement_then_offers_copy_sources() {
 #[test]
 fn gorgons_affect_minions_sharing_their_location_but_not_themselves() {
     let mut s = realm();
-    let gorgon = summon_token_at(&mut s, "Stone-gaze Gorgons", 0, 7, Region::Surface).unwrap();
     let other = summon_token_at(&mut s, "Foot Soldier", 1, 7, Region::Surface).unwrap();
     let diagonal = summon_token_at(&mut s, "Foot Soldier", 1, 13, Region::Surface).unwrap();
+    let gorgon = summon_token_at(&mut s, "Stone-gaze Gorgons", 0, 7, Region::Surface).unwrap();
     settle(&mut s);
     assert!(unit_mut(&mut s, other).is_disabled());
     assert!(!unit_mut(&mut s, gorgon).is_disabled());

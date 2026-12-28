@@ -67,6 +67,10 @@ fn act(state: &mut GameState, player: u8, action: Action) {
     apply_action_with::<true, _>(state, player, action, &StaticScriptRegistry::build(), &mut Vec::new()).unwrap();
 }
 
+fn surface(sq: u8) -> Loc {
+    Loc { sq, region: Region::Surface }
+}
+
 fn void(sq: u8) -> Loc {
     Loc { sq, region: Region::Void }
 }
@@ -92,4 +96,24 @@ fn varistus_kills_enemies_where_he_is_summoned_into_the_void() {
     put(&mut state, "Varistus the Evictor", 0, 12, Region::Void);
     check_state_based(&mut state);
     assert!(state.unit_index(enemy).is_none());
+}
+
+// A minion is at rest whether or not it is tapped, and is not at rest while it moves.
+#[test]
+fn stone_gaze_gorgons_disable_tapped_minions_and_spare_one_that_is_moving() {
+    let mut state = realm();
+    let resting = put(&mut state, "Foot Soldier", 1, 7, Region::Surface);
+    unit_mut(&mut state, resting).tapped = true;
+    let mover = put(&mut state, "Foot Soldier", 0, 12, Region::Surface);
+    put(&mut state, "Stone-gaze Gorgons", 1, 6, Region::Surface);
+    check_state_based(&mut state);
+    assert!(unit(&state, resting).is_disabled());
+    assert!(!unit(&state, mover).is_disabled());
+    act(&mut state, 0, Action::MoveUnit { unit_id: mover, dest: surface(11) });
+    assert!(!unit(&state, mover).is_disabled(), "it may still attack from where it stopped");
+    let stay = actions(&state, 0).into_iter()
+        .find(|action| matches!(action, Action::ChooseMoveAttack { target: None, .. }))
+        .expect("a mover may decline to attack");
+    act(&mut state, 0, stay);
+    assert!(unit(&state, mover).is_disabled(), "at rest again");
 }

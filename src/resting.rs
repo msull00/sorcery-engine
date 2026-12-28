@@ -6,8 +6,14 @@ use crate::{
 };
 use smallvec::SmallVec;
 
+/// Cards whose effect depends on which minions are at rest.
+fn watches_rest(u: &Unit) -> bool {
+    matches!(u.card.interaction(), Some(crate::generated_rule_permissions::Interaction::RestingDisable { .. }))
+        || u.card.minion_passive() == Some(crate::sites::rules::MinionPassive::DisableAdjacentRestingMinions)
+}
+
 pub(crate) fn mark(s: &mut GameState, id: u16) {
-    if s.units.iter().any(|u| matches!(u.card.interaction(),Some(crate::generated_rule_permissions::Interaction::RestingDisable{..}))) && !s.active_units.contains(&id) {
+    if s.units.iter().any(watches_rest) && !s.active_units.contains(&id) {
         s.active_units.push(id);
     }
 }
