@@ -191,6 +191,23 @@ fn tombstone_wardens_turns_back_untapped() {
     assert!(!state.artifacts.iter().find(|item| item.card == card("Tombstone Wardens")).unwrap().tapped);
 }
 
+// A pulled unit enters the site, and that interrupts Riptide before its draw.
+#[test]
+fn riptide_pulling_an_enemy_onto_troll_bridge_triggers_it_before_the_draw() {
+    let mut state = realm();
+    site(&mut state, "Troll Bridge", 1);
+    state.players[0].hand.push(card("Riptide"));
+    let enemy = put(&mut state, "Bosk Troll", 1, 6, Region::Surface);
+    let caster_id = state.players[0].avatar_unit_id;
+    act(&mut state, 0, Action::CastMagic { hand_idx: 0, caster_id, target_sq: Some(1), target_unit: None });
+    act(&mut state, 0, Action::ChooseGenesisTarget { id: Some(enemy), at: None });
+    act(&mut state, 1, Action::ChooseHandCard { choice: HandChoice::DeclineDiscard });
+    assert!(state.unit_index(enemy).is_none());
+    act(&mut state, 0, Action::DrawChoice { deck: DeckChoice::Spellbook });
+    assert_eq!(state.players[0].hand.len(), 1);
+    assert!(state.players[0].cemetery.contains(&card("Riptide")));
+}
+
 #[test]
 fn stygian_archers_shot_still_raises_one_skeleton() {
     let mut state = realm();

@@ -133,6 +133,7 @@ pub(crate) enum Tail {
     IdentityMove(crate::catalog::identity_control::AfterMove),
     MinionFlight(crate::catalog::minion_flights::AfterMove),
     SpellMove(crate::catalog::spell_sequences::AfterMove),
+    DrawAfterPull(crate::effects::EffectCtx),
     TurnStart,
     KillOthersOnArrival { mover: u16, dest: Loc },
     Constrict { source_id: u16, target_id: u16, at: Loc },
@@ -303,6 +304,7 @@ impl ForcedMovement {
                 }
             }
             Tail::SpellMove(after) => after.run::<TRACE, R>(state, &outcome, registry, trace),
+            Tail::DrawAfterPull(ctx) => crate::catalog::zone_choices::draw_after_pull::<TRACE, R>(state, ctx, registry, trace),
             Tail::Pursue(t) => crate::movement::pursuit::fight::<TRACE,R>(state, t, registry, trace),
             Tail::Constrict { source_id, target_id, at } => crate::movement::constrict::bind::<TRACE,R>(state,source_id,target_id,at,registry,trace),
             Tail::KillOthersOnArrival { mover, dest } => {

@@ -372,6 +372,10 @@ impl GameState {
         if let Some(prompt) = &self.damage_allocation.prompt {
             return Some(prompt.decision(CatalogRoute::DamageAllocation));
         }
+        // A site entered during a spell interrupts the rest of that spell.
+        if let Some(prompt) = &self.site_triggers.prompt {
+            return Some(prompt.decision(CatalogRoute::SiteTrigger));
+        }
         if let Some(prompt) = &self.zone_choices.prompt {
             return Some(prompt.decision(CatalogRoute::ZoneChoices));
         }
@@ -380,9 +384,6 @@ impl GameState {
         }
         if let Some(prompt) = &self.special_actions.prompt {
             return Some(prompt.decision(CatalogRoute::SpecialAction));
-        }
-        if let Some(prompt) = &self.site_triggers.prompt {
-            return Some(prompt.decision(CatalogRoute::SiteTrigger));
         }
         if let Some(prompt) = &self.minion_turn_choices.prompt {
             return Some(prompt.decision(CatalogRoute::MinionTurnChoices));

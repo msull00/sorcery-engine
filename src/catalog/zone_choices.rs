@@ -13,7 +13,8 @@ use crate::ecs::lifecycle::{ArtifactDestination, ArtifactOrder, dispel_aura, rem
 use crate::effects::{EffectCtx, HookKind, ScriptRegistry, TraceHit};
 use crate::engine::{Action, PromptReply, DeckChoice, check_state_based_with, CemeteryCard, SiteTarget, SacrificeKind, ChoicePurpose};
 use crate::generated_cards::MORTAL_MINION_TYPE;
-use crate::grid::{TerrainMasks, Region, adjacent_mask, bit};
+use crate::grid::{Loc, TerrainMasks, Region, adjacent_mask, bit};
+use crate::movement::forced::{ForcedMovement, Leg, Tail};
 use crate::state::{GameFormat, GameState, KnownDeckEnds, Phase, PlayerId, Unit};
 
 use crate::generated_rule_permissions::{ZoneAction, ZonePlan};
@@ -588,6 +589,18 @@ pub(crate) fn cancel(state: &mut GameState) {
     release_paid(state);
 }
 
+/// Riptide: draw once the pulled unit has finished entering the site.
+pub(crate) fn draw_after_pull<const TRACE: bool, R: ScriptRegistry>(
+    state: &mut GameState,
+    ctx: EffectCtx,
+    registry: &R,
+    trace: &mut Vec<TraceHit>,
+) {
+    if !open(state, ctx, Step::ChooseDraw) {
+        finish::<TRACE, R>(state, registry, trace);
+    }
+}
+
 /// Apply a reply to the open prompt.
 pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
@@ -726,8 +739,9 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
         }
         (Step::Morph { .. }, Action::ChooseCard { card: None }) => None,
         (Step::PullIntoWater { site }, Action::ChooseGenesisTarget { id: Some(id), .. }) => {
-            crate::effects::move_unit_to(state, id, site, Region::Surface);
-            Some(Step::ChooseDraw)
+            let leg = Leg::along(state, id, &[Loc { sq: site, region: Region::Surface }]);
+            ForcedMovement::new(me, leg, Tail::DrawAfterPull(ctx)).run::<TRACE, R>(state, registry, trace);
+            return Ok(());
         }
         (Step::ShapeUnit, Action::ChooseGenesisTarget { id: Some(id), .. }) => {
             state.zone_choices.picks.push((id, 0));
