@@ -319,19 +319,19 @@ impl AccessPayload for Prompt {
             }
             Step::NameSpell { .. } => crate::search::spell_names().for_each(offer),
             Step::PortalFirst => {
-                for sq in squares(real_sites(state)) {
+                for sq in squares(site_mask(state)) {
                     offer(Action::ChooseSquare { sq: Some(sq) });
                 }
             }
             Step::PortalSecond { first } => {
-                for sq in squares(real_sites(state) & !bit(first)) {
+                for sq in squares(site_mask(state) & !bit(first)) {
                     offer(Action::ChooseSquare { sq: Some(sq) });
                 }
             }
             Step::Body { water } => {
                 let terrain = state.terrain_masks();
                 let kind = if water { terrain.water } else { terrain.land };
-                for sq in squares(kind & real_sites(state)) {
+                for sq in squares(kind & site_mask(state)) {
                     offer(Action::ChooseSquare { sq: Some(sq) });
                 }
             }
@@ -462,8 +462,8 @@ fn take_spell(state: &mut GameState, player: PlayerId, index: usize) {
     seat.hand.push(card);
 }
 
-fn real_sites(state: &GameState) -> u32 {
-    state.sites.iter().flatten().filter(|site| !site.is_rubble).fold(0, |mask, site| mask | bit(site.sq))
+fn site_mask(state: &GameState) -> u32 {
+    state.sites.iter().flatten().fold(0, |mask, site| mask | bit(site.sq))
 }
 
 /// Shared preamble and tail for the spells in this module; `start` picks the first choice.
@@ -957,8 +957,7 @@ fn pullable(state: &GameState, caster: PlayerId, site: u8) -> SmallVec<[u16; 8]>
 /// longer a water site fizzles the spell.
 fn pull_into_water(state: &GameState, ctx: EffectCtx) -> Option<Step> {
     let site = ctx.target_sq?;
-    let water = state.terrain_masks().water & bit(site) != 0
-        && state.sites[usize::from(site)].is_some_and(|site| !site.is_rubble);
+    let water = state.terrain_masks().water & bit(site) != 0;
     if !water {
         return None;
     }

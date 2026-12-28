@@ -44,7 +44,7 @@ pub(crate) fn extra_cast_sites(state: &GameState, player: PlayerId) -> u32 {
         if unit.controller == player
             && unit.active_minion_rule() == Some(MinionRule::CastMinionsHere)
             && unit.region != Region::Void
-            && state.sites[usize::from(unit.sq)].is_some_and(|s| !s.is_rubble)
+            && state.sites[usize::from(unit.sq)].is_some()
         {
             mask |= bit(unit.sq);
         }

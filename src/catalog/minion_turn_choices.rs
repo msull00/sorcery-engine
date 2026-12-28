@@ -325,7 +325,7 @@ fn warded_sites(state: &GameState, source: u16) -> SmallVec<[u8; 9]> {
         return SmallVec::new();
     };
     geometry::squares(nearby_mask(source.sq, state.edges_connected()))
-        .filter(|&sq| state.sites[usize::from(sq)].is_some_and(|site| site.ward && !site.is_rubble))
+        .filter(|&sq| state.sites[usize::from(sq)].is_some_and(|site| site.ward))
         .collect()
 }
 

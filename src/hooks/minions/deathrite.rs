@@ -71,7 +71,6 @@ impl Decision {
             }
             Self::MayWardSite => {
                 if let Some(site) = &state.sites[usize::from(ctx.sq)]
-                    && !site.is_rubble
                     && !site.ward
                     && !crate::courts::site_is_disabled(state, site)
                 {

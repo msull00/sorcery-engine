@@ -266,7 +266,7 @@ impl AccessPayload for SitePrompt {
             Self::Mudflow { sq, .. } => {
                 let near = nearby_mask(sq, state.edges_connected());
                 for site in state.sites.iter().flatten() {
-                    if !site.is_rubble && near & bit(site.sq) != 0 {
+                    if near & bit(site.sq) != 0 {
                         offer(Action::ChooseSquare { sq: Some(site.sq) });
                     }
                 }

@@ -188,7 +188,7 @@ fn choices(state: &GameState, ctx: &EffectCtx, step: Step) -> SmallVec<[Action; 
         Step::SilenceSite => {
             let area = adjacent_area(ctx.sq, state.edges_connected());
             for site in state.sites.iter().flatten() {
-                if !site.is_rubble && area & bit(site.sq) != 0 {
+                if area & bit(site.sq) != 0 {
                     out.push(Action::ChooseSquare { sq: Some(site.sq) });
                 }
             }
@@ -548,7 +548,7 @@ pub(crate) fn silenced_site_mask(state: &GameState) -> u32 {
     for binding in &state.minion_entry.sinterfee {
         if state.unit_index(binding.source).is_some_and(|index| {
             state.units[index].card.minion_entry_rule() == Some(MinionEntryRule::GenesisSilenceAdjacentSite)
-        }) && let Some(site) = binding.site.find(state).filter(|s| !s.is_rubble) {
+        }) && let Some(site) = binding.site.find(state) {
             mask |= bit(site.sq);
         }
     }

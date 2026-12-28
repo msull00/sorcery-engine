@@ -547,7 +547,7 @@ pub(crate) fn site_cast_locations(state: &GameState, player: PlayerId, card: Car
                 while m != 0 {
                     let sq = m.trailing_zeros() as usize;
                     m &= m - 1;
-                    if state.sites[sq].is_some_and(|s| !s.is_rubble) {
+                    if state.sites[sq].is_some() {
                         mask |= bit(sq as u8);
                     }
                 }

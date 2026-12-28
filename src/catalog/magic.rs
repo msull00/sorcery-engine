@@ -43,7 +43,7 @@ pub(super) fn offer_sites(
     add: &mut impl FnMut(Option<u8>, Option<u16>),
 ) {
     for sq in squares(sites) {
-        if state.sites[usize::from(sq)].is_some_and(|s| !s.is_rubble) {
+        if state.sites[usize::from(sq)].is_some() {
             add(Some(sq), None);
         }
     }
@@ -299,7 +299,7 @@ pub(crate) fn run<const TRACE: bool, R: ScriptRegistry>(
                         check_state_based_with::<TRACE, R>(state, registry, trace);
                         return true;
                     };
-                    nearby_mask(avatar.sq, state.edges_connected()) & non_rubble_site_mask(state)
+                    nearby_mask(avatar.sq, state.edges_connected()) & site_mask(state)
                 }
                 Sites::BorderingEnemy => summon::sites_bordering_enemy(state, ctx.controller, false),
             };
@@ -677,10 +677,11 @@ fn unit_at_loc(state: &GameState, unit: &Unit, target: Loc) -> bool {
         .any(|loc| loc.sq == target.sq && regions & geometry::regions_at(state, loc) != 0)
 }
 
-pub(super) fn non_rubble_site_mask(state: &GameState) -> u32 {
+/// Every site, Rubble included. Codex, Rubble: "treated the same as any other site".
+pub(super) fn site_mask(state: &GameState) -> u32 {
     let mut mask = 0;
     for (sq, site) in state.sites.iter().enumerate() {
-        if site.is_some_and(|s| !s.is_rubble) {
+        if site.is_some() {
             mask |= bit(sq as u8);
         }
     }

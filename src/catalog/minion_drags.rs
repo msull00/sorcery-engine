@@ -254,7 +254,7 @@ impl AccessPayload for Prompt {
                 }
             }
             Self::Perceval { .. } => {
-                for site in state.sites.iter().flatten().filter(|site| !site.is_rubble) {
+                for site in state.sites.iter().flatten() {
                     offer(Action::ChooseSquare { sq: Some(site.sq) });
                 }
             }
@@ -511,7 +511,7 @@ fn ward_options(
     }
     if sites {
         for site in state.sites.iter().flatten() {
-            if !site.is_rubble && site.ward == taking && near & bit(site.sq) != 0 && from != Some(WardAt::Site((*site).into())) {
+            if site.ward == taking && near & bit(site.sq) != 0 && from != Some(WardAt::Site((*site).into())) {
                 out.push(WardAt::Site((*site).into()));
             }
         }
@@ -774,7 +774,7 @@ pub(crate) fn on_unit_moved(state: &mut GameState, id: u16, from: Loc) {
     if unit.sq != from.sq
         && state.minion_drags.quests.iter().any(|&(knight, sq, entered)| {
             knight == id && state.sites[usize::from(unit.sq)].is_some_and(|site|
-                !site.is_rubble && site.entered_at == entered && (entered != 0 || sq == unit.sq))
+                site.entered_at == entered && (entered != 0 || sq == unit.sq))
         })
         && matches!(active(&unit),Some(Rule::QuestSite{..}))
     {
@@ -1234,7 +1234,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
         }
         (Prompt::Perceval { source, .. }, Action::ChooseSquare { sq: Some(sq) }) => {
             state.minion_drags.quests.retain(|&(knight, ..)| knight != source);
-            if let Some(site)=state.sites[usize::from(sq)].filter(|s| !s.is_rubble) {
+            if let Some(site)=state.sites[usize::from(sq)] {
                 state.minion_drags.quests.push((source,sq,site.entered_at));
             }
         }

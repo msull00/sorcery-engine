@@ -19,7 +19,7 @@ pub(super) fn choices(state: &GameState, id: u16) -> smallvec::SmallVec<[Choice;
         .filter(|u| except_avatar && u.is_avatar)
         .fold(0, |m, u| m | occupied_squares(u));
     for site in state.sites.iter().flatten() {
-        if adjacent & !forbidden & bit(site.sq) != 0 && !site.is_rubble {
+        if adjacent & !forbidden & bit(site.sq) != 0 {
             choices.push(Choice::Reply(Action::ChooseSquare {
                 sq: Some(site.sq),
             }));

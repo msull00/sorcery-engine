@@ -2,7 +2,7 @@
 
 use super::selection::squares;
 use super::magic::{
-    begin_immediate, cast_preamble, finish_immediate, non_rubble_site_mask, offer_sites,
+    begin_immediate, cast_preamble, finish_immediate, site_mask, offer_sites,
     region_sites, resolve_group_damage, unblocked_target,
 };
 use crate::actions::locations_within_two_steps;
@@ -211,7 +211,7 @@ pub(crate) fn magic_choices(
             }
         }
         TargetSpec::Teleport => {
-            for sq in squares(non_rubble_site_mask(state)) {
+            for sq in squares(site_mask(state)) {
                 for unit in &state.units {
                     if unit.controller == caster.controller && state.can_see_unit(caster, unit) {
                         add(Some(sq), Some(unit.id));
@@ -446,9 +446,7 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
         Rule::WardTarget => {
             begin_immediate::<TRACE>(state, &ctx, owner, copied, trace);
             if let Some(sq) = ctx.target_sq {
-                if let Some(site) = state.sites[usize::from(sq)].as_mut()
-                    && !site.is_rubble
-                {
+                if let Some(site) = state.sites[usize::from(sq)].as_mut() {
                     site.ward = true;
                 }
             } else if let Some(id) = ctx.target_unit {
@@ -804,7 +802,7 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
                     occupied |= bit(loc.sq);
                     adj |= adjacent_mask(loc.sq, wrap);
                 }
-                for sq in squares(adj & !occupied & non_rubble_site_mask(state)) {
+                for sq in squares(adj & !occupied & site_mask(state)) {
                     summon_tokens_at(
                         state,
                         token,

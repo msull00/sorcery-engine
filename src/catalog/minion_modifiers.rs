@@ -108,7 +108,7 @@ pub(crate) fn enemy_free_cast_sites(state: &GameState, player: PlayerId, card: C
         return 0;
     }
     state.sites.iter().flatten()
-        .filter(|site| !site.is_rubble && !enemy_at_site(state, player, site.sq))
+        .filter(|site| !enemy_at_site(state, player, site.sq))
         .fold(0, |mask, site| mask | bit(site.sq))
 }
 
@@ -166,7 +166,7 @@ pub(crate) fn flooded_sites(state: &GameState) -> u32 {
             && !unit.silenced
             && !unit.is_disabled()
             && unit.region == Region::Surface
-            && state.sites[usize::from(unit.sq)].is_some_and(|s| !s.is_rubble)
+            && state.sites[usize::from(unit.sq)].is_some()
         {
             mask |= bit(unit.sq);
         }

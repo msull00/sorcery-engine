@@ -168,9 +168,7 @@ pub(crate) fn apply_rule(state: &mut GameState, ctx: &EffectCtx, rule: UnitGenes
             }
         }
         UnitGenesis::WardHereSite => {
-            if let Some(Some(site)) = state.sites.get_mut(usize::from(ctx.sq))
-                && !site.is_rubble
-            {
+            if let Some(Some(site)) = state.sites.get_mut(usize::from(ctx.sq)) {
                 site.ward = true;
             }
         }
