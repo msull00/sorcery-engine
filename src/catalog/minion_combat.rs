@@ -46,9 +46,6 @@ pub(crate) fn is_lethal_against(state: &GameState, attacker: &Unit, defender: &U
 }
 
 pub(crate) fn boudicca_site_attack_bonus(state: &GameState, attacker: &Unit) -> i16 {
-    if attacker.is_avatar {
-        return 0;
-    }
     state
         .units
         .iter()
@@ -57,8 +54,7 @@ pub(crate) fn boudicca_site_attack_bonus(state: &GameState, attacker: &Unit) -> 
             Some(CombatRule::OtherAlliesSiteAttackBonus { bonus }) => Some(bonus),
             _ => None,
         })
-        .max()
-        .unwrap_or(0)
+        .sum()
 }
 
 pub(crate) fn enemies_cannot_defend_alone(state: &GameState, defender_player: PlayerId) -> bool {

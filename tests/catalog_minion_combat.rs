@@ -428,6 +428,30 @@ fn boudicca_grants_other_allies_plus_three_on_undefended_site_attack() {
     assert_eq!(before - unit(&state, opp_av).life, 4);
 }
 
+// "Other allies have +3 power while successfully attacking sites." Codex, Ally: a unit you control,
+// including your Avatar.
+#[test]
+fn boudicca_helps_her_avatar_attack_a_site() {
+    let mut state = realm();
+    put(&mut state, "Boudicca", 0, 1, Region::Surface);
+    let avatar = state.players[0].avatar_unit_id;
+    let index = state.unit_index(avatar).unwrap();
+    state.units[index].sq = 12;
+    let power = state.unit_attack(&state.units[index]);
+    let enemy = state.players[1].avatar_unit_id;
+    let before = unit(&state, enemy).life;
+    act(&mut state, 0, Action::AttackSite { attacker_id: avatar, sq: 12 });
+    assert_eq!(before - unit(&state, enemy).life, power + 3);
+
+    let mut two = realm();
+    for _ in 0..2 {
+        put(&mut two, "Boudicca", 0, 1, Region::Surface);
+    }
+    let attacker = put(&mut two, "Foot Soldier", 0, 12, Region::Surface);
+    act(&mut two, 0, Action::AttackSite { attacker_id: attacker, sq: 12 });
+    assert_eq!(before - unit(&two, enemy).life, 7, "each Boudicca adds 3");
+}
+
 #[test]
 fn crawler_and_crawling_congregation_let_projectiles_fly_over() {
     let mut state = realm();
