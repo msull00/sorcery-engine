@@ -234,6 +234,28 @@ fn riptide_pulling_an_enemy_onto_troll_bridge_triggers_it_before_the_draw() {
     assert!(state.players[0].cemetery.contains(&card("Riptide")));
 }
 
+// Imposter gains the masked Avatar's abilities, Deathspeaker's cemetery copy included.
+#[test]
+fn imposter_masked_as_deathspeaker_casts_a_copy_of_a_dead_minion() {
+    use sorcery_engine::engine::CastSource;
+    let mut state = realm();
+    let avatar = state.players[0].avatar_unit_id;
+    unit_mut(&mut state, avatar).card = card("Imposter");
+    state.players[0].collection.push(card("Deathspeaker"));
+    state.players[1].cemetery.push(card("Scent Hounds"));
+    let copies = |state: &GameState| {
+        actions(state, 0).iter().any(|action| {
+            matches!(action, Action::CastSpell { source: CastSource::BanishForCopy { .. }, .. })
+        })
+    };
+    assert!(!copies(&state));
+    act(&mut state, 0, Action::ActivateAbility {
+        source_id: avatar,
+        ability: Activation::BanishForAbilities { index: 0 },
+    });
+    assert!(copies(&state));
+}
+
 // A summoned minion enters, so Giant Shark swims to the Skeleton that Watery Grave makes.
 #[test]
 fn giant_shark_fights_the_skeleton_from_watery_grave() {
