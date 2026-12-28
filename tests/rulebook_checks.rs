@@ -5,16 +5,8 @@ use sorcery_engine::actions::expand_actions_with;
 use sorcery_engine::cards::{CardId, Keywords, card_by_name};
 use sorcery_engine::effects::{conjure_artifact_for, summon_token_at};
 use sorcery_engine::engine::{
-    Action,
-    Activation,
-    AttackTarget,
-    CardinalDirection,
-    DeckChoice,
-    DeckSpec,
-    HandChoice,
-    apply_action_with,
-    check_state_based,
-    create_game_in_format,
+    Action, Activation, AttackTarget, CardinalDirection, DeckChoice, DeckSpec, HandChoice, apply_action_with,
+    check_state_based, create_game_in_format,
 };
 use sorcery_engine::grid::{Loc, Region};
 use sorcery_engine::movement::MovePath;
@@ -309,6 +301,25 @@ fn updraft_ridge_free_step_also_helps_a_defender() {
     let attacker = put(&mut state, "Foot Soldier", 0, 9, Region::Surface);
     move_and_attack(&mut state, attacker, 14, target);
     assert!(actions(&state, 1).contains(&Action::ChooseDefender { unit_id: flyer }));
+}
+
+// "May be cast to any site without enemies" adds to the usual sites.
+#[test]
+fn saracen_raiders_may_still_be_cast_to_an_own_site_with_an_enemy() {
+    for name in ["Saracen Raiders", "Saracen Scout"] {
+        let mut state = realm();
+        for sq in [1, 2] {
+            site(&mut state, "Arid Desert", sq);
+        }
+        put(&mut state, "Foot Soldier", 1, 6, Region::Surface);
+        put(&mut state, "Foot Soldier", 1, 16, Region::Surface);
+        state.players[0].hand.push(card(name));
+        let to = |sq| Action::CastMinion { hand_idx: 0, sq, region: Region::Surface };
+        let offers = actions(&state, 0);
+        assert!(offers.contains(&to(6)), "{name}: own site with an enemy");
+        assert!(offers.contains(&to(15)), "{name}: enemy site without enemies");
+        assert!(!offers.contains(&to(16)), "{name}: enemy site with an enemy");
+    }
 }
 
 #[test]

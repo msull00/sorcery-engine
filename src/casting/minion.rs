@@ -137,7 +137,7 @@ pub(crate) fn locations(
     if !def.keywords.has(Keywords::VOIDWALK) {
         legal[Region::Void as usize] &= crate::catalog::special_actions::dreamer_voids(state, player);
     }
-    if let Some(override_sites) = crate::catalog::minion_modifiers::cast_site_override(state, player, card, own_sites, terrain)
+    if let Some(override_sites) = crate::catalog::minion_modifiers::cast_site_override(state, player, card, own_sites)
         .or_else(|| crate::catalog::minion_restrictions::cast_site_override(state, player, card, own_sites, terrain))
         .or_else(|| crate::catalog::minion_genesis::cast_site_override(card, terrain))
     {
@@ -169,7 +169,8 @@ pub(crate) fn locations(
     let extra_sites = crate::catalog::sites_auras::aura_summon_sites(state, player, card)
         | crate::catalog::sites_auras::site_cast_locations(state, card)
         | crate::catalog::site_modifiers::site_cast_locations(state, player, card)
-        | crate::catalog::minion_restrictions::extra_cast_sites(state, player);
+        | crate::catalog::minion_restrictions::extra_cast_sites(state, player)
+        | crate::catalog::minion_modifiers::enemy_free_cast_sites(state, player, card);
     let blocked_sites = crate::catalog::minion_restrictions::blocked_cast_sites(state, player);
     let areas = REGIONS.map(|region| {
         if let Some(anchors) = crate::ecs::geometry::summon_anchors(state, card, player, region) {

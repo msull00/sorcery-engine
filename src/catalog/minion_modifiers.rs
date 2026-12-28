@@ -4,7 +4,7 @@ use crate::cards::{CardId, CardType, Keywords};
 use crate::resolution::declared_draw::{self, Completion};
 use crate::ecs::geometry;
 use crate::generated_cards::{BEAST_MINION_TYPE, MINION_TYPES, UNDEAD_MINION_TYPE};
-use crate::grid::{Loc, Region, TerrainMasks, adjacent_area, bit};
+use crate::grid::{Loc, Region, adjacent_area, bit};
 use crate::state::{GameState, PlayerId, Unit};
 
 pub(crate) fn static_power_delta(state: &GameState, unit: &Unit) -> i16 {
@@ -94,33 +94,32 @@ pub(crate) fn conditional_keywords(state: &GameState, unit: &Unit, kw: &mut Keyw
     }
 }
 
+fn enemy_at_site(state: &GameState, player: PlayerId, sq: u8) -> bool {
+    state.units.iter().any(|u| {
+        u.controller != player
+            && u.region != Region::Void
+            && (geometry::occupied_squares(u) & bit(sq)) != 0
+    })
+}
+
+/// "May be cast to any site without enemies": sites added to the player's usual ones.
+pub(crate) fn enemy_free_cast_sites(state: &GameState, player: PlayerId, card: CardId) -> u32 {
+    if card.minion_passive() != Some(crate::sites::rules::MinionPassive::CastAnySiteWithoutEnemies) {
+        return 0;
+    }
+    state.sites.iter().flatten()
+        .filter(|site| !site.is_rubble && !enemy_at_site(state, player, site.sq))
+        .fold(0, |mask, site| mask | bit(site.sq))
+}
+
 pub(crate) fn cast_site_override(
     state: &GameState,
     player: PlayerId,
     card: CardId,
     own_sites: u32,
-    terrain: &TerrainMasks,
 ) -> Option<u32> {
-    let has_enemy_at = |sq: u8| {
-        state.units.iter().any(|u| {
-            u.controller != player
-                && u.region != Region::Void
-                && (geometry::occupied_squares(u) & bit(sq)) != 0
-        })
-    };
+    let has_enemy_at = |sq: u8| enemy_at_site(state, player, sq);
     match card.minion_passive() {
-        Some(crate::sites::rules::MinionPassive::CastAnySiteWithoutEnemies) => {
-            let mut sites = terrain.land | terrain.water;
-            let mut out = 0u32;
-            while sites != 0 {
-                let sq = sites.trailing_zeros() as u8;
-                sites &= sites - 1;
-                if state.sites[usize::from(sq)].is_some_and(|s| !s.is_rubble) && !has_enemy_at(sq) {
-                    out |= bit(sq);
-                }
-            }
-            Some(out)
-        }
         Some(crate::sites::rules::MinionPassive::CastAlliedSiteWithEnemy) => {
             let mut sites = own_sites;
             let mut out = 0u32;

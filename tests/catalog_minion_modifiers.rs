@@ -431,6 +431,8 @@ fn saracen_raiders_scout_and_weathered_trunks_cast_locations() {
     assert!(legal.contains(&Action::CastMinion { hand_idx: 0, sq: 10, region: Region::Surface }));
     assert!(!legal.contains(&Action::CastMinion { hand_idx: 0, sq: 11, region: Region::Surface }));
 
+    assert!(legal.contains(&Action::CastMinion { hand_idx: 0, sq: 6, region: Region::Surface }), "an own site stays legal");
+
     state.players[0].hand = vec![card("Saracen Raiders")];
     let legal = expand_actions_with(&state, 0, &StaticScriptRegistry::build());
     assert!(legal.contains(&Action::CastMinion { hand_idx: 0, sq: 10, region: Region::Surface }));
