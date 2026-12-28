@@ -135,10 +135,11 @@ fn thankless_squire_triple_lance_and_saint_of_redemption_enters_tapped() {
         .count();
     assert_eq!(lances, 3);
 
-    // Saint of Redemption causes subsequent minions to enter the realm tapped.
+    // Saint of Redemption causes minions to enter the realm tapped.
     let saint = summon_token_at(&mut state, "Saint of Redemption", 0, 3, Region::Surface).unwrap();
     let saint_unit = state.units[state.unit_index(saint).unwrap()];
-    assert!(!saint_unit.tapped);
+    // FAQ, Saint of Redemption (October 12, 2026): it enters tapped as well.
+    assert!(saint_unit.tapped);
 
     let bear = summon_token_at(&mut state, "Brown Bears", 1, 12, Region::Surface).unwrap();
     let bear_unit = state.units[state.unit_index(bear).unwrap()];

@@ -668,7 +668,8 @@ pub(crate) fn entry_unit(state: &GameState, card: CardId, owner: PlayerId, contr
     let def = card.def();
     let marks = def.keywords.entry_marks();
     let mut unit = Unit {
-        tapped: state.saint_redeems_minions(),
+        // "All enter the realm tapped" includes the minion with the ability (FAQ, Saint of Redemption).
+        tapped: card.removes_evil() || state.saint_redeems_minions(),
         entered_turn: state.turn,
         stealth: marks.stealth,
         ward: marks.ward,
