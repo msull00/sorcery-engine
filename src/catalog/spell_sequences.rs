@@ -1778,9 +1778,10 @@ fn site_here(state: &GameState, run: &Run) -> bool {
     state.sites[usize::from(run.ctx.sq)].is_some_and(|site| site.card == run.ctx.source_card && !site.is_rubble)
 }
 
-/// Sites that go onto an open square with no further rule.
+/// Sites that can go onto an open square like any other. Most placement rules only add squares, such
+/// as Rift Valley's and Cornerstone's. Mirror Realm has to choose a site to copy.
 fn plain_site(card: CardId) -> bool {
-    card.placement().is_none()
+    card.placement() != Some(crate::generated_rule_permissions::SitePlacement::CopyNearby)
 }
 
 #[cfg(test)]

@@ -1205,6 +1205,17 @@ fn imperial_road_lets_the_opponent_then_you_play_a_site_adjacent_to_it() {
     assert!(!pending(&state));
 }
 
+// "You may pull apart a partial row or column" only adds a way to play Rift Valley. It can still go
+// onto a void like any other site.
+#[test]
+fn imperial_road_lets_a_player_place_rift_valley_on_a_void() {
+    let mut state = sparse_realm();
+    state.players[1].hand.push(card("Rift Valley"));
+    play_site(&mut state, "Imperial Road", 6);
+    act(&mut state, 1, Action::ChooseGenesisTarget { id: Some(0), at: Some(surface(7)) });
+    assert!(state.sites[7].is_some_and(|site| site.card == card("Rift Valley") && site.controller == 1));
+}
+
 #[test]
 fn imperial_road_each_player_may_decline() {
     let mut state = sparse_realm();
