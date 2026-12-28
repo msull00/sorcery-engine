@@ -678,6 +678,13 @@ fn lone_wolf_must_be_cast_without_nearby_allies_and_lord_of_unland_buffs_water_a
     let _lord = put(&mut state, "Lord of Unland", 0, 2, Region::Underwater);
     let mermaids = put(&mut state, "Deep-Sea Mermaids", 0, 3, Region::Underwater);
     assert_eq!(state.unit_attack(unit(&state, mermaids)), 2); // base 1 + 1
+
+    // Your Avatar is an ally too (Codex, Ally).
+    let avatar = state.players[0].avatar_unit_id;
+    let before = state.unit_attack(unit(&state, avatar));
+    let slot = state.unit_index(avatar).unwrap();
+    state.units[slot].sq = 3;
+    assert_eq!(state.unit_attack(unit(&state, avatar)), before + 1);
 }
 
 #[test]

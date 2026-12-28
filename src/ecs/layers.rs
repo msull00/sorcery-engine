@@ -58,7 +58,7 @@ impl<'a> BoardEvaluation<'a> {
     }
 
     fn water_bonus(&self, unit: &Unit) -> i16 {
-        if self.water_grants.is_empty() || unit.is_avatar || unit.region == Region::Void {
+        if self.water_grants.is_empty() || unit.region == Region::Void {
             return 0;
         }
         let squares = geometry::occupied_squares(unit);

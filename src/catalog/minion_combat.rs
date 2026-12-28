@@ -162,7 +162,7 @@ pub(crate) fn water_bonus_source(unit: &Unit) -> Option<i16> {
 }
 
 pub(crate) fn lord_of_unland_bonus(state: &GameState, unit: &Unit) -> i16 {
-    if unit.is_avatar || unit.region == Region::Void {
+    if unit.region == Region::Void {
         return 0;
     }
     let mut water = None;
