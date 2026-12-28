@@ -1046,8 +1046,7 @@ fn expand_without_priority<R: ScriptRegistry>(
     }
     crate::catalog::mephistopheles::offer(state, player, out);
     // 5. End turn
-    let forced_attack = crate::catalog::minion_triggers::enforce_attacks(state, out);
-    if !forced_attack && !crate::catalog::equipment_rules::has_mandatory_attack_blocking_end_turn(state, out) {
+    if !crate::catalog::minion_triggers::enforce_attacks(state, out) {
         out.push(Action::EndTurn);
     }
 }

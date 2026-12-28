@@ -260,30 +260,13 @@ pub(crate) fn unit_must_attack_mask_of_mayhem(state: &GameState, unit: &Unit) ->
     })
 }
 
-pub(crate) fn has_mandatory_attack_blocking_end_turn(
-    state: &GameState,
-    actions: &[Action],
-) -> bool {
-    if contributions(state, |rule| match rule {
+pub(crate) fn attacks_are_mandatory_somewhere(state: &GameState) -> bool {
+    contributions(state, |rule| match rule {
         Rule::NearbyStrikes { mandatory, .. } => mandatory.then_some(()),
         _ => None,
     })
     .next()
-    .is_none()
-    {
-        return false;
-    }
-    actions.iter().any(|action| {
-        let attacker_id = match action {
-            Action::AttackUnit { attacker_id, .. }
-            | Action::AttackUnitAt { attacker_id, .. }
-            | Action::AttackSite { attacker_id, .. } => *attacker_id,
-            _ => return false,
-        };
-        state
-            .unit_index(attacker_id)
-            .is_some_and(|i| unit_must_attack_mask_of_mayhem(state, &state.units[i]))
-    })
+    .is_some()
 }
 
 /// Check if Makeshift Barricade prevents damage to `target` (an ally at its location).

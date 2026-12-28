@@ -3,7 +3,7 @@ use sorcery_engine::actions::expand_actions_with;
 use sorcery_engine::cards::{CardId, Keywords, card_by_name};
 use sorcery_engine::effects::summon_token_at;
 use sorcery_engine::engine::{Action, CastSource, DeckChoice, DeckSpec, Penalty, apply_action_with, create_game_in_format, ResponseTarget, Activation};
-use sorcery_engine::grid::{CardinalDirection, Region};
+use sorcery_engine::grid::{CardinalDirection, Loc, Region};
 use sorcery_engine::state::{Artifact, GameFormat, GameState, Phase, Site, Unit};
 use sorcery_engine::StaticScriptRegistry;
 
@@ -338,6 +338,22 @@ fn mask_of_mayhem_doubles_nearby_strike_damage_and_forces_attacks() {
     // 1 power * 2 = 2 damage
     assert_eq!(unit(&state, defender).damage, 2);
     assert!(expand_actions_with(&state, 0, &reg).contains(&Action::EndTurn));
+}
+
+// Codex, Mandatory Actions: whether a unit can attack depends on its range of motion, and the attack
+// comes before anything else. FAQ, Mask of Mayhem: a minion that moves away from the Mask during
+// that action doesn't have to attack.
+#[test]
+fn mask_of_mayhem_forces_an_attack_the_minion_can_walk_to() {
+    let mut state = realm();
+    let soldier = put(&mut state, "Foot Soldier", 0, 7, Region::Surface);
+    put(&mut state, "Foot Soldier", 1, 8, Region::Surface);
+    put_artifact(&mut state, "Mask of Mayhem", 0, 6, None);
+    let offers = state.actions(0);
+    let walk = |sq| Action::MoveUnit { unit_id: soldier, dest: Loc { sq, region: Region::Surface } };
+    assert!(offers.contains(&walk(8)), "it can attack there");
+    assert!(!offers.contains(&walk(6)), "still near the Mask with nothing to attack");
+    assert!(offers.iter().all(|a| matches!(a, Action::MoveUnit { unit_id, .. } if *unit_id == soldier)), "{offers:?}");
 }
 
 #[test]

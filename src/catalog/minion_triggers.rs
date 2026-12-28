@@ -1,5 +1,6 @@
 //! Minions: Genesis, Deathrite and ability choices.
 
+use crate::catalog::equipment_rules::unit_must_attack_mask_of_mayhem;
 use super::minion_genesis::genesis_source;
 use crate::engine::HandChoice;
 use crate::cards::{CardId, CardType};
@@ -766,9 +767,10 @@ pub(crate) fn cancel(state: &mut GameState) {
 
 // --- Forced attacks ---
 
-/// The attacks `unit` is obliged to make from `anchor`: any target for Tvinnax Berserker, and an
-/// enemy Green Knight in preference to anything else for the enemy's minions.
-fn obliged_targets(state: &GameState, unit: &Unit, anchor: Loc) -> SmallVec<[AttackTarget; 4]> {
+/// The attacks `unit` is obliged to make from `anchor`: any unit for Tvinnax Berserker, any target
+/// for a minion bound by Mask of Mayhem (`masked`), and an enemy Green Knight in preference to
+/// anything else for the enemy's minions.
+fn obliged_targets(state: &GameState, unit: &Unit, anchor: Loc, masked: bool) -> SmallVec<[AttackTarget; 4]> {
     let mut out = SmallVec::new();
     let berserk = !unit.silenced && !unit.is_disabled()
         && unit.card.minion_trigger_rule() == Some(MinionTriggerRule::MustAttackUnit);
@@ -779,7 +781,7 @@ fn obliged_targets(state: &GameState, unit: &Unit, anchor: Loc) -> SmallVec<[Att
                 && other.is_alive()
                 && other.controller != unit.controller
         });
-    if !berserk && !knights {
+    if !berserk && !knights && !masked {
         return out;
     }
     let targets: SmallVec<[AttackTarget; 8]> = crate::combat::attack_targets(state, unit, anchor).collect();
@@ -794,8 +796,12 @@ fn obliged_targets(state: &GameState, unit: &Unit, anchor: Loc) -> SmallVec<[Att
     };
     if knights && targets.iter().any(is_knight) {
         out.extend(targets.iter().copied().filter(is_knight));
-    } else if berserk {
+    } else if masked {
         out.extend(targets);
+    } else if berserk {
+        out.extend(targets.into_iter().filter(|target| {
+            matches!(target, AttackTarget::Unit(_) | AttackTarget::UnitAt { .. })
+        }));
     }
     out
 }
@@ -814,14 +820,24 @@ fn move_attack(action: &Action) -> Option<(u16, Option<Loc>, Option<AttackTarget
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Compliance {
+    Meets,
+    /// A move out of Mask of Mayhem's reach. The minion doesn't have to attack afterwards (FAQ,
+    /// Mask of Mayhem).
+    Escapes,
+    Breaks,
+}
+
 /// Whether `action` meets the unit's obligation: it attacks an obliged target, or moves to a
 /// location where one can be attacked.
-fn complies(state: &GameState, action: &Action) -> Option<(u16, bool)> {
+fn complies(state: &GameState, action: &Action) -> Option<(u16, Compliance)> {
     let (attacker, dest, target) = move_attack(action)?;
     let unit = &state.units[state.unit_index(attacker)?];
     let here = Loc { sq: unit.sq, region: unit.region };
     let anchor = dest.unwrap_or(here);
-    let obliged = obliged_targets(state, unit, anchor);
+    let masked = unit_must_attack_mask_of_mayhem(state, unit);
+    let obliged = obliged_targets(state, unit, anchor, masked);
     let target = target.map(|target| match (target, dest) {
         (AttackTarget::SiteAt(sq), None) if sq == here.sq => AttackTarget::Site,
         (AttackTarget::SiteAt(sq), Some(dest)) if sq == dest.sq => AttackTarget::Site,
@@ -831,7 +847,17 @@ fn complies(state: &GameState, action: &Action) -> Option<(u16, bool)> {
         Some(target) => obliged.contains(&target),
         None => !obliged.is_empty(),
     };
-    Some((attacker, compliant))
+    let escapes = || {
+        masked && target.is_none()
+            && !unit_must_attack_mask_of_mayhem(state, &crate::ecs::geometry::at_anchor(unit, anchor))
+    };
+    Some((attacker, if compliant {
+        Compliance::Meets
+    } else if escapes() {
+        Compliance::Escapes
+    } else {
+        Compliance::Breaks
+    }))
 }
 
 pub(crate) fn has_attack_obligations(state: &GameState) -> bool {
@@ -842,12 +868,13 @@ pub(crate) fn has_attack_obligations(state: &GameState) -> bool {
                 unit.card.minion_trigger_rule(),
                 Some(MinionTriggerRule::MustAttackUnit | MinionTriggerRule::CompelEnemyAttack)
             )
-    })
+    }) || crate::catalog::equipment_rules::attacks_are_mandatory_somewhere(state)
 }
 
-/// Tvinnax Berserker must attack when he can, and enemy minions that can attack The Green Knight
-/// must attack him. Drops the non-compliant attacks and moves of every obliged unit, and returns
-/// whether such an obligation remains, which blocks ending the turn.
+/// Tvinnax Berserker, a minion near Mask of Mayhem and an enemy that can attack The Green Knight
+/// must attack. Codex, Mandatory Actions: they're resolved during the main phase before doing
+/// anything else, 1 at a time in any order. So while such an attack is possible, nothing else is
+/// offered. Returns whether one is.
 pub(crate) fn enforce_attacks(state: &GameState, out: &mut Vec<Action>) -> bool {
     if !has_attack_obligations(state) {
         return false;
@@ -855,15 +882,15 @@ pub(crate) fn enforce_attacks(state: &GameState, out: &mut Vec<Action>) -> bool 
     let obliged: SmallVec<[u16; 4]> = out
         .iter()
         .filter_map(|action| complies(state, action))
-        .filter(|&(_, compliant)| compliant)
+        .filter(|&(_, compliance)| compliance == Compliance::Meets)
         .map(|(attacker, _)| attacker)
         .collect();
     if obliged.is_empty() {
         return false;
     }
-    out.retain(|action| match complies(state, action) {
-        Some((attacker, compliant)) => compliant || !obliged.contains(&attacker),
-        None => true,
+    out.retain(|action| {
+        complies(state, action)
+            .is_some_and(|(attacker, compliance)| compliance != Compliance::Breaks && obliged.contains(&attacker))
     });
     true
 }
@@ -872,7 +899,8 @@ pub(crate) fn enforce_attacks(state: &GameState, out: &mut Vec<Action>) -> bool 
 pub(crate) fn restrict_move_attack(state: &GameState, attacker_id: u16, out: &mut Vec<Action>) {
     let Some(slot) = state.unit_index(attacker_id) else { return };
     let unit = &state.units[slot];
-    let obliged = obliged_targets(state, unit, Loc { sq: unit.sq, region: unit.region });
+    let masked = unit_must_attack_mask_of_mayhem(state, unit);
+    let obliged = obliged_targets(state, unit, Loc { sq: unit.sq, region: unit.region }, masked);
     if obliged.is_empty() {
         return;
     }

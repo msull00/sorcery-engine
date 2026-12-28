@@ -700,6 +700,30 @@ fn the_green_knight_does_not_bind_a_minion_that_cannot_attack_him() {
     assert!(moves(&state, 1, far).len() > 1, "out of reach of the Knight, a minion is free");
 }
 
+// Codex, Mandatory Actions: "You must resolve mandatory actions during your main phase before doing
+// anything else." With more than 1, the player picks which comes first.
+#[test]
+fn attacks_on_the_green_knight_come_before_anything_else() {
+    let mut state = realm();
+    put(&mut state, "The Green Knight", 0, 7, Region::Surface);
+    let first = put(&mut state, "Foot Soldier", 1, 8, Region::Surface);
+    let second = put(&mut state, "Foot Soldier", 1, 6, Region::Surface);
+    apply(&mut state, 0, Action::EndTurn).unwrap();
+    advance_to(&mut state, 1);
+    for soldier in [first, second] {
+        let offers = actions(&state, 1);
+        assert!(offers.contains(&Action::MoveUnit { unit_id: soldier, dest: surface(7) }));
+        assert!(offers.iter().all(|a| matches!(a, Action::MoveUnit { .. })), "{offers:?}");
+        act(&mut state, 1, Action::MoveUnit { unit_id: soldier, dest: surface(7) });
+        while state.has_pending_response() || state.action_player() != 1 {
+            let chooser = state.action_player();
+            let next = actions(&state, chooser)[0];
+            act(&mut state, chooser, next);
+        }
+    }
+    assert!(can_end_turn(&state, 1));
+}
+
 // --- Abilities from hand ---
 
 #[test]
