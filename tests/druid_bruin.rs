@@ -1,5 +1,6 @@
 use sorcery_engine::engine::PreventionKind;
 use sorcery_engine::engine::Activation;
+use sorcery_engine::engine::HandChoice;
 use sorcery_engine::engine::MinionCost;
 use sorcery_engine::engine::MovementTarget;
 use sorcery_engine::engine::ResponseTarget;
@@ -818,4 +819,23 @@ fn druid_damage_during_rack_expansion_precedes_life_loss_and_paid_smite_cleanup(
     assert_eq!(state.units[index].life, life - 2);
     assert_eq!(state.players[0].cemetery.as_slice(), &[spell]);
     assert!(!state.has_pending_response());
+}
+
+#[test]
+fn druid_thorns_strike_a_token_summoned_by_a_deathrite_at_a_troll_bridge() {
+    let registry = StaticScriptRegistry::build();
+    let mut state = realm();
+    let action = bruin_ability(&state);
+    run(&mut state, &registry, 0, action);
+    state.active_player = 1;
+    state.turn = 2;
+    state.sites[7] = Some(Site::played(card("Troll Bridge"), 0, 7));
+    let entrant = summon_token_at(&mut state, "Noisome Twosome", 1, 8, Region::Surface).unwrap();
+    let index = state.unit_index(entrant).unwrap();
+    state.units[index].entered_turn = 0;
+    let dest = Loc { sq: 7, region: Region::Surface };
+    run(&mut state, &registry, 1, Action::MoveUnit { unit_id: entrant, dest });
+    run(&mut state, &registry, 1, Action::ChooseHandCard { choice: HandChoice::DeclineDiscard });
+    assert!(state.unit_index(entrant).is_none());
+    assert!(state.units.iter().all(|unit| unit.card != card("Skeleton")));
 }

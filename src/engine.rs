@@ -324,6 +324,8 @@ pub(crate) fn resolve_action<const TRACE: bool, R: ScriptRegistry>(
     let flames = crate::catalog::collection_access::flame_squares(state);
     dispatch_reply::<TRACE, R>(state, player, action, registry, trace).map_err(ActionError::classify)?;
     resume_effects::<TRACE, R>(state, action, registry, trace, &flames);
+    // A token summoned while a movement was still open enters once that movement is done.
+    crate::catalog::forced_travel::enter_queued::<TRACE, R>(state, registry, trace);
     if state.phase == Phase::Over {
         finish_terminal::<TRACE, R>(state, registry, trace);
     }
