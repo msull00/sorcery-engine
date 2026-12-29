@@ -8,7 +8,7 @@ use crate::state::{GameState, Unit};
 
 fn choices(state: &GameState, unit: &Unit, add: &mut dyn FnMut(Option<u8>, Option<u16>)) {
     match unit.card.avatar_activation() {
-        Some(TapDraw { .. }) if !unit.tapped => add(None, None),
+        Some(TapDraw { .. }) if super::can_tap_for_ability(state, unit) => add(None, None),
         Some(SummonHere { mana, .. }) if state.available_mana(unit.controller) >= mana.into() => add(None, None),
         Some(WardNewMinion { mana }) if state.available_mana(unit.controller) >= mana.into() => {
             for target in &state.units {

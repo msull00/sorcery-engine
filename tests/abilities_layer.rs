@@ -915,6 +915,46 @@ fn vivien_ignores_other_vivien_and_non_spellcasters_and_silence_turns_it_off() {
     assert!(!state.unit_keywords(&unit(&state, vivien)).has(Keywords::SPELLCASTER));
 }
 
+#[test]
+fn vivien_taps_to_play_or_draw_a_site_like_an_avatar() {
+    let mut state = realm();
+    let vivien = put(&mut state, "Vivien the Enchantress", 0, 1, Region::Surface);
+    state.players[0].atlas.push(card("Valley"));
+    state.players[0].hand.push(card("Spire"));
+    state.sites[7] = None;
+    let hand_idx = (state.players[0].hand.len() - 1) as u8;
+    let own_site = |action: &Action| matches!(action,
+        Action::ActivateAbility { source_id, ability: Activation::Printed { slot: u8::MAX, .. } } if *source_id == vivien);
+    let ability = actions(&state, 0).into_iter().find(own_site).expect("she has the Avatars' site ability");
+
+    let mut draws = state.clone();
+    act(&mut draws, 0, ability);
+    assert!(unit(&draws, vivien).tapped);
+    act(&mut draws, 0, Action::AvatarDrawSite);
+    assert_eq!(draws.players[0].hand.last(), Some(&card("Valley")));
+    assert!(actions(&draws, 0).contains(&Action::AvatarDrawSite), "the Avatar can still use its own");
+    assert!(!actions(&draws, 0).iter().any(own_site), "she is tapped");
+
+    act(&mut state, 0, ability);
+    let play = actions(&state, 0).into_iter()
+        .find(|a| matches!(a, Action::AvatarPlaySite { hand_idx: at, .. } if *at == hand_idx)).unwrap();
+    let Action::AvatarPlaySite { sq, .. } = play else { unreachable!() };
+    act(&mut state, 0, play);
+    assert_eq!(state.sites[usize::from(sq)].unwrap().card, card("Spire"));
+    assert!(!avatar_unit_tapped(&state), "only Vivien tapped");
+
+    let mut fresh = realm();
+    fresh.players[0].atlas.push(card("Valley"));
+    let vivien = put(&mut fresh, "Vivien the Enchantress", 0, 1, Region::Surface);
+    unit_mut(&mut fresh, vivien).entered_turn = fresh.turn;
+    assert!(!actions(&fresh, 0).iter().any(|action| matches!(action,
+        Action::ActivateAbility { source_id, .. } if *source_id == vivien)), "summoning sickness stops tap abilities");
+}
+
+fn avatar_unit_tapped(state: &GameState) -> bool {
+    state.avatar_of(0).unwrap().tapped
+}
+
 // --- Passive Avatar rules routed through the layer ---
 
 #[test]

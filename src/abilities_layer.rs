@@ -13,7 +13,7 @@
 
 use crate::cards::CardId;
 use crate::effects::{ScriptRegistry, TraceHit};
-use crate::engine::{Action, apply_action_with};
+use crate::engine::{Action, Activation, apply_action_with};
 use crate::state::{GameState, PlayerId, Unit};
 use smallvec::SmallVec;
 
@@ -178,12 +178,19 @@ pub(crate) fn any_active(state: &GameState) -> bool {
         }) || state.units.iter().any(|u| u.inherited.is_some()) || crate::catalog::borrowed_abilities::derives_any(state))
 }
 
+/// A minion's borrowed "Tap → Play or draw a site". Avatars have their own site actions.
+const BORROWED_SITE: Activation = Activation::Printed { slot: u8::MAX, target_sq: None, target_unit: None };
+
 /// Only the definition changes. Ownership, controller, physical identity and
 /// location are those of the host. State queries still see the original realm.
 fn offers<R: ScriptRegistry>(state: &GameState, player: PlayerId, host: &Unit, registry: &R, out: &mut Vec<Action>) {
     out.clear();
     if host.is_avatar {
         crate::actions::offer_avatar(state, player, host, out);
+    } else if state.unit_index(host.id).is_some_and(|slot| state.units[slot].card != host.card)
+        && crate::catalog::genesis_zones::can_use_borrowed_site_ability(state, player, host)
+    {
+        out.push(Action::activate(host.id, BORROWED_SITE));
     }
     crate::actions::offer_unit(state, host, registry, out);
     crate::catalog::archimago::offer(state, player, host, out);
@@ -237,6 +244,10 @@ pub(crate) fn apply_borrowed<const TRACE: bool, R: ScriptRegistry>(
         return None;
     }
     let (_, unit_id, card) = borrowed_actions(state, player, registry).into_iter().find(|(a, ..)| *a == action)?;
+    if action == Action::activate(unit_id, BORROWED_SITE) {
+        crate::catalog::genesis_zones::borrowed_site_ability::<TRACE>(state, player, unit_id, card, trace);
+        return Some(Ok(()));
+    }
     let index = state.unit_index(unit_id)?;
     let (own, prev_copy) = (state.units[index].card, state.units[index].copied_from);
     state.units[index].copied_from = Some(state.units[index].physical_card());

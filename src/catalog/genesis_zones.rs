@@ -847,6 +847,25 @@ fn can_tap(state: &GameState, unit: &Unit) -> bool {
         && (unit.entered_turn != state.turn || state.unit_keywords(unit).has(Keywords::CHARGE))
 }
 
+/// Whether a minion with an Avatar's "Tap → Play or draw a site" can use it (Vivien the Enchantress).
+pub(crate) fn can_use_borrowed_site_ability(state: &GameState, player: PlayerId, host: &Unit) -> bool {
+    host.card.avatar_site_action().is_some_and(|action| action.play_from_hand && action.draw_from_atlas)
+        && can_tap(state, host)
+        && !site_choices(state, player, SiteRule::Reed, host.sq).is_empty()
+}
+
+/// Tap the minion, then let its controller play a site from hand or draw one.
+pub(crate) fn borrowed_site_ability<const TRACE: bool>(
+    state: &mut GameState, player: PlayerId, id: u16, card: CardId, trace: &mut Vec<TraceHit>,
+) {
+    let Some(slot) = state.unit_index(id) else { return };
+    state.units[slot].tapped = true;
+    state.units[slot].interact();
+    TraceHit::record::<TRACE>(trace, card, player, HookKind::Activate);
+    let at = state.units[slot].sq;
+    open(state, Prompt::Site { player, rule: SiteRule::Reed, at });
+}
+
 /// The unit pays the tap cost. The definition supplies the name to search
 /// for and remains bound through a later change of mask or controller.
 fn search_source(state: &GameState, unit: &Unit) -> Option<(CardId, FindRule)> {
