@@ -238,7 +238,8 @@ pub(crate) fn cap_strike_amount(state: &GameState, source: &Unit, mut amount: i1
 }
 
 /// Free City strikes as if it were a unit, but nothing it carries or stands near changes it.
-pub(crate) fn adjust_strike_by_site(state: &GameState, target: &Unit, mut amount: i16) -> i16 {
+pub(crate) fn adjust_strike_by_site(state: &GameState, target: &Unit, amount: i16) -> i16 {
+    let mut amount = amount.max(0).saturating_add(super::site_modifiers::smoldering_hollow_bonus(state, target.id));
     let wrap = state.edges_connected();
     for (mask, factor) in contributions(state, |rule| match rule {
         Rule::NearbyStrikes { factor, .. } => Some(factor),

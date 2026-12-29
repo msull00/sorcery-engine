@@ -1468,6 +1468,25 @@ fn site_combat_spends_one_use_and_keeps_the_site_after_retaliation() {
     assert!(!expand_actions_with(&state,0,&registry).contains(&again));
 }
 
+/// Smoldering Hollow raises Free City's strike and the strike on it, each once.
+#[test]
+fn smoldering_hollow_raises_free_citys_strike_once() {
+    let registry = StaticScriptRegistry::build();
+    let mut state=realm();
+    state.sites[6]=Some(Site::played(card("Free City"),1,6));
+    let attacker_id=minion(&mut state,"Escyllion Cyclops",0,surface(6));
+    let friend=minion(&mut state,"Bosk Troll",1,surface(6));
+    state.sites[7]=None;
+    state.players[0].hand.push(card("Smoldering Hollow"));
+    let hand_idx=state.players[0].hand.len() as u8-1;
+    act(&mut state,&registry,Action::AvatarPlaySite{hand_idx,sq:7});
+    act(&mut state,&registry,Action::AttackSite{attacker_id,sq:6});
+    for a in [Action::DefendWithSite,Action::Defend{units:0}] {
+        apply_action_with::<false,_>(&mut state,1,a,&registry,&mut vec![]).unwrap();
+    }
+    assert_eq!((unit(&state,attacker_id).damage,unit(&state,friend).damage),(4,0));
+}
+
 /// FAQ, Free City: it can be struck, and it strikes "as if it were a unit with 3 power".
 #[test]
 fn free_city_strikes_and_is_struck_with_items_nearby() {

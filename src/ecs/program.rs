@@ -381,7 +381,8 @@ impl ProgramFrame {
                     state,
                     Some(self.source.source_card),
                     unit_source,
-                    incoming.iter().copied(),
+                    false,
+                    incoming.iter().map(|&(id, amount)| crate::damage::redirect::Hit::direct(id, amount)),
                 );
                 let mut hits = DamageHits::new();
                 for (unit, amount) in state.units.iter().zip(totals) {
@@ -451,7 +452,7 @@ impl ProgramFrame {
         for hit in incoming {
             if let Some(index) = state.unit_index(hit.recipient) {
                 let mut amount = crate::damage::prevention::prepare_effect_in_group(
-                    state, index, Some(self.source.source_card), hit.amount, unit_source, &mut group,
+                    state, index, Some(self.source.source_card), hit.amount, unit_source, hit.redirected, &mut group,
                 );
                 amount.draw_on_death = hit.draw_on_death && amount.reduced > 0;
                 totals[index].add(amount);

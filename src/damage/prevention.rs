@@ -185,7 +185,7 @@ pub(crate) fn prepare_effect_contribution(
     unit_source: Option<UnitSource>,
 ) -> DamageAmount {
     let mut group = DamageGroup::default();
-    let packet = prepare_effect_in_group(state, index, source, amount, unit_source, &mut group);
+    let packet = prepare_effect_in_group(state, index, source, amount, unit_source, false, &mut group);
     group.finish(state);
     packet
 }
@@ -197,6 +197,7 @@ pub(crate) fn prepare_effect_in_group(
     source: Option<crate::cards::CardId>,
     mut amount: i16,
     unit_source: Option<UnitSource>,
+    raised: bool,
     group: &mut DamageGroup,
 ) -> DamageAmount {
     if amount <= 0 {
@@ -209,7 +210,9 @@ pub(crate) fn prepare_effect_in_group(
     {
         return DamageAmount::default();
     }
-    amount = amount.saturating_add(crate::catalog::site_modifiers::smoldering_hollow_bonus(state, unit.id));
+    if !raised {
+        amount = amount.saturating_add(crate::catalog::site_modifiers::smoldering_hollow_bonus(state, unit.id));
+    }
     amount = amount.saturating_mul(crate::catalog::minion_conditions::nonstrike_factor(state, unit));
     prepare_contribution_from(state, index, source, amount, unit_source, group)
 }
@@ -751,7 +754,7 @@ impl<const N: usize> DamageBatch<N> {
             let mut amount = if strike.is_some() {
                 prepare_contribution_from(state, index, Some(source), hit.amount, unit_source, &mut group)
             } else {
-                prepare_effect_in_group(state, index, Some(source), hit.amount, unit_source, &mut group)
+                prepare_effect_in_group(state, index, Some(source), hit.amount, unit_source, hit.redirected, &mut group)
             };
             amount.redirected = hit.redirected && amount.reduced > 0;
             amount.draw_on_death = hit.draw_on_death && amount.reduced > 0;

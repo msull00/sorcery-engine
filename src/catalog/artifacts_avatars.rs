@@ -259,7 +259,10 @@ pub(crate) fn tracks_attack_kill(state: &GameState, unit: &Unit) -> bool {
     attack_draw(state,unit).is_some() || untap_on_kill(state,unit,true)
 }
 
-pub(crate) fn adjust_strike_damage(state: &GameState, source: &Unit, target: &Unit, mut amount: i16) -> i16 {
+pub(crate) fn adjust_strike_damage(state: &GameState, source: &Unit, target: &Unit, amount: i16) -> i16 {
+    // Smoldering Hollow comes first, before what the opponent changes (Codex, Modifying Damage).
+    // It raises even a strike for 0 (its FAQ).
+    let mut amount = amount.max(0).saturating_add(super::site_modifiers::smoldering_hollow_bonus(state, target.id));
     if let Some(min) = panpipes_minimum_damage(state, source)
         && amount < min
     {

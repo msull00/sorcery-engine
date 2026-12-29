@@ -945,12 +945,12 @@ pub fn deal_damage_to_unit_id(state: &mut GameState, unit_id: u16, amount: i16) 
     if amount <= 0 || state.phase == Phase::Over {
         return;
     }
-    deal_damage_batch(state, None, None, [(unit_id, amount)]);
+    deal_damage_batch(state, None, None, [(unit_id, amount)], false);
 }
 
 /// Resolve one damage event affecting multiple units, deciding the outcome after every hit.
 pub fn deal_damage_simultaneously(state: &mut GameState, units: &[u16], amount: i16) {
-    deal_damage_batch(state, None, None, units.iter().map(|&id| (id, amount)));
+    deal_damage_batch(state, None, None, units.iter().map(|&id| (id, amount)), false);
 }
 
 pub fn teleport_all_dragons(state: &mut GameState, sq: u8, region: Region) {
@@ -983,7 +983,12 @@ pub fn deal_damage_from(
     source: CardId,
     hits: impl IntoIterator<Item = (u16, i16)>,
 ) {
-    deal_damage_batch(state, Some(source), None, hits);
+    deal_damage_batch(state, Some(source), None, hits, false);
+}
+
+/// Strikes in a fight with a site, which its own rules have already adjusted.
+pub(crate) fn deal_strikes_from(state: &mut GameState, source: CardId, hits: impl IntoIterator<Item = (u16, i16)>) {
+    deal_damage_batch(state, Some(source), None, hits, true);
 }
 
 /// Resolve simultaneous damage while retaining the effect's actual unit source.
@@ -993,7 +998,7 @@ pub fn deal_damage_from_effect(
     hits: impl IntoIterator<Item = (u16, i16)>,
 ) {
     let source = ctx.damage_unit_source(state);
-    deal_damage_batch(state, Some(ctx.source_card), source, hits);
+    deal_damage_batch(state, Some(ctx.source_card), source, hits, false);
 }
 
 // A 3x3 damage grid can contribute up to nine hits to each unit.
@@ -1047,14 +1052,15 @@ pub(crate) fn prepare_damage_totals(
     state: &mut GameState,
     source: Option<CardId>,
     unit_source: Option<crate::damage::prevention::UnitSource>,
-    hits: impl IntoIterator<Item = (u16, i16)>,
+    strikes: bool,
+    hits: impl IntoIterator<Item = crate::damage::redirect::Hit>,
 ) -> [crate::damage::prevention::DamageAmount; crate::state::UNIT_CAPACITY] {
     let mut totals = [crate::damage::prevention::DamageAmount::default(); crate::state::UNIT_CAPACITY];
     let mut group = crate::damage::prevention::DamageGroup::default();
-    for (id, amount) in hits {
-        if let Some(index) = state.unit_index(id) {
+    for hit in hits {
+        if let Some(index) = state.unit_index(hit.recipient) {
             let damage = crate::damage::prevention::prepare_effect_in_group(
-                state, index, source, amount, unit_source, &mut group,
+                state, index, source, hit.amount, unit_source, strikes || hit.redirected, &mut group,
             );
             totals[index].add(damage);
         }
@@ -1068,18 +1074,19 @@ fn deal_damage_batch(
     source: Option<CardId>,
     unit_source: Option<crate::damage::prevention::UnitSource>,
     hits: impl IntoIterator<Item = (u16, i16)>,
+    strikes: bool,
 ) {
     if state.phase == Phase::Over {
         return;
     }
-    let hits = crate::damage::redirect::redirect_now(state, hits);
+    let hits = crate::damage::redirect::redirect_now(state, hits, strikes);
     let mut draws = StackVec::<u16, { crate::state::UNIT_CAPACITY }>::new();
     for hit in hits.iter().filter(|hit| hit.draw_on_death) {
         if !draws.contains(&hit.recipient) {
             draws.push(hit.recipient);
         }
     }
-    let totals = prepare_damage_totals(state, source, unit_source, hits.iter().map(|hit| (hit.recipient, hit.amount)));
+    let totals = prepare_damage_totals(state, source, unit_source, strikes, hits.iter().copied());
     let mut death_blows = 0;
     let lethal = source.is_some_and(|card| {
             card.def().card_type == CardType::Magic && card.def().keywords.has(Keywords::LETHAL)

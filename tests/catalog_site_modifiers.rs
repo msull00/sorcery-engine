@@ -336,6 +336,72 @@ fn genesis_auras_brook_hills_leadworks_quagmire_smoldering_spore_orpheus() {
 }
 
 #[test]
+fn smoldering_hollow_raises_strikes_and_redirected_damage() {
+    let registry = StaticScriptRegistry::build();
+    let damage = |state: &GameState, id| state.units[state.unit_index(id).unwrap()].damage;
+    let fight = |hollows: usize, name: &str| {
+        let mut state = realm();
+        let mine = summon_token_at(&mut state, name, 0, 7, Region::Surface).unwrap();
+        let enemy = summon_token_at(&mut state, "Escyllion Cyclops", 1, 7, Region::Surface).unwrap();
+        let index = state.unit_index(mine).unwrap();
+        state.units[index].entered_turn = 1;
+        for sq in [6, 8].into_iter().take(hollows) {
+            play_site(&mut state, &registry, 0, "Smoldering Hollow", sq);
+        }
+        act(&mut state, &registry, 0, Action::AttackUnit { attacker_id: mine, target_id: enemy });
+        damage(&state, enemy)
+    };
+    // "Damage dealt to nearby units is increased by 1 this turn." A strike deals damage.
+    assert_eq!([0, 1, 2].map(|hollows| fight(hollows, "Foot Soldier")), [1, 2, 3]);
+    // FAQ: an attack with a 0-power Frog deals 1 damage.
+    assert_eq!([0, 1].map(|hollows| fight(hollows, "Frog")), [0, 1]);
+
+    // FAQ: damage is raised before it's redirected, so only the first unit's place matters.
+    for (victim_sq, gawain_sq, expected) in [(7, 8, 2), (8, 7, 1)] {
+        let mut state = realm();
+        let victim = summon_token_at(&mut state, "Bosk Troll", 0, victim_sq, Region::Surface).unwrap();
+        let gawain = summon_token_at(&mut state, "Sir Gawain", 0, gawain_sq, Region::Surface).unwrap();
+        play_site(&mut state, &registry, 0, "Smoldering Hollow", 6);
+        let before = state.clone();
+        deal_damage_to_unit_id(&mut state, victim, 1);
+        assert_eq!((damage(&state, victim), damage(&state, gawain)), (0, expected), "victim at {victim_sq}");
+        // A strike outside a fight, for 1 and for 0.
+        for (name, expected) in [("Foot Soldier", expected), ("Frog", expected - 1)] {
+            let mut struck = before.clone();
+            let striker = summon_token_at(&mut struck, name, 0, victim_sq, Region::Surface).unwrap();
+            sorcery_engine::engine::strike_unit(&mut struck, striker, victim);
+            assert_eq!((damage(&struck, victim), damage(&struck, gawain)), (0, expected), "{name} at {victim_sq}");
+        }
+    }
+}
+
+/// Codex, Modifying Damage: the active player's changes come first. The Hollow lasts only for
+/// its player's turn, so an opponent's artifact changes the raised strike.
+#[test]
+fn smoldering_hollow_raises_a_strike_before_an_opponents_artifact() {
+    let registry = StaticScriptRegistry::build();
+    for (striker, artifact, sq, carried, expected) in [
+        ("Bosk Troll", "Golden Harp", 7, false, 2),
+        ("Foot Soldier", "Mask of Mayhem", 7, false, 4),
+        ("Foot Soldier", "Grim Guisarme", 7, true, 4),
+        ("Frog", "Panpipes of Pnom", 7, false, 2),
+    ] {
+        let mut state = realm();
+        let mine = summon_token_at(&mut state, striker, 0, 7, Region::Surface).unwrap();
+        let enemy = summon_token_at(&mut state, "Escyllion Cyclops", 1, 7, Region::Surface).unwrap();
+        play_site(&mut state, &registry, 0, "Smoldering Hollow", 6);
+        let id = state.next_id;
+        state.next_id += 1;
+        state.artifacts.push(sorcery_engine::state::Artifact {
+            id, card: card(artifact), owner: 1, controller: 1, sq, region: Region::Surface,
+            carried_by: carried.then_some(enemy), tapped: false, facing: 0,
+        });
+        sorcery_engine::engine::strike_unit(&mut state, mine, enemy);
+        assert_eq!(state.units[state.unit_index(enemy).unwrap()].damage, expected, "{artifact}");
+    }
+}
+
+#[test]
 fn roots_of_yggdrasil_dark_alley_and_old_mortimers_den() {
     let registry = StaticScriptRegistry::build();
     let mut state = realm();

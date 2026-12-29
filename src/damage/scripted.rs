@@ -194,6 +194,12 @@ pub(crate) struct Source {
     unit_source: Option<crate::damage::prevention::UnitSource>,
 }
 
+impl Source {
+    pub(crate) fn is_strike(&self) -> bool {
+        self.strike.is_some()
+    }
+}
+
 #[derive(Clone, Debug)]
 #[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
 pub(crate) struct ScriptedDamage {

@@ -190,8 +190,8 @@ pub(super) fn finish<const TRACE: bool, R: ScriptRegistry>(
             remaining
         };
         damage_site(s, b.at.sq, remaining);
-        crate::effects::deal_damage_from(s, source, hits);
-        crate::effects::deal_damage_from(s, site.card, [(id, own.saturating_add(retaliation))]);
+        crate::effects::deal_strikes_from(s, source, hits);
+        crate::effects::deal_strikes_from(s, site.card, [(id, own.saturating_add(retaliation))]);
     } else {
         for &id in &b.fighters(s) {
             let u = &s.units[s.unit_index(id).unwrap()];
@@ -207,7 +207,7 @@ pub(super) fn finish<const TRACE: bool, R: ScriptRegistry>(
                 Some((id, crate::catalog::equipment_rules::adjust_strike_by_site(s, target, amount)))
             })
             .collect();
-        crate::effects::deal_damage_from(s, site.card, hits);
+        crate::effects::deal_strikes_from(s, site.card, hits);
     }
     check_state_based_with::<TRACE, R>(s, r, tr);
 }

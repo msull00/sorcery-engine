@@ -1604,7 +1604,7 @@ fn strike_from_card(
 
 /// Deal a declared strike's damage at once, after any required redirect such as Bruin's.
 fn land_strike(state: &mut GameState, strike: PreparedStrike) {
-    let hits = crate::damage::redirect::redirect_now(state, [strike.damage()]);
+    let hits = crate::damage::redirect::redirect_now(state, [strike.damage()], true);
     let hit = hits[0];
     let target = state.unit_index(hit.recipient).expect("declared strike recipient");
     let before = state.units[target].damage;

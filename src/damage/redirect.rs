@@ -128,7 +128,7 @@ pub(crate) enum After {
         after: crate::damage::scripted::Return,
     },
     /// Damage dealt at once, with no pause for a choice.
-    Unanswered,
+    Unanswered { strike: bool },
 }
 
 #[derive(Clone, Debug)]
@@ -185,7 +185,7 @@ impl Redirect {
         match &self.after {
             After::Program(frame) => Some(frame.damage_source()),
             After::Projectile { source, .. } => Some(*source),
-            After::Combat(_) | After::Unanswered => None,
+            After::Combat(_) | After::Unanswered { .. } => None,
             After::Scripted { source, after } => crate::damage::scripted::card(*source, after),
         }
     }
@@ -264,9 +264,19 @@ impl Redirect {
         }
     }
 
-    fn select(&mut self, candidate: Candidate) {
+    fn select(&mut self, state: &GameState, candidate: Candidate) {
         self.used.push(candidate.choice);
+        let strike = match &self.after {
+            After::Combat(_) | After::Projectile { strike: Some(_), .. } | After::Unanswered { strike: true } => true,
+            After::Scripted { source, .. } => source.is_strike(),
+            After::Program(_) | After::Projectile { .. } | After::Unanswered { .. } => false,
+        };
         let hit = &mut self.hits[self.cursor];
+        if !hit.redirected && !strike {
+            // Damage is raised before it's redirected (FAQ, Smoldering Hollow). A strike already was.
+            let bonus = crate::catalog::site_modifiers::smoldering_hollow_bonus(state, hit.recipient);
+            hit.amount = hit.amount.saturating_add(bonus);
+        }
         hit.recipient = candidate.choice.unit_id();
         hit.redirected = true;
         hit.draw_on_death = candidate.draw_on_death;
@@ -303,7 +313,7 @@ impl Redirect {
                 return;
             }
             if let Some(candidate) = first {
-                self.select(candidate);
+                self.select(state, candidate);
             } else {
                 self.next_hit();
             }
@@ -318,7 +328,7 @@ impl Redirect {
             After::Scripted { source, after } => crate::damage::scripted::resolve::<TRACE, R>(
                 state, source, after, self.hits, registry, trace,
             ),
-            After::Unanswered => unreachable!("applied at once"),
+            After::Unanswered { .. } => unreachable!("applied at once"),
             After::Combat(combat) => {
                 combat.after_redirect::<TRACE, R>(state, &self.hits, registry, trace)
             }
@@ -329,16 +339,16 @@ impl Redirect {
         match self.after {
             After::Program(frame) => frame.finish(state),
             After::Scripted { after, .. } => after.cancel(state),
-            After::Projectile { .. } | After::Combat(_) | After::Unanswered => {}
+            After::Projectile { .. } | After::Combat(_) | After::Unanswered { .. } => {}
         }
     }
 }
 
 /// Apply required redirects for damage that can't wait for a choice. When several
 /// apply, the first is used. Optional ones aren't offered here.
-pub(crate) fn redirect_now(state: &GameState, hits: impl IntoIterator<Item = (u16, i16)>) -> Vec<Hit> {
+pub(crate) fn redirect_now(state: &GameState, hits: impl IntoIterator<Item = (u16, i16)>, strike: bool) -> Vec<Hit> {
     let mut redirect = Redirect {
-        after: After::Unanswered,
+        after: After::Unanswered { strike },
         hits: hits.into_iter().map(|(recipient, amount)| Hit::direct(recipient, amount)).collect(),
         cursor: 0,
         chooser: state.active_player,
@@ -353,7 +363,7 @@ pub(crate) fn redirect_now(state: &GameState, hits: impl IntoIterator<Item = (u1
         while redirect.cursor < redirect.hits.len() {
             let required = redirect.candidates(state).find(|candidate| !candidate.optional);
             match required {
-                Some(candidate) => redirect.select(candidate),
+                Some(candidate) => redirect.select(state, candidate),
                 None => redirect.next_hit(),
             }
         }
@@ -394,7 +404,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     let mut pending = state.damage_redirect.take().unwrap();
     let projectile = matches!(pending.after, After::Projectile { .. });
     if let Some(candidate) = selected {
-        pending.select(candidate);
+        pending.select(state, candidate);
     } else {
         pending.next_hit();
     }

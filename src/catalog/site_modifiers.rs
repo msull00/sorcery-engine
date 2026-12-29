@@ -89,10 +89,11 @@ impl SiteModifiers {
     }
 
     fn damage_bonus(&self, occupied: u32) -> u8 {
+        // Each effect modifies the same damage once (Codex, Modifying Damage).
         self.areas.iter().filter_map(|g| match g.effect {
             AreaEffect::DamageThisTurn(bonus) if g.squares & occupied != 0 => Some(bonus),
             _ => None,
-        }).max().unwrap_or(0)
+        }).fold(0, u8::saturating_add)
     }
 
 
@@ -1448,7 +1449,7 @@ mod tests {
         let site = Site::played(card_by_name("Valley").unwrap(), 0, 7);
         state.site_modifiers.grant(site, 0, bit(7), AreaEffect::DamageThisTurn(3));
         state.site_modifiers.grant(site, 1, bit(8), AreaEffect::DamageThisTurn(5));
-        assert_eq!(state.site_modifiers.damage_bonus(bit(7) | bit(8)), 5);
+        assert_eq!(state.site_modifiers.damage_bonus(bit(7) | bit(8)), 8);
         assert_eq!(smoldering_hollow_bonus(&state, unit_id), 3);
         state.site_modifiers.expire_end();
         assert_eq!(smoldering_hollow_bonus(&state, unit_id), 0);
