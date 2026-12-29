@@ -765,10 +765,10 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
                 let unit = state.units[idx];
                 let at = Loc { sq, region: Region::Surface };
                 // An oversized unit goes wherever it fits with a part on the site. Its controller doesn't choose yet.
+                let terrain = state.terrain_masks();
                 let to = if unit.footprint.is_none() {
-                    Some(at)
+                    geometry::legal_placement(state, &unit, at, terrain).then_some(at)
                 } else {
-                    let terrain = state.terrain_masks();
                     geometry::locations(state, &unit)
                         .find_map(|from| geometry::teleport_footprint_to(state, &unit, from, at, None, terrain))
                 };

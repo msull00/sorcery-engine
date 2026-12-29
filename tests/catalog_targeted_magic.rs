@@ -849,3 +849,16 @@ fn recovery_uses_the_swapped_pile_and_returns_the_spell_to_its_owner() {
     assert_eq!(state.players[0].cemetery.as_slice(), ["Bosk Troll", "Rescue"].map(card));
     assert_eq!(state.players[1].cemetery.as_slice(), [card("Blink")]);
 }
+
+// Gnome Hollows: "Units with 3 or more power can't enter this site." Headless Haunt FAQ: a teleport into it fails, "and it
+// remains where it was."
+#[test]
+fn teleport_cannot_put_a_strong_ally_on_gnome_hollows() {
+    for (name, lands) in [("Cave Trolls", 1), ("Foot Soldier", 8)] {
+        let mut state = realm("Teleport");
+        state.sites[8] = Some(Site::played(card_by_name("Gnome Hollows").unwrap(), 0, 8));
+        let ally = summon_token_at(&mut state, name, 0, 1, Region::Surface).unwrap();
+        cast(&mut state, Some(8), Some(ally));
+        assert_eq!(state.units[state.unit_index(ally).unwrap()].sq, lands, "{name}");
+    }
+}
