@@ -503,7 +503,7 @@ fn ward_options(
     for unit in &state.units {
         if unit.id != source && unit.ward == taking && unit.is_alive() && !unit.is_avatar
             && unit.region == actor.region && geometry::occupied_squares(unit) & near != 0
-            && (taking || !state.unit_cannot_be_modified(unit))
+            && (taking || !state.unit_cannot_be_modified(unit) || unit.card.accepts_wards_only())
             && from != Some(WardAt::Unit(unit.id))
         {
             out.push(WardAt::Unit(unit.id));

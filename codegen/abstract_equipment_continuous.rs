@@ -142,7 +142,7 @@ fn continuous(t: &mut Vec<Term>, rule: layers::Rule, key: &str) -> Option<()> {
                     .when(format!("{from} also counts as {to}"))
             }),
         ),
-        Unmodifiable if key == "Static/0" => {
+        UnmodifiableExceptWards => {
             t.push(
                 ongoing(Source, R::Abilities, Prevent, Layer::Restriction)
                     .when("cannot be modified except by Ward"),

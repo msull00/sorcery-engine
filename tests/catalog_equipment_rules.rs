@@ -660,6 +660,12 @@ fn an_avatar_bearing_tabula_rasa_or_a_muzzle_is_not_silenced() {
             state.actions(0).iter().any(|action| matches!(action, Action::AvatarPlaySite { .. })),
             "{name} leaves an Avatar its abilities"
         );
+        state.players[0].hand.push(card("Bosk Troll"));
+        state.gain_mana(0, 10);
+        assert!(
+            state.actions(0).iter().any(|action| matches!(action, Action::CastMinion { .. })),
+            "{name} leaves an Avatar its spells"
+        );
         let foot = put(&mut state, "Foot Soldier", 0, 5, Region::Surface);
         put_artifact(&mut state, name, 0, 5, Some(foot));
         check(&mut state);

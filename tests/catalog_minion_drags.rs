@@ -1221,6 +1221,20 @@ fn seraphim_transfers_a_nearby_ward_onto_a_nearby_minion_at_the_end_of_the_turn(
 }
 
 #[test]
+fn seraphim_can_move_a_ward_onto_monks_of_kobalsa() {
+    // "Can't be modified, except by Wards."
+    let mut state = realm();
+    put(&mut state, "Seraphim", 0, 7, Region::Surface);
+    let holder = put(&mut state, "Foot Soldier", 0, 8, Region::Surface);
+    let monks = put(&mut state, "Monks of Kobalsa", 0, 6, Region::Surface);
+    unit_mut(&mut state, holder).ward = true;
+    act(&mut state, 0, Action::EndTurn);
+    choose(&mut state, Action::ChooseWard { bearer: Some(WardBearer::Unit(holder)) });
+    choose(&mut state, Action::ChooseWard { bearer: Some(WardBearer::Unit(monks)) });
+    assert!(unit(&state, monks).ward && !unit(&state, holder).ward);
+}
+
+#[test]
 fn seraphim_can_move_a_ward_onto_a_site_and_may_decline() {
     let mut state = realm();
     put(&mut state, "Seraphim", 0, 7, Region::Surface);

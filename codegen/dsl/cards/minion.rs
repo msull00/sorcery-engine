@@ -1406,7 +1406,7 @@ printings! { Minion;
     },
     /// Can't be modified, except by Wards.
     MonksOfKobalsa {
-        layers => Unmodifiable;
+        layers => UnmodifiableExceptWards;
     },
     /// Genesis → Kill a nearby Monster.
     MonsterHunter {

@@ -1681,7 +1681,8 @@ impl GameState {
     }
 
     pub(crate) fn can_gain_ward(&self, unit: &Unit) -> bool {
-        !unit.ward && self.can_bear_ward(unit) && !self.unit_cannot_be_modified(unit)
+        !unit.ward && self.can_bear_ward(unit)
+            && (!self.unit_cannot_be_modified(unit) || unit.card.accepts_wards_only())
     }
 
     pub(crate) fn grant_ward_at(&mut self, index: usize) -> bool {

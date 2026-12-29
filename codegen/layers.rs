@@ -36,6 +36,7 @@ pub(super) enum Rule {
     MinionTravel,
     BearerLethal,
     Unmodifiable,
+    UnmodifiableExceptWards,
     SilenceArea,
     SilenceBearer,
     SilenceAndLockBearer,
@@ -181,7 +182,8 @@ pub(super) fn emit(out: &mut String, cards: &[Card], slots: &[Slots], index: &Ha
     }
     property!(silences_area, SilenceArea);
     property!(grounds_other_minions, GroundOthers);
-    property!(resists_modification, Unmodifiable);
+    property!(resists_modification, Unmodifiable | UnmodifiableExceptWards);
+    property!(accepts_wards_only, UnmodifiableExceptWards);
     property!(locks_bearer_modifiers, SilenceAndLockBearer);
     property!(silences_bearer, SilenceAndLockBearer | SilenceBearer);
     property!(controls_bearer_site, ControlBearerSite);

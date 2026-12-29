@@ -886,7 +886,8 @@ impl GameState {
 
     pub(crate) fn permits_cast(&self, unit: &Unit, spell: CardId) -> bool {
         if self.spell_prohibited(spell) { return false; }
-        if self.bears_active(unit, crate::cards::CardId::locks_bearer_modifiers) {
+        // Tabula Rasa silences a minion that bears it. An Avatar can't be silenced and still casts.
+        if !unit.is_avatar && self.bears_active(unit, crate::cards::CardId::locks_bearer_modifiers) {
             return false;
         }
         if crate::catalog::collection_access::collection_grant(self, unit.id, Some(spell)) {

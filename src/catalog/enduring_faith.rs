@@ -79,13 +79,15 @@ impl EnduringFaith {
             .payload();
         AccessPrompt::complete(&mut state.spell_prompts.enduring_faith, player, action, refusal)?;
         spell.blessings.ward_chosen::<TRACE>(state, player, unit_id, trace);
-        if !state.unit_cannot_be_modified(&unit) && !state.unit_protected_from_magic(&unit) {
+        if !state.unit_protected_from_magic(&unit) {
             if matches!(spell.zone.card().spell_plan(),
                 Some(crate::generated_rule_permissions::SpellPlan::RedirectNearbyAlliesUntilNextTurn { ward: true }))
             {
                 state.grant_ward_at(index);
             }
-            state.grant_redirect(unit_id, player);
+            if !state.unit_cannot_be_modified(&unit) {
+                state.grant_redirect(unit_id, player);
+            }
         }
         spell.zone.transfer(state);
         Ok(())

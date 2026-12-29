@@ -304,6 +304,14 @@ fn genesis_sites_bonfire_camlann_forgotten_tomb_pyre_chapel_lookout() {
     assert!(state.units[ai].tapped);
     assert!(state.units[ai].ward);
 
+    // Monks of Kobalsa: "Can't be modified, except by Wards."
+    let mut state = realm();
+    state.gain_mana(0, 2);
+    let monks = summon_token_at(&mut state, "Monks of Kobalsa", 0, 1, Region::Surface).unwrap();
+    play_site(&mut state, &registry, 0, "Hillside Chapel", 2);
+    act(&mut state, &registry, 0, Action::ChooseEntity { entity_id: Some(monks) });
+    assert!(state.units[state.unit_index(monks).unwrap()].ward);
+
     // The looking seat receives the observed hand privately.
     let mut state = realm();
     state.players[1].hand = vec![card("Zap!")];

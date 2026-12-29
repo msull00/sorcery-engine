@@ -115,6 +115,16 @@ fn blast(state: &mut GameState, registry: &StaticScriptRegistry, player: u8, sq:
 }
 
 #[test]
+fn enduring_faith_wards_monks_of_kobalsa() {
+    // "Can't be modified, except by Wards."
+    let registry = StaticScriptRegistry::build();
+    let mut state = realm();
+    let monks = minion(&mut state, "Monks of Kobalsa", 0, 6, Region::Surface);
+    faith(&mut state, &registry, monks);
+    assert!(unit(&state, monks).ward);
+}
+
+#[test]
 fn enduring_faith_is_untargeted_and_waits_to_ward_a_chosen_live_allied_minion() {
     let registry = StaticScriptRegistry::build();
     let mut state = realm();
