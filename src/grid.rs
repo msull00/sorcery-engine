@@ -113,6 +113,17 @@ pub const fn manhattan(a: u8, b: u8) -> u8 {
     (ax.abs_diff(bx) + ay.abs_diff(by)) as u8
 }
 
+/// Steps between squares, using the shorter way round when the edges are connected.
+pub const fn steps_between(a: u8, b: u8, wrap: bool) -> usize {
+    let (ax, ay) = xy_of(a);
+    let (bx, by) = xy_of(b);
+    let (dx, dy) = (ax.abs_diff(bx), ay.abs_diff(by));
+    if !wrap {
+        return dx + dy;
+    }
+    (if GRID_W - dx < dx { GRID_W - dx } else { dx }) + if GRID_H - dy < dy { GRID_H - dy } else { dy }
+}
+
 const fn build_adj(diag: bool, wrap: bool, vwrap: bool) -> [u32; NUM_SQUARES] {
     let mut table = [0u32; NUM_SQUARES];
     let mut sq = 0;

@@ -309,3 +309,24 @@ fn maelstrom_commits_other_pulls_before_crossing_deathrites_and_the_turn_draw() 
         assert_eq!(branch.phase, Phase::Main);
     }
 }
+
+// "Pull" means each location is closer to the source. The minion doesn't have to stay in the water.
+#[test]
+fn maelstrom_pulls_a_minion_onto_land_that_is_closer() {
+    let registry = StaticScriptRegistry::build();
+    let mut state = realm();
+    for (sq, name) in [(5, "Pond"), (6, "Pond"), (10, "Pond"), (15, "Pond"), (7, "Valley"), (11, "Valley")] {
+        state.sites[sq] = Some(Site::played(card(name), 0, sq as u8));
+    }
+    let floating = minion(&mut state, "Field Laborers", 0, 6, Region::Surface);
+    let sunk = minion(&mut state, "Coral-Reef Kelpie", 0, 6, Region::Underwater);
+    let ashore = minion(&mut state, "Field Laborers", 0, 11, Region::Surface);
+    act(&mut state, 0, Action::EndTurn);
+    act(&mut state, 1, response(true));
+    let choices = expand_actions_with(&state, 1, &registry);
+    assert_eq!(choices, [portion(floating, 6, 7), portion(floating, 6, 11)]);
+    act(&mut state, 1, portion(floating, 6, 7));
+    assert_eq!(unit(&state, floating).sq, 7);
+    assert_eq!((unit(&state, sunk).sq, unit(&state, sunk).region), (6, Region::Underwater), "no region change");
+    assert_eq!(unit(&state, ashore).sq, 11, "it wasn't in the water");
+}

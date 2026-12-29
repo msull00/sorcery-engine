@@ -6,39 +6,35 @@ use crate::ecs::access::{AccessPayload, AccessPrompt};
 use crate::ecs::{geometry, relocate::plan_unit_displacements};
 use crate::effects::{HookKind, ScriptRegistry, TraceHit};
 use crate::engine::{Action, PromptReply, OptionalEffect, Placement, UnitPlacementTarget};
-use crate::grid::{Loc, NUM_SQUARES, Region, TerrainMasks, adjacent_mask, bit};
+use crate::grid::{Loc, Region, TerrainMasks, adjacent_mask, bit};
 use crate::movement::{CrossingWalls, protected_from_forced_move};
 use crate::movement::spell::{AfterFire, AfterFireTail};
 use crate::state::{GameState, PlayerId, Site, UNIT_CAPACITY, Unit};
 
-const DISCONNECTED: u8 = u8::MAX;
-
+/// The connected water sites around a Maelström.
 struct WaterBody {
-    distance: [u8; NUM_SQUARES],
+    origin: u8,
+    squares: u32,
     terrain: TerrainMasks,
 }
 
 impl WaterBody {
     fn new(terrain: TerrainMasks, origin: u8) -> Self {
-        let mut distance = [DISCONNECTED; NUM_SQUARES];
-        if terrain.water & bit(origin) != 0 {
-            distance[usize::from(origin)] = 0;
-            let mut visited = bit(origin);
-            let mut frontier = visited;
-            for depth in 1..NUM_SQUARES as u8 {
-                let adjacent = geometry::squares(frontier)
-                    .fold(0, |mask, square| mask | adjacent_mask(square, terrain.wrap));
-                frontier = adjacent & terrain.water & !visited;
-                if frontier == 0 {
-                    break;
-                }
-                visited |= frontier;
-                for square in geometry::squares(frontier) {
-                    distance[usize::from(square)] = depth;
-                }
+        let mut squares = terrain.water & bit(origin);
+        loop {
+            let next = geometry::squares(squares)
+                .fold(squares, |mask, square| mask | adjacent_mask(square, terrain.wrap) & terrain.water);
+            if next == squares {
+                break;
             }
+            squares = next;
         }
-        Self { distance, terrain }
+        Self { origin, squares, terrain }
+    }
+
+    /// A pull takes a unit closer to the site by the shortest way, over water or not.
+    fn distance(&self, square: u8) -> usize {
+        crate::grid::steps_between(self.origin, square, self.terrain.wrap)
     }
 
     fn choices(
@@ -52,13 +48,12 @@ impl WaterBody {
             return;
         }
         for from in geometry::locations(state, unit) {
-            let distance = self.distance[usize::from(from.sq)];
-            if distance == DISCONNECTED
+            if self.squares & bit(from.sq) == 0
                 || !matches!(from.region, Region::Surface | Region::Underwater)
             {
                 continue;
             }
-            if distance == 0 {
+            if from.sq == self.origin {
                 offer(Pull {
                     from,
                     to: from,
@@ -70,7 +65,7 @@ impl WaterBody {
                 continue;
             }
             for sq in geometry::squares(adjacent_mask(from.sq, self.terrain.wrap)) {
-                if self.distance[usize::from(sq)] != distance - 1 {
+                if self.distance(sq) >= self.distance(from.sq) {
                     continue;
                 }
                 let to = Loc {

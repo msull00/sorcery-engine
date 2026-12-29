@@ -8,7 +8,7 @@ use crate::ecs::geometry;
 use crate::ecs::prompt::PromptFrame;
 use crate::effects::{EffectCtx, HookKind, ScriptRegistry, TraceHit};
 use crate::engine::{Action, PromptReply, DeckChoice, check_state_based_with};
-use crate::grid::{GRID_H, GRID_W, Loc, Region, adjacent_area, bit, xy_of};
+use crate::grid::{Loc, Region, adjacent_area, bit};
 use crate::movement::MovePath;
 use crate::state::{GameState, Phase, PlayerId, Unit};
 use crate::summon::{Arrival, EntryBatch};
@@ -126,16 +126,8 @@ fn live_unit(state: &GameState, id: u16) -> Option<Unit> {
     state.unit_index(id).map(|index| state.units[index]).filter(|u| !u.marked_for_death)
 }
 
-/// Grid steps between squares, using the shorter way round when the edges are connected.
 fn distance(state: &GameState, from: u8, to: u8) -> usize {
-    let (fx, fy) = xy_of(from);
-    let (tx, ty) = xy_of(to);
-    let (dx, dy) = (fx.abs_diff(tx), fy.abs_diff(ty));
-    if state.edges_connected() {
-        dx.min(GRID_W - dx) + dy.min(GRID_H - dy)
-    } else {
-        dx + dy
-    }
+    crate::grid::steps_between(from, to, state.edges_connected())
 }
 
 // --- Choices ---
