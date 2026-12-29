@@ -716,6 +716,70 @@ fn wendigo_cost_does_not_go_below_nothing() {
     assert!(minion_on(&state, "Gnarled Wendigo").is_some());
 }
 
+// "This costs (2) less to cast for each minion you sacrifice at its summoning location." There is no limit.
+#[test]
+fn wendigo_takes_more_than_three_sacrifices_when_something_raises_its_cost() {
+    let mut state = realm(&["Gnarled Wendigo"]);
+    set_mana(&mut state, 0);
+    sorcery_engine::effects::conjure_artifact_for(&mut state, "Maddening Bells", 1, 0, Region::Surface, None);
+    for _ in 0..3 {
+        spawn(&mut state, "Frog", 0, 0);
+    }
+    assert!(summon_at(&state, 0).is_none(), "it costs eight, and three sacrifices leave two");
+    for _ in 0..2 {
+        spawn(&mut state, "Frog", 0, 0);
+    }
+    let cast = summon_at(&state, 0).expect("four sacrifices pay for it");
+    apply(&mut state, 0, cast).unwrap();
+    for _ in 0..4 {
+        let next = unit_replies(&state)[0];
+        choose(&mut state, 0, Action::ChooseUnit { unit_id: next });
+    }
+    assert!(!state.has_pending_response());
+    assert!(minion_on(&state, "Gnarled Wendigo").is_some());
+}
+
+// Blood Mana FAQ: "The same cost you would pay with mana is paid by your life instead."
+#[test]
+fn wendigo_takes_sacrifices_when_life_pays_for_it() {
+    let mut state = realm(&["Blood Mana", "Gnarled Wendigo"]);
+    let caster_id = state.players[0].avatar_unit_id;
+    choose(&mut state, 0, Action::CastMagic { hand_idx: 0, caster_id, target_sq: None, target_unit: None });
+    set_mana(&mut state, 0);
+    let life = state.avatar_of(0).unwrap().life;
+    for _ in 0..4 {
+        spawn(&mut state, "Frog", 0, 0);
+    }
+    let cast = summon_at(&state, 0).unwrap();
+    apply(&mut state, 0, cast).unwrap();
+    for paid in 0..3 {
+        assert_eq!(legal(&state, 0, DONE), true, "after {paid}");
+        let next = unit_replies(&state)[0];
+        choose(&mut state, 0, Action::ChooseUnit { unit_id: next });
+    }
+    assert!(!state.has_pending_response(), "3 sacrifices bring its cost of 6 to nothing");
+    assert_eq!(state.avatar_of(0).unwrap().life, life);
+}
+
+// Bureau of Occult Control FAQ: "The Bureau does not increase casting costs; it is a separate cost."
+#[test]
+fn colossus_takes_no_more_than_its_own_price_at_the_bureau() {
+    let mut state = realm(&["I Am Colossus!"]);
+    state.sites[5] = Some(Site::played(card("Bureau of Occult Control"), 0, 5));
+    set_mana(&mut state, 12);
+    for _ in 0..13 {
+        state.players[0].cemetery.push(card("Serava Townsfolk"));
+    }
+    let cast = colossus_at(&state, 0).unwrap();
+    apply(&mut state, 0, cast).unwrap();
+    for _ in 0..10 {
+        let next = offered(&state, 0).into_iter().find(|a| matches!(a, Action::ChooseCemeteryCard { card: Some(_) })).unwrap();
+        choose(&mut state, 0, next);
+    }
+    assert!(colossus_in_realm(&state), "10 bring its own cost of 10 to nothing");
+    assert_eq!((state.players[0].cemetery.len(), state.available_mana(0)), (3, 10));
+}
+
 #[test]
 fn an_illegal_declaration_is_refused_and_leaves_the_game_alone() {
     let mut state = realm(&["Gnarled Wendigo"]);

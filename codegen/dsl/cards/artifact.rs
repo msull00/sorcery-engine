@@ -289,7 +289,7 @@ printings! { Artifact;
             select: Minion,
             fate: Banish,
             less: 1,
-            limit: 10,
+            limit: u8::MAX,
             copy: false,
         };
     },

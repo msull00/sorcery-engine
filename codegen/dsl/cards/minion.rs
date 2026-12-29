@@ -850,7 +850,7 @@ printings! { Minion;
             select: AtDestination,
             fate: Sacrifice,
             less: 2,
-            limit: 3,
+            limit: u8::MAX,
             copy: false,
         };
     },

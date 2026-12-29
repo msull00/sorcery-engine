@@ -78,6 +78,7 @@ pub(crate) struct Offering {
     pub(crate) subject: CostSubject,
     /// Mana the cast costs less for each one offered.
     pub(crate) reduces: u16,
+    /// The most a player can offer. `u8::MAX` means as many as still lower the price.
     pub(crate) max: u8,
 }
 
@@ -251,6 +252,9 @@ pub(crate) struct CastCosts {
     /// Blood Mana: the player's next spell costs life instead of mana.
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "is_unarmed"))]
     pub(crate) blood_mana: [u8; 2],
+    /// What the last spell paid for with mana or life cost, without access fees or other payments.
+    #[cfg_attr(feature = "ecs-replay", serde(skip))]
+    last_price: u16,
 }
 
 #[cfg(feature = "ecs-replay")]
@@ -303,6 +307,7 @@ pub(crate) fn budget_after_access(state: &GameState, player: PlayerId, access: u
 
 /// Pay a spell's cost with mana, or with life while Blood Mana is armed. Paying consumes it.
 pub(crate) fn spend(state: &mut GameState, player: PlayerId, amount: u16) {
+    state.cast_costs.last_price = amount;
     let rate=std::mem::take(&mut state.cast_costs.blood_mana[usize::from(player)]);
     if rate!=0 {
         let amount=amount.saturating_mul(rate.into());
@@ -814,9 +819,15 @@ fn payment(choice: CostChoice) -> Action {
 
 /// Whether the cast completes with this declaration, tried on a copy of the game.
 fn completes(state: &GameState, pending: &Pending, declared: &Declared) -> bool {
+    price(state, pending, declared).is_some()
+}
+
+/// What the spell itself costs with this declaration, if the cast can finish.
+fn price(state: &GameState, pending: &Pending, declared: &Declared) -> Option<u16> {
     let mut trial = state.clone();
     trial.cast_costs.pending = None;
     trial.cast_costs.declared = Some(declared.clone());
+    trial.cast_costs.last_price = u16::MAX;
     crate::engine::apply_action_inner::<false, NoopRegistry>(
         &mut trial,
         pending.player,
@@ -824,7 +835,8 @@ fn completes(state: &GameState, pending: &Pending, declared: &Declared) -> bool 
         &NoopRegistry,
         &mut Vec::new(),
     )
-    .is_ok()
+    .ok()?;
+    Some(trial.cast_costs.last_price)
 }
 
 /// Test the cheapest reachable continuation of an ordered payment. Each
@@ -882,10 +894,11 @@ fn choices(state: &GameState, pending: &Pending) -> SmallVec<[Choice; 4]> {
         }
         return out;
     }
-    let can_finish = completes(state, pending, declared);
+    let price = price(state, pending, declared);
+    let can_finish = price.is_some();
     for (group, offering) in rule.optional.iter().enumerate() {
         let group = group as u8;
-        if declared.count(group) >= usize::from(offering.max) {
+        if declared.count(group) >= usize::from(offering.max) || (offering.max == u8::MAX && price == Some(0)) {
             continue;
         }
         // Each unordered set has one declaration path. Never skip an

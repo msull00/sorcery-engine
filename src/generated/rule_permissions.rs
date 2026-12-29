@@ -2276,8 +2276,8 @@ impl crate::cards::CardId {
 38=> &CostRule{required:&[],optional:&[],discard_random_for_mana:true,extra_targets:None}, // Aramos Mercenaries
 172=> &CostRule{required:&[],optional:&[],discard_random_for_mana:false,extra_targets:Some(Extra{mana_each:2,min:0,max:255,domain:ExtraDomain::NearbyChain})}, // Chain Lightning
 243=> &CostRule{required:&[Pay::Life(4),Pay::Offer(Offering {zones:&[Realm, Artifacts], subject:CostSubject::AccordOrMortal, fate:Fate::Sacrifice, reduces:0, max:1})],optional:&[],discard_random_for_mana:false,extra_targets:None}, // Demonic Contract
-399=> &CostRule{required:&[],optional:&[Offering {zones:&[Realm], subject:CostSubject::AtDestination, fate:Fate::Sacrifice, reduces:2, max:3}],discard_random_for_mana:false,extra_targets:None}, // Gnarled Wendigo
-480=> &CostRule{required:&[],optional:&[Offering {zones:&[Realm, Hand, Cemetery], subject:CostSubject::Minion, fate:Fate::Banish, reduces:1, max:10}],discard_random_for_mana:false,extra_targets:None}, // I Am Colossus!
+399=> &CostRule{required:&[],optional:&[Offering {zones:&[Realm], subject:CostSubject::AtDestination, fate:Fate::Sacrifice, reduces:2, max:255}],discard_random_for_mana:false,extra_targets:None}, // Gnarled Wendigo
+480=> &CostRule{required:&[],optional:&[Offering {zones:&[Realm, Hand, Cemetery], subject:CostSubject::Minion, fate:Fate::Banish, reduces:1, max:255}],discard_random_for_mana:false,extra_targets:None}, // I Am Colossus!
 599=> &CostRule{required:&[],optional:&[],discard_random_for_mana:false,extra_targets:Some(Extra{mana_each:0,min:3,max:3,domain:ExtraDomain::OrderedSites})}, // Meteor Shower
 1040=> &CostRule{required:&[],optional:&[Offering {zones:&[EitherCemetery], subject:CostSubject::KnightSirOrDame, fate:Fate::Banish, reduces:0, max:1}],discard_random_for_mana:false,extra_targets:None}, // Vengeful Heir
 1177=> &CostRule{required:&[],optional:&[Offering {zones:&[Artifacts], subject:CostSubject::CarriedTreasure, fate:Fate::Sacrifice, reduces:2, max:4}],discard_random_for_mana:false,extra_targets:None}, // Krampus Crew
