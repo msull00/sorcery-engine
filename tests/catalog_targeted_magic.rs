@@ -667,6 +667,21 @@ fn stone_rain_breaks_a_ward_and_then_damages_the_minion() {
     assert!(state.players[0].cemetery.contains(&card_by_name("Stone Rain").unwrap()));
 }
 
+// Codex, Ward: "Craterize would deal no damage at all if it targeted a warded site."
+#[test]
+fn stone_rain_on_a_warded_enemy_site_breaks_the_ward_and_deals_no_damage() {
+    for (controller, ward, damage) in [(1, false, 0), (0, true, 2)] {
+        let mut state = realm("Stone Rain");
+        state.players[0].hand.push(card_by_name("Valley").unwrap());
+        let site = state.sites[1].as_mut().unwrap();
+        (site.controller, site.owner, site.ward) = (controller, controller, true);
+        let troll = summon_token_at(&mut state, "Bosk Troll", 1, 1, Region::Surface).unwrap();
+        cast(&mut state, Some(1), None);
+        assert_eq!(state.sites[1].unwrap().ward, ward);
+        assert_eq!(state.units[state.unit_index(troll).unwrap()].damage, damage);
+    }
+}
+
 #[test]
 fn teleport_moves_ally_to_surface_of_target_site() {
     let mut state = realm("Teleport");

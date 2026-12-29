@@ -314,6 +314,13 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
             {
                 state.untap_at(idx);
             }
+            let mut ctx = ctx;
+            if matches!(rule, Rule::DamageSurface { .. })
+                && ctx.target_sq.is_some_and(|sq| site_ward_blocks(state, ctx.controller, sq))
+            {
+                // Codex, Ward: a protected site is no target, so nothing atop it is hit.
+                ctx.target_sq = None;
+            }
             resolve_group_damage::<TRACE, R>(state, ctx, owner, copied, registry, trace)
         }
         Rule::Stealth { draw_on_enemy_site } => {
