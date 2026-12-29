@@ -1464,6 +1464,8 @@ pub(crate) fn apply_movement_rules(
         links.insert(key, masks);
         masks
     };
+    // A route can't leave a Sphere of Animosity and come back.
+    let inside = crate::catalog::sites_auras::sphere_of_animosity_mask(state, unit).unwrap_or(u32::MAX);
     let mut extra = [0u32; 4];
     for taken in 0..steps {
         let mut at = if taken == 0 { [0; 4] } else { reachable(unit, taken) };
@@ -1483,7 +1485,7 @@ pub(crate) fn apply_movement_rules(
                     Region::Underwater if submerge => terrain.water,
                     _ => 0,
                 };
-                let dests = squares(present).fold(0, |mask, from| mask | (link.squares & !bit(from))) & allowed;
+                let dests = squares(present).fold(0, |mask, from| mask | (link.squares & !bit(from))) & allowed & inside;
                 if dests == 0 {
                     continue;
                 }

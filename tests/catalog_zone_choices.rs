@@ -639,6 +639,31 @@ fn waypoint_portal_links_two_chosen_sites_for_the_turn() {
     assert!(legal(&state, 0, move_to(avatar, 0)) || state.units[state.unit_index(avatar).unwrap()].tapped);
 }
 
+// Sphere of Animosity FAQ: avatars under it "can't enter locations not occupied by the Sphere".
+#[test]
+fn waypoint_portal_cannot_take_an_avatar_out_of_a_sphere_of_animosity() {
+    let mut state = realm("Waypoint Portal");
+    let avatar = state.players[0].avatar_unit_id;
+    cast(&mut state);
+    choose(&mut state, 0, site(0));
+    choose(&mut state, 0, site(18));
+    state.auras.push(Aura {
+        animation: None,
+        copied_from: None,
+        mesmerism: None,
+        owner: 1,
+        id: 900,
+        card: card("Sphere of Animosity"),
+        controller: 1,
+        sq_mask: 1 | 1 << 1 | 1 << 5 | 1 << 6,
+        entered_turn: 1,
+        entered_at: 1,
+        border: None,
+    });
+    assert!(legal(&state, 0, move_to(avatar, 1)));
+    assert!(!legal(&state, 0, move_to(avatar, 18)));
+}
+
 #[test]
 fn waypoint_portal_serves_units_of_either_player_and_counts_a_step() {
     let mut state = realm("Waypoint Portal");
