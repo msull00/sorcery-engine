@@ -190,7 +190,6 @@ enum Change {
         row: Unit,
     },
     Attached {
-        origin: u8,
         destination: Location,
         moving: u64,
         detached: u64,
@@ -260,12 +259,20 @@ impl MovePlan<'_> {
                 world.units[index] = row;
             }
             Change::Attached {
-                origin,
                 destination,
                 moving,
                 detached,
                 artifacts,
             } => {
+                let to = Loc { sq: destination.square.into(), region: destination.region };
+                let bearer = |world: &GameState, slot: usize| {
+                    let id = world.artifacts[slot].carried_by.expect("moving artifact has a carrier");
+                    world.unit_index(id).expect("validated carrier")
+                };
+                let starts: smallvec::SmallVec<[(usize, Loc); 4]> = (0..world.artifacts.len())
+                    .filter(|slot| artifacts & (1 << slot) != 0)
+                    .map(|slot| (slot, super::geometry::pseudopod_start(world, &world.units[bearer(world, slot)], to)))
+                    .collect();
                 let mut changed = moving | detached;
                 while changed != 0 {
                     let index = changed.trailing_zeros() as usize;
@@ -282,13 +289,9 @@ impl MovePlan<'_> {
                         row.burrowed_safely = false;
                     }
                 }
-                let mut artifacts = artifacts;
-                while artifacts != 0 {
-                    let index = artifacts.trailing_zeros() as usize;
-                    artifacts &= artifacts - 1;
-                    let carrier = world.artifacts[index].carried_by.expect("moving artifact has a carrier");
-                    let carrier = world.units[world.unit_index(carrier).expect("validated carrier")];
-                    relocate_artifact(world, index, origin, &carrier);
+                for (slot, start) in starts {
+                    let carrier = world.units[bearer(world, slot)];
+                    relocate_artifact(world, slot, start, &carrier);
                 }
             }
             Change::Overlay(rows) => {
@@ -406,7 +409,6 @@ fn plan_validated_move(
         return Ok(MovePlan {
             world,
             change: Change::Attached {
-                origin: mover.sq,
                 destination,
                 moving,
                 detached: root,
@@ -446,6 +448,7 @@ fn relocate_with_entry_checks(
     movers.push((index, target));
     while let Some((index, to)) = movers.pop() {
         let original = world.units[index];
+        let start = geometry::pseudopod_start(world, &original, to);
         let mut grown = original;
         geometry::retain_location(&mut grown, to);
         world.units[index] = geometry::at_anchor(&grown, to);
@@ -458,7 +461,7 @@ fn relocate_with_entry_checks(
         while equipment != 0 {
             let slot = equipment.trailing_zeros() as usize;
             equipment &= equipment - 1;
-            relocate_artifact(world, slot, original.sq, &carrier);
+            relocate_artifact(world, slot, start, &carrier);
         }
         let mut riders = world.rider_slots(carrier.id)
             .fold(0u64, |mask, (slot, _)| mask | (1 << slot));
@@ -536,7 +539,7 @@ impl DisplacementPlan<'_> {
                     .find(|(original, _)| self.world.artifacts[index].carried_by == Some(original.id))
                 {
                     let carrier = super::geometry::at_anchor(original, *to);
-                    relocate_artifact(self.world, index, original.sq, &carrier);
+                    relocate_artifact(self.world, index, Loc { sq: original.sq, region: original.region }, &carrier);
                 }
             }
             super::forms::sync_auras(self.world);
@@ -552,13 +555,23 @@ impl DisplacementPlan<'_> {
     }
 }
 
-fn relocate_artifact(world: &mut GameState, index: usize, origin: u8, carrier: &Unit) {
-    // A pseudopod carries what is where it starts. The rest of the body stays, with what it carries.
-    if super::geometry::expands(carrier) && world.artifacts[index].sq != origin {
+fn relocate_artifact(world: &mut GameState, index: usize, start: Loc, carrier: &Unit) {
+    let artifact = world.artifacts[index];
+    let growing = matches!(carrier.footprint, Some(super::geometry::Footprint::Expanding { .. }));
+    let (square, region) = if growing && (artifact.sq, artifact.region) == (start.sq, start.region) {
+        (carrier.sq, carrier.region)
+    } else if super::geometry::expands(carrier) {
+        // A pseudopod carries what is where it starts. The rest of the body stays, with what it carries.
         return;
-    }
-    let square = super::geometry::translated_square(origin, carrier.sq, world.artifacts[index].sq);
-    let region = super::geometry::cargo_region(world, carrier, square);
+    } else {
+        let square = super::geometry::translated_square(start.sq, carrier.sq, artifact.sq);
+        let region = if growing {
+            super::geometry::part_region(world, artifact.region, square)
+        } else {
+            super::geometry::cargo_region(world, carrier, square)
+        };
+        (square, region)
+    };
     world.artifacts[index].sq = square;
     world.artifacts[index].region = region;
 }
@@ -818,11 +831,15 @@ fn apply_teleport_rows(
             let after = state.units[carrier];
             if let Some(rotation) = unit_rotations[carrier] {
                 let square = super::geometry::rotated_part(&before, after.sq, state.artifacts[index].sq, rotation);
-                let region = super::geometry::cargo_region(state, &after, square);
+                let region = if matches!(after.footprint, Some(super::geometry::Footprint::Expanding { .. })) && square != after.sq {
+                    super::geometry::part_region(state, state.artifacts[index].region, square)
+                } else {
+                    super::geometry::cargo_region(state, &after, square)
+                };
                 state.artifacts[index].sq = square;
                 state.artifacts[index].region = region;
             } else {
-                relocate_artifact(state, index, before.sq, &after);
+                relocate_artifact(state, index, Loc { sq: before.sq, region: before.region }, &after);
             }
         }
     }

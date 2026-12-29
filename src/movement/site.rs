@@ -278,9 +278,13 @@ pub(crate) fn shift_occupants(
         let artifact = state.artifacts[index];
         if let Some(parent) = artifact.carried_by.and_then(|id| state.unit_index(id)) {
             let carrier = &state.realm.units[parent];
-            if carrier.footprint.is_none() || crate::ecs::geometry::expands(carrier) {
+            if carrier.footprint.is_none() {
                 state.realm.artifacts[index].sq = carrier.sq;
                 state.artifacts[index].region = carrier.region;
+            } else if crate::ecs::geometry::expands(carrier) {
+                let sq = destinations[usize::from(artifact.sq)].filter(|_| artifact.region != Region::Void).unwrap_or(artifact.sq);
+                state.realm.artifacts[index].sq = sq;
+                state.artifacts[index].region = crate::ecs::geometry::part_region(state, artifact.region, sq);
             } else if Some(artifact.sq) == vacated
                 || state.sites[usize::from(artifact.sq)].is_some()
             {

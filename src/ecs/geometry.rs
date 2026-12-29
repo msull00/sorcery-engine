@@ -380,6 +380,9 @@ pub(crate) fn avatar_shrinks(state: &GameState, unit: &Unit) -> Vec<AvatarShrink
 pub(crate) fn holds_artifact(state: &GameState, unit: &Unit, (sq, region): (u8, Region)) -> bool {
     if unit.footprint.is_none() {
         (unit.sq, unit.region) == (sq, region)
+    } else if matches!(unit.footprint, Some(Footprint::Expanding { .. })) {
+        // Its parts can be on both levels, whichever level the anchor is on.
+        occupies(state, unit, Loc { sq, region })
     } else {
         occupied_squares(unit) & bit(sq) != 0 && cargo_region(state, unit, sq) == region
     }
@@ -393,6 +396,29 @@ pub(crate) fn cargo_region(state: &GameState, carrier: &Unit, sq: u8) -> Region 
             state.terrain_masks().water & bit(sq) != 0
         })
     }
+}
+
+/// Region of the part of `carrier` at `sq` on the same level as `level`.
+pub(crate) fn part_region(state: &GameState, level: Region, sq: u8) -> Region {
+    portion_region(level, state.sites[usize::from(sq)].is_none(), || state.terrain_masks().water & bit(sq) != 0)
+}
+
+/// The part of an expanding unit that a pseudopod to `to` started from. The anchor goes first when more than 1 part
+/// can reach. A teleport has no such part, so it leaves from the anchor.
+pub(crate) fn pseudopod_start(state: &GameState, unit: &Unit, to: Loc) -> Loc {
+    let anchor = Loc { sq: unit.sq, region: unit.region };
+    if !expands(unit) {
+        return anchor;
+    }
+    let above = |region| matches!(region, Region::Surface | Region::Void);
+    let wrap = state.edges_connected();
+    let near = if state.unit_keywords(unit).has(Keywords::AIRBORNE) {
+        crate::grid::nearby_mask(to.sq, wrap)
+    } else {
+        crate::grid::adjacent_area(to.sq, wrap)
+    };
+    let reaches = |at: &Loc| if above(at.region) == above(to.region) { at.sq != to.sq && near & bit(at.sq) != 0 } else { at.sq == to.sq };
+    if reaches(&anchor) { anchor } else { locations(state, unit).find(reaches).unwrap_or(anchor) }
 }
 
 pub(crate) fn translated_square(from: u8, to: u8, item: u8) -> u8 {
