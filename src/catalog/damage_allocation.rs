@@ -963,7 +963,7 @@ fn shift_realm<const TRACE: bool>(
         if (artifact.region == Region::Void && filled & bit(artifact.sq) != 0) || (artifact.region != Region::Void && !sited) {
             let carrier = artifact.carried_by.and_then(|id| state.live_unit(id));
             state.artifacts[index].region = match carrier {
-                Some(carrier) if !geometry::expands(&carrier) => geometry::cargo_region(state, &carrier, artifact.sq),
+                Some(carrier) => geometry::held_region(state, &carrier, &artifact),
                 _ if sited => Region::Surface,
                 _ => Region::Void,
             };

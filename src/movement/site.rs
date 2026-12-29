@@ -290,7 +290,7 @@ pub(crate) fn shift_occupants(
             {
                 // The Rift Valley placement fills its temporary seam after the shift.
                 state.artifacts[index].region =
-                    crate::ecs::geometry::cargo_region(state, carrier, artifact.sq);
+                    crate::ecs::geometry::held_region(state, carrier, &artifact);
             }
         } else if Some(artifact.sq) == filled && artifact.region == Region::Void {
             state.artifacts[index].region = Region::Surface;

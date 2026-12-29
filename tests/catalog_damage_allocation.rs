@@ -581,6 +581,23 @@ fn polar_shift_moves_a_disabled_megamoeba_with_its_site() {
     }
 }
 
+// A disabled Megamoeba on several squares is oversized, so it stays. What it holds underground stays there too.
+#[test]
+fn polar_shift_keeps_a_disabled_megamoebas_buried_artifact_underground() {
+    let mut state = realm("Polar Shift");
+    let amoeba = spawn(&mut state, "Megamoeba", 0, 7);
+    for (sq, region) in [(8, Region::Underground), (7, Region::Surface)] {
+        sorcery_engine::effects::move_unit_to(&mut state, amoeba, sq, region);
+    }
+    sorcery_engine::effects::conjure_artifact_for(&mut state, "Meat Hook", 0, 8, Region::Underground, Some(amoeba));
+    let slot = state.unit_index(amoeba).unwrap();
+    state.units[slot].disabled = true;
+    cast(&mut state, None, None);
+    choose(&mut state, direction(CardinalDirection::South));
+    let hook = state.artifacts[0];
+    assert_eq!((hook.sq, hook.region, hook.carried_by), (8, Region::Underground, Some(amoeba)));
+}
+
 #[test]
 fn snowball_rolls_up_every_other_unit_on_its_path_and_damages_them_by_its_size() {
     let mut state = realm("Snowball");

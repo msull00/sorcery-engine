@@ -398,6 +398,16 @@ pub(crate) fn cargo_region(state: &GameState, carrier: &Unit, sq: u8) -> Region 
     }
 }
 
+/// Region of an artifact that stays at its square with its carrier while the sites change. Megamoeba can hold it above
+/// or below ground there, so its own level decides.
+pub(crate) fn held_region(state: &GameState, carrier: &Unit, artifact: &crate::state::Artifact) -> Region {
+    if matches!(carrier.footprint, Some(Footprint::Expanding { .. })) {
+        part_region(state, artifact.region, artifact.sq)
+    } else {
+        cargo_region(state, carrier, artifact.sq)
+    }
+}
+
 /// Region of the part of `carrier` at `sq` on the same level as `level`.
 pub(crate) fn part_region(state: &GameState, level: Region, sq: u8) -> Region {
     portion_region(level, state.sites[usize::from(sq)].is_none(), || state.terrain_masks().water & bit(sq) != 0)
