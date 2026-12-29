@@ -253,7 +253,11 @@ fn tusslin_trolls_strike_a_chosen_adjacent_minion_for_a_d6_at_end_of_turn() {
     act(&mut state, 0, Action::EndTurn);
     let offers = actions(&state, 0);
     assert!(offers.contains(&choose(Some(enemy))) && offers.contains(&choose(Some(ally))));
-    assert!(!offers.contains(&choose(Some(trolls))), "it only strikes itself without another target");
+    assert!(offers.contains(&choose(Some(trolls))), "the Trolls are adjacent to themselves");
+    let mut itself = state.clone();
+    unit_mut(&mut itself, trolls).damage = 3;
+    act(&mut itself, 0, choose(Some(trolls)));
+    assert!(!alive(&itself, trolls) && alive(&itself, enemy) && alive(&itself, ally));
     act(&mut state, 0, choose(Some(enemy)));
     assert!(!alive(&state, enemy), "any d6 roll kills a one-power target");
     assert!(alive(&state, ally));
@@ -711,6 +715,7 @@ fn die_choices_show_every_face_only_to_the_random_controller() {
     let target = put(&mut state, "Bosk Troll", 1, 7, Region::Surface);
     let registry = StaticScriptRegistry::build();
     act(&mut state, 0, Action::EndTurn);
+    act(&mut state, 0, choose(Some(target)));
     assert_eq!(state.action_player(), 1);
     let waiting = observe_for_policy(&state, 0u8.try_into().unwrap(), &registry);
     assert!(waiting.visible_choices.is_empty() && waiting.random.is_none());

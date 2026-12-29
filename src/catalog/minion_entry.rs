@@ -235,7 +235,8 @@ fn choices(state: &GameState, ctx: &EffectCtx, step: Step) -> SmallVec<[Action; 
                     out.push(unit_choice(Some(unit.id)));
                 }
             }
-            if out.is_empty() && source_unit(state, ctx).is_some() {
+            // The Trolls are always adjacent to themselves, so they're a target too.
+            if source_unit(state, ctx).is_some() {
                 out.push(unit_choice(ctx.source_unit));
             }
         }
