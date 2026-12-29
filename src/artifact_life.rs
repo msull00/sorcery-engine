@@ -2,7 +2,7 @@
 
 use crate::cards::CardId;
 use crate::ecs::site_genesis::Occurrence;
-use crate::effects::{HookKind, TraceHit, gain_life_from_artifact, lose_life_to_artifact};
+use crate::effects::{HookKind, TraceHit, gain_life_from_artifact, lose_life_to_artifact, lose_life_to_site};
 use crate::grid::{Loc, nearby_mask};
 use crate::state::{Artifact, GameState, PlayerId, Site, Unit};
 
@@ -44,7 +44,8 @@ pub(crate) fn resolve_upkeep<const TRACE: bool>(
     if let Some(crate::generated_rule_permissions::SiteUpkeep::LoseLifeGainMana { loss, mana }) =
         grant.site_upkeep()
     {
-        lose_life_to_artifact(state, player, loss);
+        // The site has the ability, though the Obelisk grants it.
+        lose_life_to_site(state, player, loss);
         crate::catalog::site_modifiers::gain_site_mana(state, &site, player, mana);
     }
 }

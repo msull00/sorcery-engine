@@ -296,3 +296,33 @@ fn a_protected_minion_ignores_burrowing_from_a_site() {
     assert!(!burrows(&state, near));
     assert!(burrows(&state, far));
 }
+
+// Ring of Morrigan: "Bearer has ...", so the unit has the ability, and units get past the protection.
+#[test]
+fn a_protected_avatar_still_gains_life_from_its_ring_of_morrigan() {
+    let registry = StaticScriptRegistry::build();
+    let mut state = realm();
+    let enemy = summon_token_at(&mut state, "Bosk Troll", 1, 0, Region::Surface).unwrap();
+    let ally = summon_token_at(&mut state, "Bosk Troll", 0, 3, Region::Surface).unwrap();
+    let caster_id = state.players[0].avatar_unit_id;
+    let avatar_slot = state.unit_index(caster_id).unwrap();
+    state.units[avatar_slot].life = 15;
+    establish_protection(&mut state, &registry);
+    state.artifacts.push(Artifact {
+        id: 900,
+        card: card("Ring of Morrigan"),
+        owner: 0,
+        controller: 0,
+        sq: 5,
+        region: Region::Surface,
+        carried_by: Some(caster_id),
+        tapped: false,
+        facing: 0,
+    });
+    state.players[0].hand = vec![card("Invigorate")];
+    let cast = Action::CastMagic { hand_idx: 0, caster_id, target_sq: Some(3), target_unit: Some(ally) };
+    act(&mut state, &registry, cast);
+    act(&mut state, &registry, Action::ChooseTarget { target_id: Some(enemy) });
+    assert_eq!(state.units[state.unit_index(enemy).unwrap()].damage, 1);
+    assert_eq!(state.avatar_of(0).unwrap().life, 16);
+}
