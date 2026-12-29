@@ -804,3 +804,24 @@ fn a_cage_that_undertaker_engine_burrows_brings_its_prisoners() {
     assert_eq!((buried.sq, buried.region), (6, Region::Underground));
     assert_eq!((held.sq, held.region, held.cage()), (6, Region::Underground, Some(cage)));
 }
+
+// Cage of Sidrak FAQ: "If a minion is somehow no longer carried by the Cage, it is free and no longer disabled."
+#[test]
+fn a_transformed_giant_stays_locked_only_where_the_cage_is() {
+    let locations = {
+        let (state, _, giant) = swap_giant_into_cage();
+        sorcery_engine::ecs::geometry::occupied_squares(unit(&state, giant))
+    };
+    for sq in (0..20u8).filter(|&sq| locations & bit(sq) != 0) {
+        let (mut state, cage, giant) = swap_giant_into_cage();
+        state.gain_mana(0, 20);
+        for threshold in 16..20 {
+            state.sites[threshold] = Some(Site::played(card("Pristine Paradise"), 0, threshold as u8));
+        }
+        cast_magic(&mut state, "Pollimorph", None, Some(giant));
+        act(&mut state, Action::ChooseDestination { dest: surface(sq) });
+        let frog = unit(&state, giant);
+        assert_eq!((frog.sq, frog.cage()), (sq, (sq == 6).then_some(cage)));
+        assert_eq!(frog.is_disabled(), sq == 6);
+    }
+}

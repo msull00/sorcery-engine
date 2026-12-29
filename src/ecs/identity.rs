@@ -85,6 +85,7 @@ fn commit_transform(state: &mut GameState, index: usize, transform: TransformLoc
         // Selecting a surviving portion of an oversized unit is not movement.
         // Anything it was carrying outside that portion stays where it was.
         state.realm.release_cargo(old.id, |sq, region| (sq, region) == (dest.sq, dest.region));
+        crate::catalog::cage::release_separated(state, None);
     } else if old.footprint.is_some() || state.units[index].footprint.is_some() {
         if matches!(state.units[index].footprint, Some(Footprint::OuterRing | Footprint::EveryLocation)) {
             // This shape has only 1 place, so taking it isn't movement either, and what it carries doesn't shift.
