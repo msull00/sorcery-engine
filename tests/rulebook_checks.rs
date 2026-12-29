@@ -1060,3 +1060,31 @@ fn shackled_demon_is_disabled_before_a_shark_fights_him() {
     assert!(!unit(&state, demon).is_disabled());
     assert!(!actions(&state, 0).iter().any(|a| matches!(a, Action::ActivateAbility { source_id, .. } if *source_id == wizard)));
 }
+
+// Codex, The Storyline: a site's trigger is on the storyline once the minion has entered, so a Genesis
+// that then moves the minion doesn't save it.
+#[test]
+fn a_minion_that_rolls_on_still_meets_the_site_it_entered() {
+    for (name, dies) in [("Bottomless Pit", true), ("Dark Alley", false)] {
+        let mut start = realm();
+        all_elements(&mut start);
+        site(&mut start, name, 1);
+        for sq in [6, 11] {
+            site(&mut start, "Observatory", sq);
+        }
+        start.players[0].hand = vec![card("Hotwheel")];
+        act(&mut start, 0, Action::CastMinion { hand_idx: 0, sq: 1, region: Region::Surface });
+        for genesis_first in [true, false] {
+            let mut state = start.clone();
+            if let Some(order) = actions(&state, 0).into_iter()
+                .filter(|a| matches!(a, Action::OrderGenesis { .. } | Action::OrderSummonSite { .. }))
+                .find(|a| matches!(a, Action::OrderGenesis { .. }) == genesis_first)
+            {
+                act(&mut state, 0, order);
+            }
+            settle_entry(&mut state);
+            let wheel = state.units.iter().find(|u| u.card == card("Hotwheel")).map(|u| (u.sq, u.stealth));
+            assert_eq!(wheel, (!dies).then_some((11, true)), "{name}, Genesis first: {genesis_first}");
+        }
+    }
+}

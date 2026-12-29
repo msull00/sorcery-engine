@@ -49,13 +49,13 @@ impl Trigger {
                     return false;
                 };
                 let to = Loc { sq: site.sq, region };
-                if !geometry::occupies(state, &state.units[index], to) {
-                    // An earlier event moved it on. It was still the first to enter a Dark Alley.
-                    if state.site_modifiers.dark_alley_first.contains(&(to.sq, unit_id)) {
-                        crate::catalog::site_modifiers::hide_first_entrant(state, unit_id, to.sq);
-                    }
+                // An earlier event moved it on. What the site does to the entrant is already on the
+                // storyline. The cards that would meet it here no longer can.
+                let here = geometry::occupies(state, &state.units[index], to);
+                if !here && acting == Acting::Watchers {
                     return false;
                 }
+                let acting = if here { acting } else { Acting::Site };
                 if let Some(damage) = granted {
                     crate::catalog::druid::resolve_declared_site_entry::<TRACE, R>(state, site, unit_id, to, damage, registry, trace);
                     return true;
