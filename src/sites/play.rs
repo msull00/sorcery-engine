@@ -194,6 +194,7 @@ impl OverflowChoice {
             finish_site_play::<TRACE, R>(state, registry, trace);
         } else {
             spell.complete(state);
+            crate::engine::check_state_based_with::<TRACE, R>(state, registry, trace);
         }
         Ok(())
     }
@@ -1463,7 +1464,12 @@ pub(crate) fn finish_site_play<const TRACE: bool, R: ScriptRegistry>(
                 crate::engine::finish_minion_entry::<TRACE, R>(state, id, registry, trace);
             }
         }
-        Some(SiteFollowUp::OverflowAfterDraw(spell)) => spell.offer(state),
+        Some(SiteFollowUp::OverflowAfterDraw(spell)) => {
+            spell.offer(state);
+            if state.overflow_choice.is_none() {
+                crate::engine::check_state_based_with::<TRACE, R>(state, registry, trace);
+            }
+        }
         Some(SiteFollowUp::OverflowAfterSite(spell)) => spell.complete(state),
         Some(SiteFollowUp::TriggeredEntry) => {
             crate::catalog::genesis_zones::resume_parked::<TRACE, R>(state, registry, trace);

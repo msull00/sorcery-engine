@@ -877,6 +877,28 @@ fn landmass_may_be_declined_and_skips_the_choice_without_a_land_site_to_play() {
     assert!(state.players[0].cemetery.contains(&card("Landmass")));
 }
 
+// Enchantress can animate an aura over a void before the spell resolves. A minion that can't be in the void is banished,
+// also when no site is played.
+#[test]
+fn landmass_banishes_a_minion_left_in_the_void_when_no_site_is_played() {
+    let registry = StaticScriptRegistry::build();
+    for land_site in [true, false] {
+        let mut state = landmass_realm();
+        if !land_site {
+            state.players[0].atlas.clear();
+            state.players[0].atlas.push(card("Pond"));
+            state.players[0].hand = vec![card("Landmass"), card("Pond")];
+        }
+        let troll = summon_token_at(&mut state, "Bosk Troll", 0, 3, Region::Void).unwrap();
+        cast_landmass(&mut state, &registry);
+        if land_site {
+            act(&mut state, &registry, 0, Action::ChoosePlacement { placement: None });
+        }
+        assert!(state.unit_index(troll).is_none(), "{land_site}");
+        assert!(state.players[0].cemetery.contains(&card("Landmass")));
+    }
+}
+
 // The spell plays the site, so a site with its own way to be placed keeps it.
 #[test]
 fn landmass_plays_rift_valley_in_a_rift_and_mirror_realm_as_a_copy() {
