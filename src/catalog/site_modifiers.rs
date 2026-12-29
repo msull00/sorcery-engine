@@ -27,6 +27,9 @@ pub(crate) struct SiteModifiers {
     max_cast_power: [Option<u8>; 2],
     pub dread_thicket_used: u32,
     pub dark_alley_used: u32,
+    /// The minions that entered each Dark Alley first, by square, until 1 of them gains its Stealth.
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    pub dark_alley_first: Vec<(u8, u16)>,
     pub site_ability_used_turn: u32,
     pub spells_drawn_this_turn: [u16; 2],
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
@@ -90,6 +93,7 @@ impl SiteModifiers {
             && self.max_cast_power == [None; 2]
             && self.dread_thicket_used == 0
             && self.dark_alley_used == 0
+            && self.dark_alley_first.is_empty()
             && self.site_ability_used_turn == 0
             && self.spells_drawn_this_turn == [0, 0]
             && self.aura_visited.is_empty()
@@ -557,6 +561,48 @@ pub(crate) fn site_cast_locations(state: &GameState, player: PlayerId, card: Car
     mask
 }
 
+fn hides_first_entrant(state: &GameState, unit: &Unit, sq: u8) -> bool {
+    !unit.is_avatar
+        && state.site_modifiers.dark_alley_used & bit(sq) == 0
+        && !state.unit_ignores_site_abilities(unit)
+        && state.sites[usize::from(sq)].is_some_and(|site| {
+            site_active(state, &site)
+                && matches!(site.card.site_modifier(), Some(crate::sites::rules::SiteModifier::FirstEntryStealth))
+        })
+}
+
+/// Dark Alley: remember who came to these squares first, before an event on the way brings anyone else.
+pub(crate) fn note_first_entrants(state: &mut GameState, entrants: impl IntoIterator<Item = (u16, u32)>) {
+    let mut first = Vec::new();
+    for (id, squares) in entrants {
+        let Some(index) = state.unit_index(id) else { continue };
+        let unit = &state.units[index];
+        for sq in crate::ecs::geometry::squares(squares) {
+            if hides_first_entrant(state, unit, sq)
+                && !state.site_modifiers.dark_alley_first.iter().any(|&(at, _)| at == sq)
+            {
+                first.push((sq, id));
+            }
+        }
+    }
+    state.site_modifiers.dark_alley_first.extend(first);
+}
+
+/// Give a Dark Alley's Stealth to `unit_id`, unless another minion entered it first.
+pub(crate) fn hide_first_entrant(state: &mut GameState, unit_id: u16, sq: u8) -> bool {
+    let Some(index) = state.unit_index(unit_id) else { return false };
+    let first = &state.site_modifiers.dark_alley_first;
+    if !hides_first_entrant(state, &state.units[index], sq)
+        || (first.iter().any(|&(at, _)| at == sq) && !first.contains(&(sq, unit_id)))
+    {
+        return false;
+    }
+    state.site_modifiers.dark_alley_used |= bit(sq);
+    state.site_modifiers.dark_alley_first.retain(|&(at, _)| at != sq);
+    state.units[index].stealth = true;
+    true
+}
+
 pub(crate) fn on_minion_entered_site(
     state: &mut GameState,
     unit_id: u16,
@@ -576,12 +622,8 @@ pub(crate) fn on_minion_entered_site(
         && !state.unit_ignores_site_abilities(&state.units[u_idx])
     {
         match site.card.site_modifier() {
-            Some(crate::sites::rules::SiteModifier::FirstEntryStealth)
-                if state.site_modifiers.dark_alley_used & square == 0 =>
-            {
-                state.site_modifiers.dark_alley_used |= square;
-                state.units[u_idx].stealth = true;
-                changed = true;
+            Some(crate::sites::rules::SiteModifier::FirstEntryStealth) => {
+                changed |= hide_first_entrant(state, unit_id, sq);
             }
             Some(crate::sites::rules::SiteModifier::KillEntryAndBounceAsRubble) => {
                 state.units[u_idx].request_destruction();

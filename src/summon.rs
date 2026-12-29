@@ -739,6 +739,10 @@ impl Arrival {
         let Some(index) = state.unit_index(self.id) else { return false };
         let unit = state.units[index];
         if (unit.sq, unit.region) != (self.loc.sq, self.loc.region) {
+            // Its own Genesis moved it on. It was still the first to enter a Dark Alley.
+            if state.site_modifiers.dark_alley_first.contains(&(self.loc.sq, self.id)) {
+                crate::catalog::site_modifiers::hide_first_entrant(state, self.id, self.loc.sq);
+            }
             return false;
         }
         let Some(site) = state.sites[usize::from(self.loc.sq)].filter(|site| !site.is_rubble) else {
@@ -876,6 +880,10 @@ impl EntryBatch {
     ) {
         if !self.sites_captured {
             self.sites_captured = true;
+            let entrants: smallvec::SmallVec<[(u16, u32); 8]> = self.pending.iter()
+                .filter_map(|&id| Some((id, crate::ecs::geometry::occupied_squares(&state.units[state.unit_index(id)?]))))
+                .collect();
+            crate::catalog::site_modifiers::note_first_entrants(state, entrants);
             let (orders, grouped) = crate::resolution::arrival_order::capture(state, &self.pending, registry);
             self.grouped = std::num::NonZeroU32::new(grouped);
             if let Some(orders) = orders {

@@ -1313,6 +1313,7 @@ fn forget_uses(state: &mut GameState, sq: u8) {
     state.site_modifiers.site_ability_used_turn &= !bit(sq);
     state.site_triggers.site_ability_used_turn &= !bit(sq);
     state.site_modifiers.dark_alley_used &= !bit(sq);
+    state.site_modifiers.dark_alley_first.retain(|&(at, _)| at != sq);
     state.site_modifiers.dread_thicket_used &= !bit(sq);
 }
 

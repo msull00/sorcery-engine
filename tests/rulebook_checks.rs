@@ -405,3 +405,70 @@ fn only_one_of_two_gorgons_or_basilisks_disables_the_other() {
         assert!(unit(&old, second).is_disabled(), "{name}");
     }
 }
+
+/// Every element, for any threshold these tests need.
+fn all_elements(state: &mut GameState) {
+    for (sq, name) in [(3, "Observatory"), (4, "Observatory"), (5, "Active Volcano"), (6, "Active Volcano"), (8, "Pond"), (9, "Pond")] {
+        site(state, name, sq);
+    }
+}
+
+// "The first minion that enters here gains Stealth." The minion enters before its Genesis summons anyone.
+#[test]
+fn dark_alley_hides_the_summoner_and_not_the_tokens_its_genesis_makes() {
+    for (summoner, token) in [("Novice Necromancer", "Skeleton"), ("Sir Morien", "Foot Soldier")] {
+        let mut state = realm();
+        all_elements(&mut state);
+        site(&mut state, "Dark Alley", 1);
+        state.players[0].hand = vec![card(summoner)];
+        act(&mut state, 0, Action::CastMinion { hand_idx: 0, sq: 1, region: Region::Surface });
+        let hidden = |name| state.units.iter().filter(|u| u.card == card(name)).map(|u| u.stealth).collect::<Vec<_>>();
+        assert_eq!(hidden(summoner), [true], "{summoner}");
+        assert!(!hidden(token).is_empty() && hidden(token).iter().all(|&stealth| !stealth), "{token}");
+    }
+}
+
+// The Den kills the first minion to enter and leaves. The Skeleton's entry interrupts the
+// Necromancer's Genesis, so the Skeleton dies and the Necromancer lives.
+#[test]
+fn old_mortimers_den_kills_the_token_that_interrupts_its_summoner() {
+    let mut state = realm();
+    all_elements(&mut state);
+    site(&mut state, "Old Mortimer's Den", 1);
+    state.players[0].hand = vec![card("Novice Necromancer")];
+    act(&mut state, 0, Action::CastMinion { hand_idx: 0, sq: 1, region: Region::Surface });
+    assert!(state.units.iter().any(|u| u.card == card("Novice Necromancer")));
+    assert!(!state.units.iter().any(|u| u.card == card("Skeleton")));
+    assert!(state.sites[1].unwrap().is_rubble);
+    assert_eq!(state.players[0].hand, [card("Old Mortimer's Den")]);
+}
+
+// A Guardian Angel's Genesis can fly her out of the Alley, but she entered it first.
+#[test]
+fn dark_alley_hides_a_minion_whose_genesis_moves_it_on() {
+    let mut state = realm();
+    all_elements(&mut state);
+    site(&mut state, "Dark Alley", 1);
+    put(&mut state, "Eltham Townsfolk", 0, 2, Region::Surface);
+    state.players[0].hand = vec![card("Guardian Angel")];
+    act(&mut state, 0, Action::CastMinion { hand_idx: 0, sq: 1, region: Region::Surface });
+    let angel = state.units.iter().find(|u| u.card == card("Guardian Angel")).unwrap();
+    assert_eq!((angel.sq, angel.stealth), (2, true));
+    // The Stealth is spent.
+    let next = put(&mut state, "Foot Soldier", 0, 2, Region::Surface);
+    act(&mut state, 0, Action::MoveUnit { unit_id: next, dest: surface(1) });
+    assert!(!unit(&state, next).stealth);
+}
+
+// The Army is already in the Alley when leaving the Briar Patch hurts it and it leaves a Skeleton there.
+#[test]
+fn dark_alley_hides_a_minion_that_walks_in_before_the_token_it_leaves() {
+    let mut state = realm();
+    state.sites[2] = Some(Site::played(card("Briar Patch"), 1, 2));
+    site(&mut state, "Dark Alley", 1);
+    let army = put(&mut state, "Army of the Dead", 0, 2, Region::Surface);
+    act(&mut state, 0, Action::MoveUnit { unit_id: army, dest: surface(1) });
+    assert!(unit(&state, army).stealth);
+    let skeletons: Vec<bool> = state.units.iter().filter(|u| u.card == card("Skeleton") && u.sq == 1).map(|u| u.stealth).collect();
+    assert_eq!(skeletons, [false]);
+}

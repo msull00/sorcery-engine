@@ -222,6 +222,9 @@ pub(crate) fn shift_occupants(
     state.site_modifiers.site_ability_used_turn = shifted(state.site_modifiers.site_ability_used_turn);
     state.site_triggers.site_ability_used_turn = shifted(state.site_triggers.site_ability_used_turn);
     state.site_modifiers.dark_alley_used = shifted(state.site_modifiers.dark_alley_used);
+    for (sq, _) in &mut state.site_modifiers.dark_alley_first {
+        *sq = destinations[usize::from(*sq)].unwrap_or(*sq);
+    }
     state.site_modifiers.dread_thicket_used = shifted(state.site_modifiers.dread_thicket_used);
     let oversized = state
         .units

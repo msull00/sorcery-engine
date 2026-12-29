@@ -1146,6 +1146,7 @@ impl RelocationHooks {
         if at(&entrant) != to {
             return hooks;
         }
+        crate::catalog::site_modifiers::note_first_entrants(state, [(entrant.id, entered)]);
         crate::catalog::site_modifiers::retain_gate_voidwalk(state, &before, to);
         if geometry::banish_void_entry(state, entrant.id, entered) {
             return hooks;
