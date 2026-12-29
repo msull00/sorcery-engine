@@ -171,6 +171,45 @@ fn displace_lets_the_teleport_controller_reface_an_enemy_sentinel_before_it_fire
 }
 
 #[test]
+fn a_ward_stops_an_enemys_displace_and_breaks() {
+    // Codex, Ward: the Ward protects the target as the spell resolves, and breaks.
+    for (controller, stranded) in [(1, false), (1, true), (0, false)] {
+        let mut state = realm();
+        let mut trace = Vec::new();
+        let at = if stranded { 19 } else { 7 };
+        let unit = summon_token_at(&mut state, "Foot Soldier", controller, at, Region::Surface).unwrap();
+        let slot = state.unit_index(unit).unwrap();
+        state.units[slot].ward = true;
+        if stranded {
+            // The only diagonal step from the corner.
+            state.sites[13] = None;
+        }
+        let declare = cast(&state, DisplaceTarget::Minion { unit_id: unit, at: surface(at) });
+        act(&mut state, 0, declare, &mut trace).unwrap();
+        if controller == 0 {
+            assert!(!offers(&state, 0).is_empty() && state.units[slot].ward);
+            continue;
+        }
+        assert!(!state.units[slot].ward, "stranded {stranded}");
+        assert_eq!(state.units[slot].sq, at);
+        assert_eq!(state.players[0].cemetery.as_slice(), &[card("Displace")]);
+    }
+}
+
+#[test]
+fn a_ward_that_displace_breaks_can_leave_a_wounded_angel_dead() {
+    // Angel Ascendant is a 3/3 only while Warded.
+    let mut state = realm();
+    let angel = summon_token_at(&mut state, "Angel Ascendant", 1, 7, Region::Surface).unwrap();
+    let slot = state.unit_index(angel).unwrap();
+    state.units[slot].ward = true;
+    state.units[slot].damage = 2;
+    let declare = cast(&state, DisplaceTarget::Minion { unit_id: angel, at: surface(7) });
+    act(&mut state, 0, declare, &mut Vec::new()).unwrap();
+    assert!(state.unit_index(angel).is_none());
+}
+
+#[test]
 fn displace_moves_a_carried_artifact_without_its_bearer_and_obeys_target_regions() {
     let mut state = realm();
     let mut trace = Vec::new();

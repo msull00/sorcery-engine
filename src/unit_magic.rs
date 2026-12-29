@@ -939,7 +939,9 @@ impl PreparedMagic {
                 crate::ecs::snapshot::cast_route(card, "Native", "displace::respond");
                 let origin = Loc { sq: self.ctx.sq, region: self.ctx.region };
                 let zone = self.final_zone(owner);
-                crate::catalog::displace::start(state, caster_id, player, origin, target, zone);
+                crate::catalog::displace::start::<TRACE, R>(
+                    state, caster_id, player, origin, target, zone, registry, trace,
+                );
             }
             Resolution::Swap { caster_id, first, second } => {
                 if TRACE {

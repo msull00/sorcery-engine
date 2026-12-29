@@ -269,13 +269,15 @@ impl AccessPayload for Displace {
     }
 }
 
-pub(crate) fn start(
+pub(crate) fn start<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     caster: u16,
     player: PlayerId,
     origin: Loc,
     target: DisplaceTarget,
     zone: FinalZone,
+    registry: &R,
+    trace: &mut Vec<TraceHit>,
 ) {
     let choice = Displace {
         player,
@@ -283,6 +285,17 @@ pub(crate) fn start(
         zone,
         facing_at: None,
     };
+    // An enemy's Ward protects the target as the spell resolves, even with nowhere to move it.
+    if let DisplaceTarget::Minion { unit_id, .. } = target
+        && target.valid(zone.card(), state, caster, player, origin)
+        && let Some(index) = state.unit_index(unit_id)
+        && crate::effects::unit_ward_blocks(&mut state.units[index], player)
+    {
+        // Losing the Ward can kill a minion that has more power while it's Warded.
+        crate::engine::check_state_based_with::<TRACE, R>(state, registry, trace);
+        zone.after_deaths(state);
+        return;
+    }
     let mut can_move = false;
     if target.valid(zone.card(),state, caster, player, origin) {
         target.placement_choices(state, |_| can_move = true);
