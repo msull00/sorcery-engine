@@ -258,7 +258,7 @@ pub(crate) fn apply_rule<const TRACE: bool, R: ScriptRegistry>(
             cast_preamble::<TRACE>(state, &ctx, owner, copied, trace);
             if let Some((id, _)) = unblocked_target(state, &ctx) {
                 record_magic_credit(state, &ctx);
-                crate::effects::deal_damage_to_unit_id(state, id, damage);
+                crate::effects::deal_damage_from_effect(state, &ctx, [(id, damage)]);
                 if let Some(idx) = state.unit_index(id)
                     && let Ok(square) = Square::try_from(ctx.sq)
                     && let Ok(plan) = plan_unit_relocation(
@@ -385,10 +385,7 @@ pub(crate) fn apply_rule<const TRACE: bool, R: ScriptRegistry>(
                 && let Some(idx) = state.unit_index(id)
             {
                 let unit = state.units[idx];
-                if !unit.is_disabled()
-                    && unit.region != Region::Void
-                    && state.sites[usize::from(unit.sq)].is_some_and(|s| !s.is_rubble)
-                {
+                if !unit.is_disabled() && unit.region != Region::Void {
                     let power = crate::catalog::equipment_rules::site_strike_damage(state, &unit, state.unit_attack(&unit));
                     if power > 0 {
                         damage_site(state, unit.sq, power);
@@ -400,17 +397,12 @@ pub(crate) fn apply_rule<const TRACE: bool, R: ScriptRegistry>(
                         .iter()
                         .filter(|other| {
                             other.id != id
-                                && other.region != Region::Void
-                                && geometry::locations(state, other).any(|loc| {
-                                    loc.region != Region::Void
-                                        && nearby_sites & bit(loc.sq) != 0
-                                        && state.sites[usize::from(loc.sq)]
-                                            .is_some_and(|s| !s.is_rubble)
-                                })
+                                && geometry::locations(state, other)
+                                    .any(|loc| loc.region != Region::Void && nearby_sites & bit(loc.sq) != 0)
                         })
                         .map(|u| u.id)
                         .collect();
-                    crate::effects::deal_damage_simultaneously(state, &targets, damage);
+                    crate::effects::deal_damage_from_effect(state, &ctx, targets.into_iter().map(|id| (id, damage)));
                 }
             }
         }
@@ -491,7 +483,7 @@ pub(crate) fn apply_rule<const TRACE: bool, R: ScriptRegistry>(
         ImmediateMagicRule::TargetDrawsAndTakesMaxCost { draw } => {
             if let Some((id, idx)) = unblocked_target(state, &ctx) {
                 crate::resolution::draw::reveal_for_damage::<TRACE>(
-                    state, state.units[idx].controller, id, draw, trace,
+                    state, card, state.units[idx].controller, id, draw, trace,
                 );
             }
         }

@@ -22,6 +22,7 @@ enum DrawJob {
     },
     DealtSpell { player: PlayerId, card: CardId },
     RevealForDamage {
+        source: CardId,
         player: PlayerId,
         target: u16,
         remaining: usize,
@@ -339,6 +340,7 @@ fn draw_or_lose(state: &mut GameState, player: PlayerId, deck: DeckChoice) -> Op
 /// Keep the maximum cost with the unfinished draw, including across trigger decisions.
 pub(crate) fn reveal_for_damage<const TRACE: bool>(
     state: &mut GameState,
+    source: CardId,
     player: PlayerId,
     target: u16,
     remaining: usize,
@@ -346,7 +348,7 @@ pub(crate) fn reveal_for_damage<const TRACE: bool>(
 ) {
     enqueue::<TRACE>(
         state,
-        DrawJob::RevealForDamage { player, target, remaining, highest: 0 },
+        DrawJob::RevealForDamage { source, player, target, remaining, highest: 0 },
         trace,
     );
 }
@@ -569,12 +571,12 @@ fn advance<const TRACE: bool>(
                     add_triggers(state, &mut flow, player);
                 }
             }
-            DrawJob::RevealForDamage { player, target, remaining, highest } => {
+            DrawJob::RevealForDamage { source, player, target, remaining, highest } => {
                 if remaining == 0
                     || crate::catalog::site_modifiers::garden_of_eden_blocks_spell_draw(state, player)
                 {
                     if highest > 0 {
-                        crate::effects::deal_damage_to_unit_id(state, target, highest);
+                        crate::effects::deal_damage_from(state, source, [(target, highest)]);
                     }
                     continue;
                 }
@@ -584,6 +586,7 @@ fn advance<const TRACE: bool>(
                 state.players[usize::from(player)].reveal_hand_card(card);
                 // Queue the final damage too. Even the last draw can suspend the spell.
                 flow.jobs.insert(0, DrawJob::RevealForDamage {
+                    source,
                     player,
                     target,
                     remaining: remaining - 1,

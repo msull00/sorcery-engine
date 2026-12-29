@@ -297,6 +297,30 @@ fn ground_slam_strikes_site_and_damages_nearby_units() {
 }
 
 #[test]
+fn ground_slam_reaches_units_on_rubble() {
+    let mut state = realm("Ground Slam");
+    for sq in [6, 7] {
+        state.sites[sq] = Some(Site { is_rubble: true, ..Site::played(card_by_name("Rubble").unwrap(), 1, sq as u8) });
+    }
+    let ally = spawn_minion(&mut state, "Sedge Crabs", 0, 6, Region::Surface);
+    let enemy = spawn_minion(&mut state, "Sedge Crabs", 1, 7, Region::Surface);
+    let life = state.avatar_of(1).unwrap().life;
+    cast_unit(&mut state, ally);
+    assert_eq!(state.units[state.unit_index(enemy).unwrap()].damage, 2);
+    assert_eq!(state.avatar_of(1).unwrap().life, life, "nobody controls it");
+}
+
+#[test]
+fn ground_slam_is_fire_damage_from_a_magic() {
+    let mut state = realm("Ground Slam");
+    let ally = spawn_minion(&mut state, "Sedge Crabs", 0, 6, Region::Surface);
+    let phoenix = spawn_minion(&mut state, "Askelon Phoenix", 1, 7, Region::Surface);
+    cast_unit(&mut state, ally);
+    let phoenix = state.units[state.unit_index(phoenix).unwrap()];
+    assert_eq!((phoenix.damage, state.unit_attack(&phoenix)), (0, 5), "it gains 1 power instead");
+}
+
+#[test]
 fn howl_from_beyond_deals_to_outer_voids_draws_voidwalk_or_monster_and_banishes_rest() {
     let mut state = realm("Howl from Beyond");
     for sq in [5, 9, 10] {
