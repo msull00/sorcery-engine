@@ -410,7 +410,7 @@ impl AccessPayload for Prompt {
                 if morph_target(state, unit) {
                     let hand = seat.hand.as_slice();
                     for (index, &card) in hand.iter().enumerate() {
-                        if is_monster(card) && !hand[..index].contains(&card) {
+                        if is_monster(state, ctx.controller, card) && !hand[..index].contains(&card) {
                             offer(Action::ChooseHandCard {
                                 choice: HandChoice::Transform { unit_id: unit, hand_idx: index },
                             });
@@ -1194,9 +1194,9 @@ fn is_spellcaster(state: &GameState, unit: &Unit) -> bool {
     unit.is_avatar || state.unit_keywords(unit).has(Keywords::SPELLCASTER)
 }
 
-fn is_monster(card: CardId) -> bool {
+fn is_monster(state: &GameState, owner: PlayerId, card: CardId) -> bool {
     card.def().cast_type() == CardType::Minion
-        && crate::generated_cards::MINION_TYPES[card.0 as usize] & crate::generated_cards::MONSTER_MINION_TYPE != 0
+        && state.types_off_realm(owner, card) & crate::generated_cards::MONSTER_MINION_TYPE != 0
 }
 
 /// A ward absorbs the first spell aimed at an enemy minion; `true` when it did.

@@ -714,7 +714,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
             let seat = &mut state.players[usize::from(owner)];
             let card = seat.remove_cemetery_card(index);
             seat.banished.push(card);
-            let demon = demon || crate::generated_cards::MINION_TYPES[card.0 as usize]
+            let demon = demon || state.types_off_realm(owner, card)
                 & crate::generated_cards::DEMON_MINION_TYPE != 0;
             if left > 1 && !beetle_piles(state, player).is_empty() {
                 open(state, Prompt::Hyena { player, source, left: left - 1, power_bonus, demon });

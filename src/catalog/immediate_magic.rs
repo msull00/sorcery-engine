@@ -11,7 +11,7 @@ use crate::effects::{
     damage_site, unit_ward_blocks,
 };
 use crate::engine::{DeckChoice, check_state_based_with, strike_units_together};
-use crate::generated_cards::{MINION_TYPES, MONSTER_MINION_TYPE, UNDEAD_MINION_TYPE};
+use crate::generated_cards::{MONSTER_MINION_TYPE, UNDEAD_MINION_TYPE};
 use crate::grid::{GRID_H, GRID_W, Loc, Region, adjacent_area, adjacent_mask, bit, nearby_mask};
 use crate::state::{GameState, PlayerId, Unit};
 
@@ -424,19 +424,19 @@ pub(crate) fn apply_rule<const TRACE: bool, R: ScriptRegistry>(
                     }
                 }
             }
-            let seat = &mut state.players[usize::from(ctx.controller)];
-            let deal_count = voids.min(seat.spellbook.len());
+            let player = usize::from(ctx.controller);
+            let deal_count = voids.min(state.players[player].spellbook.len());
             let mut keep = smallvec::SmallVec::<[CardId; 8]>::new();
             for _ in 0..deal_count {
-                let c = seat.take_spellbook_top().expect("deal limited to available spells");
+                let c = state.players[player].take_spellbook_top().expect("deal limited to available spells");
                 let def = c.def();
                 if def.cast_type() == CardType::Minion
                     && (def.keywords.has(Keywords::VOIDWALK)
-                        || MINION_TYPES[c.0 as usize] & MONSTER_MINION_TYPE != 0)
+                        || state.types_off_realm(ctx.controller, c) & MONSTER_MINION_TYPE != 0)
                 {
                     keep.push(c);
                 } else {
-                    seat.banished.push(c);
+                    state.players[player].banished.push(c);
                 }
             }
             crate::resolution::draw::draw_dealt::<TRACE>(state, ctx.controller, keep, trace);

@@ -225,9 +225,13 @@ impl GameState {
         }
     }
 
+    /// The types of a card outside the realm. Corruptor adds types to its player's cards everywhere (FAQ).
+    pub(crate) fn types_off_realm(&self, owner: PlayerId, card: CardId) -> u32 {
+        self.corrupt_types(owner, crate::generated_cards::MINION_TYPES[card.0 as usize])
+    }
+
     pub(crate) fn evil_in_hand(&self, player: PlayerId, card: CardId) -> bool {
-        let types = crate::generated_cards::MINION_TYPES[card.0 as usize];
-        minion_types_are_evil(self.corrupt_types(player, types)) && !self.saint_redeems_minions()
+        minion_types_are_evil(self.types_off_realm(player, card)) && !self.saint_redeems_minions()
     }
 
     pub(crate) fn belongs_to(&self, unit: &Unit, tribe: u32) -> bool {

@@ -19,7 +19,7 @@ use crate::ecs::geometry;
 use crate::effects::{EffectCtx, HookKind, ScriptRegistry, TargetSpec, TraceHit, consume_ward};
 use crate::engine::{Action, PromptReply, DeckChoice, WardBearer, check_state_based_with, CemeteryCard};
 use crate::movement::forced::{ForcedMovement, Leg, Tail};
-use crate::generated_cards::{MINION_TYPES, MONSTER_MINION_TYPE, UNDEAD_MINION_TYPE};
+use crate::generated_cards::{MONSTER_MINION_TYPE, UNDEAD_MINION_TYPE};
 use crate::grid::{
     CardinalDirection, GRID_H, GRID_W, Loc, NUM_SQUARES, Region, bit, nearby_mask, sq_of, xy_of,
 };
@@ -779,7 +779,7 @@ fn dead_undead(state: &GameState, ctx: EffectCtx) -> impl Iterator<Item = Cemete
         _ => 0,
     };
     crate::cemetery::dead_minions(state, ctx.controller).filter_map(move |(source, card)| {
-        (MINION_TYPES[card.0 as usize] & mask != 0).then_some(source)
+        (state.types_off_realm(source.owner, card) & mask != 0).then_some(source)
     })
 }
 

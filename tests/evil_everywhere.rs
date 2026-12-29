@@ -5,7 +5,7 @@ use sorcery_engine::actions::expand_actions_with;
 use sorcery_engine::cards::{CardId, card_by_name};
 use sorcery_engine::effects::summon_token_at;
 use sorcery_engine::engine::{
-    Action, Activation, CastSource, CastTarget, DeckSpec, TopCast, apply_action_with, create_game_in_format,
+    Action, Activation, CastSource, CemeteryCard, DeckChoice, CastTarget, DeckSpec, TopCast, apply_action_with, create_game_in_format,
 };
 use sorcery_engine::grid::{Loc, Region};
 use sorcery_engine::state::{Artifact, GameFormat, GameState, Phase, Site};
@@ -110,5 +110,84 @@ fn crucifix_stops_a_corrupted_mortal_from_the_hand() {
         state.players[0].hand.push(card("Search Party"));
         assert_eq!(offered(&state, Action::CastMinion { hand_idx: 0, sq: 12, region: Region::Surface }), legal, "{avatar}");
         assert!(offered(&state, Action::CastMinion { hand_idx: 0, sq: 13, region: Region::Surface }));
+    }
+}
+
+fn cast_magic(state: &mut GameState, name: &str) {
+    let at = state.players[0].hand.len();
+    state.players[0].hand.push(card(name));
+    let cast = expand_actions_with(state, 0, &StaticScriptRegistry::build()).into_iter()
+        .find(|action| matches!(action, Action::CastMagic { hand_idx, .. } if usize::from(*hand_idx) == at))
+        .expect("the magic can be cast");
+    act(state, cast);
+}
+
+fn dead(owner: u8, index: usize) -> Action {
+    Action::ChooseCemeteryCard { card: Some(CemeteryCard { owner, index }) }
+}
+
+#[test]
+fn redmane_hyena_counts_a_corrupted_angel_as_a_demon() {
+    for (avatar, gain) in [("Sorcerer", 0), ("Corruptor", 2)] {
+        let mut state = realm(avatar);
+        state.players[0].cemetery.push(card("Archangel Michael"));
+        state.players[0].hand.push(card("Redmane Hyena"));
+        act(&mut state, Action::CastMinion { hand_idx: 0, sq: 6, region: Region::Surface });
+        act(&mut state, dead(0, 0));
+        let hyena = state.units.iter().find(|unit| unit.card == card("Redmane Hyena")).unwrap();
+        assert_eq!(state.unit_attack(hyena), 2 + gain, "{avatar}");
+    }
+}
+
+#[test]
+fn carrionette_finds_only_the_mortals_that_corruptor_owns() {
+    for (avatar, own) in [("Sorcerer", false), ("Corruptor", true)] {
+        let mut state = realm(avatar);
+        state.players[0].cemetery.push(card("Sir Pelleas"));
+        for player in &mut state.players {
+            player.cemetery.push(card("Search Party"));
+        }
+        state.players[1].cemetery.push(card("Skeleton Mage"));
+        cast_magic(&mut state, "Carrionette");
+        assert_eq!([dead(0, 0), dead(1, 0), dead(1, 1)].map(|action| offered(&state, action)), [own, false, true], "{avatar}");
+    }
+}
+
+#[test]
+fn howl_from_beyond_draws_a_corrupted_beast() {
+    for (avatar, drawn) in [("Sorcerer", 0), ("Corruptor", 1)] {
+        let mut state = realm(avatar);
+        state.sites[10] = None;
+        state.players[0].spellbook.push(card("Brown Bears"));
+        cast_magic(&mut state, "Howl from Beyond");
+        assert_eq!(state.players[0].hand.len(), drawn, "{avatar}");
+        assert_eq!(state.players[0].banished.len(), 1 - drawn, "{avatar}");
+    }
+}
+
+#[test]
+fn monstermorphosis_offers_a_corrupted_beast() {
+    for (avatar, legal) in [("Sorcerer", false), ("Corruptor", true)] {
+        let mut state = realm(avatar);
+        let near = state.avatar_of(0).unwrap().sq;
+        let victim = put(&mut state, "Foot Soldier", 1, near);
+        state.players[0].hand.push(card("Monstermorphosis"));
+        let cast = expand_actions_with(&state, 0, &StaticScriptRegistry::build()).into_iter()
+            .find(|action| matches!(action, Action::CastMagic { .. })
+                && format!("{action:?}").contains(&format!("Some({victim})")))
+            .expect("a target");
+        act(&mut state, cast);
+        state.players[0].hand.push(card("Brown Bears"));
+        for player in [0, 1] {
+            state.players[player].spellbook.push(card("Zap!"));
+            state.players[player].spellbook.push(card("Zap!"));
+        }
+        let registry = StaticScriptRegistry::build();
+        for (player, action) in [(0, Action::EndTurn), (1, Action::DrawChoice { deck: DeckChoice::Spellbook }), (1, Action::EndTurn)] {
+            apply_action_with::<false, _>(&mut state, player, action, &registry, &mut Vec::new()).unwrap();
+        }
+        let turned = expand_actions_with(&state, 0, &registry).into_iter()
+            .any(|action| matches!(action, Action::ChooseHandCard { .. }));
+        assert_eq!(turned, legal, "{avatar}");
     }
 }
