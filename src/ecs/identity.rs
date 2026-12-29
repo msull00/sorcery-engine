@@ -85,6 +85,21 @@ fn commit_transform(state: &mut GameState, index: usize, transform: TransformLoc
         // Selecting a surviving portion of an oversized unit is not movement.
         // Anything it was carrying outside that portion stays where it was.
         state.realm.release_cargo(old.id, |sq, region| (sq, region) == (dest.sq, dest.region));
+    } else if matches!(state.units[index].footprint, Some(Footprint::OuterRing | Footprint::EveryLocation)) {
+        // This shape has only 1 place, so taking it isn't movement either, and what it carries doesn't shift.
+        // Codex, Carrying Artifacts: "If they ever share no locations, the carried artifact is automatically dropped."
+        let region = crate::ecs::geometry::part_region(state, dest.region, 0);
+        state.units[index].sq = 0;
+        state.units[index].region = region;
+        let unit = state.units[index];
+        for slot in 0..state.artifacts.len() {
+            let item = state.artifacts[slot];
+            if item.carried_by == Some(unit.id) && !crate::ecs::geometry::holds_artifact(state, &unit, (item.sq, item.region)) {
+                state.artifacts[slot].carried_by = None;
+            }
+        }
+        crate::ecs::relocate::detach_separated_units(state);
+        crate::catalog::cage::release_separated(state, None);
     }
     state.refresh_ongoing_effects();
 }

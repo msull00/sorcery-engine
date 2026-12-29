@@ -915,6 +915,26 @@ fn sinister_pond_transforms_a_mortal_into_an_evil_minion_from_hand_for_the_cost_
     assert!(state.players[0].hand.is_empty());
 }
 
+// Jormungand "Occupies all outer locations safely". Codex, Transform: the new form "will be carrying that artifact".
+// Codex, Carrying Artifacts: "If they ever share no locations, the carried artifact is automatically dropped."
+#[test]
+fn a_minion_that_becomes_jormungand_drops_what_is_not_on_an_outer_square() {
+    for (sq, kept) in [(12u8, false), (10, true)] {
+        let mut state = realm("Jormungand");
+        state.gain_mana(0, 10);
+        state.sites[usize::from(sq)] = Some(Site::played(card("Sinister Pond"), 1, sq));
+        let mortal = spawn(&mut state, "Sawbones", 1, sq);
+        sorcery_engine::effects::conjure_artifact_for(&mut state, "Bull Whip", 1, sq, Region::Surface, Some(mortal));
+        let avatar = state.unit_index(state.players[0].avatar_unit_id).unwrap();
+        state.units[avatar].sq = sq;
+        choose(&mut state, 0, ability(sq, Some(0), mortal));
+        let unit = &state.units[state.unit_index(mortal).unwrap()];
+        assert_eq!((unit.card, unit.sq), (card("Jormungand"), 0));
+        let whip = &state.artifacts[0];
+        assert_eq!((whip.sq, whip.carried_by), (sq, kept.then_some(mortal)));
+    }
+}
+
 #[test]
 fn sinister_pond_only_offers_mortals_and_affordable_evil_minions() {
     let mut state = realm("Mesmer Demon");

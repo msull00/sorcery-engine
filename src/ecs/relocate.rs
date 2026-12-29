@@ -768,7 +768,7 @@ fn follow_teleports(
     }
 }
 
-fn detach_separated_units(state: &mut GameState) {
+pub(crate) fn detach_separated_units(state: &mut GameState) {
     for index in 0..state.units.len() {
         let unit = state.units[index];
         if let Some(parent) = unit.carried_by.and_then(|id| state.unit_index(id))
