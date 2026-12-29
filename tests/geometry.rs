@@ -1894,3 +1894,28 @@ fn an_avatar_in_the_void_must_play_a_site_under_itself() {
     assert_eq!(unit(&state, id).region, Region::Surface);
     assert!(expand_actions_with(&state, 0, &registry).contains(&Action::EndTurn));
 }
+
+// The FAQ for Pathfinder: "You must play your first site turn 1 under the Pathfinder per the game rules."
+#[test]
+fn a_site_from_imperial_road_does_not_replace_the_first_site_under_the_avatar() {
+    let registry = StaticScriptRegistry::build();
+    for name in ["Sorcerer", "Pathfinder"] {
+        let deck = |avatar| DeckSpec {
+            avatar: card(avatar), atlas: vec![card("Valley"); 6], spellbook: vec![card("Bosk Troll"); 6], collection: vec![],
+        };
+        let mut state = create_game_in_format([deck("Sorcerer"), deck(name)], 1, 0, GameFormat::Constructed);
+        state.phase = Phase::Main;
+        (state.turn, state.active_player) = (2, 1);
+        state.sites[2] = Some(Site::played(card("Imperial Road"), 0, 2));
+        state.sites[1] = Some(Site::played(card("Valley"), 1, 1));
+        if name == "Sorcerer" {
+            state.players[1].hand = vec![card("Windmill"), card("Bosk Troll")];
+        }
+        let home = state.units[state.unit_index(state.players[1].avatar_unit_id).unwrap()].sq;
+        let first = if name == "Sorcerer" { Action::AvatarPlaySite { hand_idx: 0, sq: home } } else { Action::AvatarPlayAtlasSite { sq: home } };
+        assert_eq!(expand_actions_with(&state, 1, &registry), vec![first], "{name}");
+        sorcery_engine::engine::apply_action_with::<false, _>(&mut state, 1, first, &registry, &mut Vec::new()).unwrap();
+        assert!(state.sites[usize::from(home)].is_some());
+        assert!(expand_actions_with(&state, 1, &registry).contains(&Action::EndTurn));
+    }
+}

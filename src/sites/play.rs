@@ -459,9 +459,13 @@ pub(crate) fn can_draw_site(state: &GameState, player: PlayerId, avatar: &Unit) 
 }
 
 /// The square of an avatar in the void. Codex, Mandatory Actions: its controller may and must use
-/// its ability to play a site there, ignoring normal site adjacency.
+/// its ability to play a site there, ignoring normal site adjacency. An avatar that has yet to
+/// play its first site stands on the surface of a square with no site, which is also a void.
 pub(crate) fn void_under_avatar(state: &GameState, player: PlayerId) -> Option<u8> {
-    state.avatar_of(player).filter(|avatar| avatar.region == Region::Void).map(|avatar| avatar.sq)
+    state.avatar_of(player)
+        .filter(|avatar| avatar.region == Region::Void
+            || (avatar.region == Region::Surface && state.sites[usize::from(avatar.sq)].is_none()))
+        .map(|avatar| avatar.sq)
 }
 
 /// Where the avatar's own ability can play a site with no placement rule of its own.
