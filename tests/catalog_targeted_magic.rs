@@ -661,6 +661,28 @@ fn teleport_moves_ally_to_surface_of_target_site() {
     assert_eq!((u.sq, u.region), (8, Region::Surface));
 }
 
+// Dark Alley: "The first minion that enters here gains Stealth." Cage of Sidrak FAQ: teleportation can move minions out.
+#[test]
+fn teleport_makes_the_ally_enter_the_site() {
+    let mut state = realm("Teleport");
+    state.sites[8] = Some(Site::played(card_by_name("Dark Alley").unwrap(), 0, 8));
+    let ally = summon_token_at(&mut state, "Foot Soldier", 0, 1, Region::Surface).unwrap();
+    cast(&mut state, Some(8), Some(ally));
+    let unit = &state.units[state.unit_index(ally).unwrap()];
+    assert_eq!((unit.sq, unit.stealth), (8, true));
+
+    let mut state = realm("Teleport");
+    let prisoner = summon_token_at(&mut state, "Foot Soldier", 0, 1, Region::Surface).unwrap();
+    state.players[0].hand.insert(0, card_by_name("Cage of Sidrak").unwrap());
+    let cage = expand_actions_without_hooks(&state, 0).into_iter()
+        .find(|action| matches!(action, Action::CastArtifact { hand_idx: 0, .. })).unwrap();
+    apply(&mut state, 0, cage).unwrap();
+    assert!(state.units[state.unit_index(prisoner).unwrap()].is_disabled());
+    cast(&mut state, Some(8), Some(prisoner));
+    let unit = &state.units[state.unit_index(prisoner).unwrap()];
+    assert_eq!((unit.sq, unit.is_disabled()), (8, false));
+}
+
 // Codex, Teleporting Oversized Units: it must fit, with the destination among the locations it ends up on.
 #[test]
 fn teleport_puts_an_oversized_ally_where_it_fits() {

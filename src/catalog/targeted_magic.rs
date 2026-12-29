@@ -772,11 +772,10 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
                     geometry::locations(state, &unit)
                         .find_map(|from| geometry::teleport_footprint_to(state, &unit, from, at, None, terrain))
                 };
-                if let Some(to) = to
-                    && let Ok(to) = Location::try_from(to)
-                    && let Ok(plan) = plan_unit_relocation(state, idx, to, Relocation::Forced)
-                {
-                    plan.commit();
+                if let Some(to) = to {
+                    let moves = crate::catalog::cage::teleport_unit_with_moves(state, idx, to);
+                    crate::catalog::cage::Arrivals::new(moves).resume::<TRACE, R>(state, registry, trace);
+                    return true;
                 }
             }
             finish_immediate::<TRACE, R>(state, registry, trace)
