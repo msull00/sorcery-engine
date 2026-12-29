@@ -447,7 +447,8 @@ pub(crate) fn complete<const TRACE: bool, R: ScriptRegistry>(
         Some(Continuation::Combat(combat)) => combat.resume::<TRACE, R>(state, registry, trace),
         Some(Continuation::TeleportSpell(zone)) => zone.after_deaths(state),
         Some(Continuation::Blink) => crate::catalog::blink::resume::<TRACE, R>(state, registry, trace),
-        None => {}
+        // The Immortal Throne draws for a site before the rest of that site play, such as Pathfinder's move.
+        None => crate::sites::play::finish_site_play::<TRACE, R>(state, registry, trace),
     }
 }
 

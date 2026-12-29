@@ -961,6 +961,51 @@ fn the_immortal_throne_counts_a_site_as_a_card_that_costs_0() {
     }
 }
 
+// The Throne's draw waits for the player. The site play has to go on after it.
+#[test]
+fn a_site_play_finishes_after_the_immortal_throne_draws() {
+    let draw = |state: &mut GameState| {
+        act(state, 0, Action::DeclareDrawSplit { sites: 0 });
+        act(state, 0, Action::DrawChoice { deck: DeckChoice::Spellbook });
+        assert!(!state.has_pending_response());
+    };
+    let ready = |avatar| {
+        let mut state = realm();
+        put_artifact(&mut state, "The Immortal Throne", 0, 0, None);
+        let at = state.unit_index(state.players[0].avatar_unit_id).unwrap();
+        state.units[at].card = card(avatar);
+        state.players[0].spellbook = vec![card("Firebolts"); 5].into();
+        for sq in [1, 11, 12, 13] {
+            state.sites[sq] = None;
+        }
+        (state, at)
+    };
+
+    let (mut state, at) = ready("Pathfinder");
+    state.players[0].atlas.push(card("Pond"));
+    let play = state.actions(0).into_iter()
+        .find(|action| matches!(action, Action::AvatarPlayAtlasSite { .. })).expect("a site to play");
+    let Action::AvatarPlayAtlasSite { sq } = play else { unreachable!() };
+    assert_ne!(state.units[at].sq, sq);
+    act(&mut state, 0, play);
+    draw(&mut state);
+    assert_eq!(state.units[at].sq, sq, "Pathfinder moves to the site he played");
+
+    let (mut state, _) = ready("Battlemage");
+    state.players[0].hand = vec![card("Reed Cord Measurer"), card("Pond"), card("Reed Cord Measurer"), card("Pond")];
+    state.gain_mana(0, 20);
+    let sq = state.sites.iter().flatten().find(|site| site.controller == 0).unwrap().sq;
+    for _ in 0..2 {
+        state.artifacts.clear();
+        put_artifact(&mut state, "The Immortal Throne", 0, 0, None);
+        act(&mut state, 0, Action::CastMinion { hand_idx: 0, sq, region: Region::Surface });
+        let play = state.actions(0).into_iter()
+            .find(|action| matches!(action, Action::AvatarPlaySite { .. })).expect("a site to play");
+        act(&mut state, 0, play);
+        draw(&mut state);
+    }
+}
+
 #[test]
 fn the_immortal_throne_counts_the_site_that_sow_the_earth_plays() {
     let mut state = realm();
