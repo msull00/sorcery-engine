@@ -833,9 +833,10 @@ fn take_black_mass<const TRACE: bool>(
 ) -> Option<Step> {
     let seat = &mut state.players[usize::from(ctx.controller)];
     let chosen = state.zone_choices.picks.clone();
+    // The searched spells keep their lower end as the chosen ones leave.
+    let first = seat.spellbook.len().saturating_sub(n.into());
     for &(card, _) in &chosen {
-        let top = seat.spellbook.len();
-        let at = (top - usize::from(n)..top).rev().find(|&index| seat.spellbook[index].0 == card);
+        let at = (first..seat.spellbook.len()).rev().find(|&index| seat.spellbook[index].0 == card);
         if let Some(index) = at {
             seat.spellbook.remove(index);
         }

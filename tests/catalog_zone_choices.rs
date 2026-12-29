@@ -232,6 +232,26 @@ fn black_mass_draws_three_different_evil_minions_from_the_top_seven_and_bottoms_
     assert_eq!(spellbook(&state, 0), ["Zap!", "Arc Lightning", "Blink", "Rescue", "Zap!", "Barrow Wight", "Zap!"]);
 }
 
+// "Search your top seven spells." The spells searched stay the same as the chosen ones leave.
+#[test]
+fn black_mass_takes_its_minions_from_a_spellbook_of_seven() {
+    let mut state = realm("Black Mass");
+    set_spellbook(&mut state, 0, &["Ghoul", "Zap!", "Barrow Wight", "Zap!", "Blink", "Bone Rabble", "Zap!"]);
+    cast(&mut state);
+    for name in ["Ghoul", "Barrow Wight", "Bone Rabble"] {
+        choose(&mut state, 0, pick(name));
+    }
+    while legal(&state, 0, slot(0)) {
+        choose(&mut state, 0, slot(0));
+    }
+    let mut hand = names(&state.players[0].hand);
+    hand.sort();
+    assert_eq!(hand, ["Barrow Wight", "Bone Rabble", "Ghoul"]);
+    let mut rest = spellbook(&state, 0);
+    rest.sort();
+    assert_eq!(rest, ["Blink", "Zap!", "Zap!", "Zap!"], "a drawn minion leaves the spellbook");
+}
+
 #[test]
 fn black_mass_may_take_fewer_than_three() {
     let mut state = realm("Black Mass");
