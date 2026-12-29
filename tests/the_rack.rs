@@ -720,3 +720,52 @@ fn grapple_shots_strike_stretches_the_avatar_it_dragged_the_ally_to() {
     assert_eq!(state.units[victim_slot].life, life - power - 2);
     assert!(!state.has_pending_response());
 }
+
+#[test]
+fn the_green_knights_deathrite_strike_stretches_the_avatar() {
+    let mut state = realm();
+    let victim = state.players[1].avatar_unit_id;
+    let victim_slot = state.unit_index(victim).unwrap();
+    state.units[victim_slot].sq = 7;
+    let knight = summon_token_at(&mut state, "The Green Knight", 0, 6, Region::Surface).unwrap();
+    equip(&mut state, 0, knight, 6, "The Rack");
+    let life = state.units[victim_slot].life;
+    let power = state.unit_attack(&state.units[state.unit_index(knight).unwrap()]);
+    sorcery_engine::effects::kill_unit_id(&mut state, knight);
+    sorcery_engine::engine::check_state_based(&mut state);
+    let choose = Action::ChooseEntity { entity_id: Some(victim) };
+    if expand_actions_with(&state, 0, &StaticScriptRegistry::build()).contains(&choose) {
+        act(&mut state, 0, choose);
+    }
+    let victim_slot = state.unit_index(victim).unwrap();
+    assert_eq!(state.units[victim_slot].life, life - power);
+    act(&mut state, 0, Action::ChooseEntityAt { entity_id: victim, at: surface(12) });
+    let victim_slot = state.unit_index(victim).unwrap();
+    assert_eq!(state.units[victim_slot].life, life - power - 2);
+    assert!(state.unit_index(knight).is_none());
+    assert!(!state.has_pending_response());
+}
+
+#[test]
+fn sir_agravaines_second_strike_stretches_the_avatar_and_keeps_his_stealth() {
+    let mut state = realm();
+    let victim = state.players[1].avatar_unit_id;
+    let victim_slot = state.unit_index(victim).unwrap();
+    state.units[victim_slot].sq = 7;
+    let ally = summon_token_at(&mut state, "Bosk Troll", 0, 7, Region::Surface).unwrap();
+    let ally_slot = state.unit_index(ally).unwrap();
+    state.units[ally_slot].entered_turn = 1;
+    let knight = summon_token_at(&mut state, "Sir Agravaine", 0, 6, Region::Surface).unwrap();
+    equip(&mut state, 0, knight, 6, "The Rack");
+    let life = state.units[victim_slot].life;
+    let power = |id| state.unit_attack(&state.units[state.unit_index(id).unwrap()]);
+    let dealt = power(ally) + power(knight);
+    attack(&mut state, ally, victim);
+    let victim_slot = state.unit_index(victim).unwrap();
+    assert_eq!(state.units[victim_slot].life, life - dealt);
+    act(&mut state, 0, Action::ChooseEntityAt { entity_id: victim, at: surface(12) });
+    let victim_slot = state.unit_index(victim).unwrap();
+    assert_eq!(state.units[victim_slot].life, life - dealt - 2);
+    assert!(state.units[state.unit_index(knight).unwrap()].stealth);
+    assert!(!state.has_pending_response());
+}

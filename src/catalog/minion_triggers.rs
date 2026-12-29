@@ -310,12 +310,13 @@ fn strike_enemies_here(state: &mut GameState, source: u16) {
     }
 }
 
-fn resolve_unit<const TRACE: bool>(
+fn resolve_unit<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     rule: UnitRule,
     player: PlayerId,
     source: u16,
     target: u16,
+    registry: &R,
     trace: &mut Vec<TraceHit>,
 ) {
     if !unit_candidates(state, rule, source).contains(&target) {
@@ -331,23 +332,27 @@ fn resolve_unit<const TRACE: bool>(
             }
         }
         UnitRule::Gabriel => crate::resolution::draw::private::<TRACE>(state, player, target, 1, trace),
-        UnitRule::GreenKnight => strike(state, source, target),
+        UnitRule::GreenKnight => {
+            let strikes = crate::engine::strike_units_together(state, source, &[target]);
+            crate::damage::scripted::start_group::<TRACE, R>(state, strikes, None, registry, trace);
+        }
     }
 }
 
 /// Resolve or open the unit choice for a Genesis or Deathrite. One candidate needs no choice
 /// unless the effect is a "may".
-fn choose_unit<const TRACE: bool>(
+fn choose_unit<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     rule: UnitRule,
     player: PlayerId,
     source: u16,
+    registry: &R,
     trace: &mut Vec<TraceHit>,
 ) {
     let candidates = unit_candidates(state, rule, source);
     match candidates.as_slice() {
         [] => {}
-        [only] if !matches!(rule, UnitRule::MayDamageAdjacent { .. }) => resolve_unit::<TRACE>(state, rule, player, source, *only, trace),
+        [only] if !matches!(rule, UnitRule::MayDamageAdjacent { .. }) => resolve_unit::<TRACE, R>(state, rule, player, source, *only, registry, trace),
         _ => open(state, Prompt::Unit { rule, player, source }),
     }
 }
@@ -502,8 +507,8 @@ pub(crate) fn genesis<const TRACE: bool, R: ScriptRegistry>(
     let Some(source) = genesis_source::<TRACE>(state, ctx, trace) else { return true };
     let player = ctx.controller;
     match rule {
-        GenesisMayDamageAdjacent { damage } => choose_unit::<TRACE>(state, UnitRule::MayDamageAdjacent { damage }, player, source, trace),
-        GenesisPrivateSpell => choose_unit::<TRACE>(state, UnitRule::Gabriel, player, source, trace),
+        GenesisMayDamageAdjacent { damage } => choose_unit::<TRACE, R>(state, UnitRule::MayDamageAdjacent { damage }, player, source, registry, trace),
+        GenesisPrivateSpell => choose_unit::<TRACE, R>(state, UnitRule::Gabriel, player, source, registry, trace),
         GenesisStrikeAvatarUnlessDiscard => start_dreadwing::<TRACE>(state, player, source),
         GenesisStepThenStrikeEnemies => start_michael::<TRACE, R>(state, player, source, registry, trace),
         GenesisStrikeOrWardNearbyAvatar => start_raphael(state, player, source),
@@ -579,7 +584,7 @@ pub(crate) fn deathrite<const TRACE: bool, R: ScriptRegistry>(
     let Some(source) = ctx.source_unit else { return true };
     match ctx.source_card.minion_deathrite() {
         Some(crate::sites::rules::MinionDeathrite::DeathriteStrikeNearbyEnemy) => {
-            choose_unit::<TRACE>(state, UnitRule::GreenKnight, ctx.controller, source, trace)
+            choose_unit::<TRACE, R>(state, UnitRule::GreenKnight, ctx.controller, source, registry, trace)
         }
         Some(crate::sites::rules::MinionDeathrite::MaySummonFromCollection(_)) => {
             if collection_target(state, &ctx).is_some() {
@@ -659,7 +664,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     )?;
     match (payload, action) {
         (Prompt::Unit { rule, player, source }, Action::ChooseEntity { entity_id: Some(target) }) => {
-            resolve_unit::<TRACE>(state, rule, player, source, target, trace);
+            resolve_unit::<TRACE, R>(state, rule, player, source, target, registry, trace);
         }
         (Prompt::Unit { .. }, Action::ChooseEntity { entity_id: None }) => {}
         (Prompt::Dreadwing { player, .. }, Action::ChooseHandCard { choice: HandChoice::Discard { hand_idx } }) => {

@@ -1708,12 +1708,7 @@ pub(crate) fn after_action<const TRACE: bool, R: ScriptRegistry>(
         if knight.silenced || knight.is_disabled() || enemy.marked_for_death || !agravaine_adjacent(state, &knight, &enemy) {
             continue;
         }
-        let power = state.unit_attack(&knight);
-        if power > 0 {
-            let ctx = EffectCtx::from_unit(&knight);
-            crate::effects::deal_damage_from_effect(state, &ctx, [(enemy.id, power)]);
-            check_state_based_with::<TRACE, R>(state, registry, trace);
-        }
+        crate::damage::scripted::start_strike_keeping_stealth::<TRACE, R>(state, knight.id, enemy.id, registry, trace);
     }
 }
 

@@ -2044,6 +2044,21 @@ fn sir_agravaine_ignores_attacks_away_from_him_and_his_own() {
 }
 
 #[test]
+fn sir_agravaines_second_strike_uses_his_strike_bonuses() {
+    let (mut state, knight, attacker, _) = agravaine_realm();
+    let enemy = put(&mut state, "Balor of the Evil Eye", 1, 7, Region::Surface);
+    let id = 500;
+    state.artifacts.push(sorcery_engine::state::Artifact {
+        id, card: card("Peacemaker Arbalest"), owner: 0, controller: 0, sq: 6, region: Region::Surface,
+        carried_by: Some(knight), tapped: false, facing: 0,
+    });
+    act(&mut state, 0, Action::AttackUnit { attacker_id: attacker, target_id: enemy });
+    fight_out(&mut state, 1);
+    let power = state.unit_attack(&unit(&state, knight));
+    assert_eq!(unit(&state, enemy).damage, 1 + power + 1, "the Arbalest adds 1 against Evil");
+}
+
+#[test]
 fn sir_agravaine_has_stealth_and_movement() {
     let mut state = realm();
     let knight = put(&mut state, "Sir Agravaine", 0, 6, Region::Surface);
