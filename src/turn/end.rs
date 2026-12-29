@@ -475,6 +475,13 @@ pub(crate) fn advance<const TRACE: bool, R: ScriptRegistry>(
         if state.phase == Phase::Over {
             return;
         }
+        // A Treasure that just surfaced draws now, before the next trigger can ask for a choice.
+        crate::catalog::permanent_actions::surfaced_treasures::<TRACE>(state, trace);
+        if state.death_flow.is_none() && let Some(window) = Window::pending(state) {
+            pending.0 = pending.0.suspend(state, window);
+            state.end_triggers = Some(Box::new(pending));
+            return;
+        }
         if let Some(aura) = pending.0.payload_mut().aura.take() {
             match aura {
                 AuraFollowUp::ChooseVictim(_) => {

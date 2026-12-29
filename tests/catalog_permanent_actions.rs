@@ -907,6 +907,33 @@ fn undertaker_engine_acts_only_at_the_end_of_its_controllers_turn_and_never_on_w
     assert_eq!(unit(&state, swimmer).region, Region::Surface);
 }
 
+#[test]
+fn a_treasure_that_undertaker_engine_surfaces_draws_before_the_next_end_of_turn_choice() {
+    let mut state = realm(0);
+    let engine = put_engine(&mut state, 0, 7);
+    let miner = put(&mut state, "Cave Trolls", 0, 7, Region::Underground);
+    let treasure = put_artifact(&mut state, "Buried Treasure", 0, 7, Region::Underground);
+    state.artifacts.iter_mut().find(|a| a.id == treasure).unwrap().carried_by = Some(miner);
+    put_artifact(&mut state, "Red Rock of Ravannis", 0, 12, Region::Surface);
+    let whip = put_artifact(&mut state, "Bull Whip", 1, 18, Region::Surface);
+    let hand = state.players[0].hand.len();
+    act(&mut state, 0, Action::EndTurn);
+    act(&mut state, 0, Action::OrderEndTrigger { source_id: engine });
+    act(&mut state, 0, pick(Some(engine)));
+    act(&mut state, 0, pick(Some(miner)));
+    for _ in 0..10 {
+        if state.active_player == 1 {
+            break;
+        }
+        let player = if actions(&state, 0).is_empty() { 1 } else { 0 };
+        let choice = *actions(&state, player).first().expect("someone can act");
+        act(&mut state, player, choice);
+    }
+    assert_eq!(state.active_player, 1, "the turn ended");
+    assert_eq!(state.players[0].hand.len(), hand + 2);
+    assert!([13, 17].contains(&state.artifacts.iter().find(|a| a.id == whip).unwrap().sq), "the Rock pulled the Whip");
+}
+
 // --- Dwarven Forge ---
 
 fn cast_artifact_at(state: &GameState, player: u8, sq: u8) -> Option<Action> {
