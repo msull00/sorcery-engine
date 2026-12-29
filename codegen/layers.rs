@@ -60,20 +60,15 @@ pub(super) fn contributions(card: &Card) -> impl Iterator<Item = (&'static str, 
         if kind != card.kind {
             return None;
         }
-        let matched = match rule {
-            SilenceOthersByTimestamp => card.text == text,
-            _ => {
-                card.text == text
-                    || card.text.lines().any(|l| {
-                        let line = l.strip_prefix("UPDATED: ").unwrap_or(l);
-                        line == text
-                            || (text.ends_with('.')
-                                && line
-                                    .strip_prefix(text)
-                                    .is_some_and(|rest| rest.starts_with(' ')))
-                    })
-            }
-        };
+        let matched = card.text == text
+            || card.text.lines().any(|l| {
+                let line = l.strip_prefix("UPDATED: ").unwrap_or(l);
+                line == text
+                    || (text.ends_with('.')
+                        && line
+                            .strip_prefix(text)
+                            .is_some_and(|rest| rest.starts_with(' ')))
+            });
         matched.then_some((text, rule))
     })
 }
@@ -166,11 +161,13 @@ pub(super) fn emit(out: &mut String, cards: &[Card], slots: &[Slots], index: &Ha
     out.push_str("        _ => 0,\n    }\n}\nimpl CardId {\n");
     macro_rules! property {
         ($name:ident, $rule:pat) => {{
-            let group = rows
+            let mut group = rows
                 .iter()
                 .filter_map(|&(id, rule)| matches!(rule, $rule).then(|| id.to_string()))
-                .collect::<Vec<_>>()
-                .join(" | ");
+                .collect::<Vec<_>>();
+            // 2 cards can declare the same printed line.
+            group.dedup();
+            let group = group.join(" | ");
             assert!(!group.is_empty(), "missing {}", stringify!($name));
             writeln!(
                 out,
