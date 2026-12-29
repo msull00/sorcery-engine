@@ -239,17 +239,10 @@ pub(crate) fn burn_trail<const TRACE: bool, R: ScriptRegistry>(
         Some(Travel::TrailThisTurn {damage,..}) => Some(damage),
         _ => None,
     }).fold(0i16, i16::saturating_add);
-    // A unit that still occupies a location it passed (a Megamoeba) never departed it.
-    let walker = live(state, Some(id));
-    let departed: Vec<Loc> = trail
-        .iter()
-        .copied()
-        .filter(|&at| !walker.is_some_and(|unit| geometry::occupies(state, &unit, at)))
-        .collect();
     let hits: Vec<(u16, i16)> = state
         .units
         .iter()
-        .filter(|unit| departed.iter().any(|&at| geometry::occupies(state, unit, at)))
+        .filter(|unit| trail.iter().any(|&at| geometry::occupies(state, unit, at)))
         .map(|unit| (unit.id, amount))
         .collect();
     if hits.is_empty() {
@@ -259,8 +252,8 @@ pub(crate) fn burn_trail<const TRACE: bool, R: ScriptRegistry>(
         source_card: first.card,
         source_unit: None,
         controller: first.controller,
-        sq: departed.first().unwrap_or(&trail[0]).sq,
-        region: departed.first().unwrap_or(&trail[0]).region,
+        sq: trail[0].sq,
+        region: trail[0].region,
         target_unit: None,
         target_sq: None,
     };

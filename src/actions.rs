@@ -542,7 +542,7 @@ pub(crate) fn offer_home_sites(state: &GameState, player: PlayerId, out: &mut Ve
     }
 }
 
-/// Routes listed for a minion that Moves Freely, besides the shortest one to each location.
+/// Routes listed for a minion that Moves Freely or is under Blaze, besides the shortest one to each location.
 const FREE_ROUTES: usize = 200;
 
 fn offer_movement<R: ScriptRegistry>(
@@ -585,7 +585,8 @@ fn offer_movement<R: ScriptRegistry>(
             && !unit.silenced
             && masks[Region::Underwater as usize] != 0
             && (start.region == Region::Surface || masks[Region::Surface as usize] != 0);
-        let path_matters = ((range > 1 || free_steps)
+        let burning = range > 1 && crate::catalog::forced_travel::burning(state, unit.id);
+        let path_matters = burning || ((range > 1 || free_steps)
             && (may_trigger_submerge
                 || (movement_hooks | crate::catalog::druid::damaging_sites(state, unit)) & masks.iter().fold(bit(start.sq), |all, squares| all | squares) != 0))
             || crate::catalog::artifacts_avatars::undead_in_arcade_row(state, unit)
@@ -594,7 +595,8 @@ fn offer_movement<R: ScriptRegistry>(
             );
         if path_matters {
             if direct_only { continue; }
-            if free_steps {
+            // Every route of a blazing flier would be hundreds of thousands of offers.
+            if free_steps || burning {
                 offer_free_routes(state, unit, terrain, range, FREE_ROUTES, &mut |path, _| {
                     out.push(Action::MoveByPath { unit_id: unit.id, path, attack: None });
                 });

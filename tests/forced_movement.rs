@@ -453,9 +453,13 @@ fn surface_loc(sq: u8) -> sorcery_engine::grid::Loc {
 }
 
 fn move_to(state: &mut GameState, unit_id: u16, sq: u8) {
-    let action = Action::MoveUnit { unit_id, dest: sorcery_engine::grid::Loc { sq, region: Region::Surface } };
-    assert!(offered(state, 0).contains(&action), "expected {action:?} to be offered");
-    apply(state, 0, action);
+    let action = Action::MoveUnit { unit_id, dest: surface_loc(sq) };
+    // A blazing unit is offered every route, so take the first of the shortest.
+    let route = offered(state, 0).into_iter().filter(|offer| match offer {
+        Action::MoveByPath { unit_id: mover, path, .. } => *mover == unit_id && path.destination() == Some(surface_loc(sq)),
+        _ => *offer == action,
+    }).min_by_key(|offer| if let Action::MoveByPath { path, .. } = offer { path.steps().count() } else { 0 });
+    apply(state, 0, route.unwrap_or_else(|| panic!("expected {action:?} to be offered")));
 }
 
 fn intercept_offered(state: &GameState) -> bool {
@@ -493,6 +497,54 @@ fn blaze_gives_movement_burns_the_trail_when_the_unit_stops_and_cannot_be_interc
     move_to(&mut intercepted, mover, 6);
     apply(&mut intercepted, 0, Action::ChooseMoveAttack { attacker_id: mover, target: None });
     assert!(intercept_offered(&intercepted));
+}
+
+/// Codex, Path: the player declares the steps. With Blaze the route decides who burns.
+#[test]
+fn blaze_lets_the_player_choose_the_route() {
+    for (via, burned) in [(6, [2, 0]), (10, [0, 2])] {
+        let mut state = realm("Blaze");
+        let walker = spawn(&mut state, "Foot Soldier", 0, 5);
+        let slugs = [6, 10].map(|sq| spawn(&mut state, "Ten-tonne Slug", 1, sq));
+        let foe = spawn(&mut state, "Ten-tonne Slug", 1, 11);
+        cast(&mut state, Some(walker));
+        let path = sorcery_engine::movement::MovePath::from_steps(&[surface_loc(via), surface_loc(11)]).unwrap();
+        let route = Action::MoveByPath { unit_id: walker, path, attack: None };
+        assert!(offered(&state, 0).contains(&route), "through {via}");
+        apply(&mut state, 0, route);
+        apply(&mut state, 0, Action::ChooseMoveAttack { attacker_id: walker, target: Some(sorcery_engine::engine::AttackTarget::Unit(foe)) });
+        assert_eq!(slugs.map(|id| damage(&state, id)), burned, "through {via}");
+    }
+}
+
+/// A route may cross itself. The unit departed the square it ends on, so that square burns.
+#[test]
+fn blaze_burns_a_departed_square_the_unit_comes_back_to() {
+    let mut state = realm("Blaze");
+    let walker = spawn(&mut state, "Ten-tonne Slug", 0, 5);
+    let foe = spawn(&mut state, "Ten-tonne Slug", 1, 6);
+    cast(&mut state, Some(walker));
+    let path = sorcery_engine::movement::MovePath::from_steps(&[6, 7, 6].map(surface_loc)).unwrap();
+    apply(&mut state, 0, Action::MoveByPath { unit_id: walker, path, attack: None });
+    if let Some(stay) = offered(&state, 0).into_iter().find(|a| matches!(a, Action::ChooseMoveAttack { target: None, .. })) {
+        apply(&mut state, 0, stay);
+    }
+    assert_eq!((unit_sq(&state, walker), damage(&state, walker), damage(&state, foe)), (Some(6), 2, 2));
+}
+
+/// Every route of a fast flier would be hundreds of thousands of offers.
+#[test]
+fn blaze_offers_a_bounded_number_of_routes() {
+    let mut state = realm("Blaze");
+    let flier = spawn(&mut state, "Cloud Spirit", 0, 5);
+    cast(&mut state, Some(flier));
+    let offers = offered(&state, 0);
+    let ends: std::collections::HashSet<_> = offers.iter().filter_map(|a| match a {
+        Action::MoveByPath { path, .. } => path.destination().map(|at| at.sq),
+        _ => None,
+    }).collect();
+    assert_eq!(ends.len(), 19);
+    assert!(offers.len() < 300, "{}", offers.len());
 }
 
 #[test]

@@ -669,7 +669,10 @@ impl Walk {
             });
             state.relocate_unit(slot, step.sq, step.region, !self.forced);
             if crate::catalog::forced_travel::burning(state, id) {
-                self.trail.push(from);
+                // A Megamoeba still occupies the location it steps from, so it hasn't departed.
+                let moved = state.units[slot];
+                self.trail.extend(crate::ecs::geometry::locations(state, &unit)
+                    .filter(|&left| !crate::ecs::geometry::occupies(state, &moved, left)));
             }
             if let Some(avatar) = riding_avatar
                 && let Some(to) = state.unit_index(avatar.id).map(|index| at(&state.units[index]))
