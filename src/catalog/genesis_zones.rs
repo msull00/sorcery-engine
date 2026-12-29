@@ -133,7 +133,7 @@ fn open(state: &mut GameState, prompt: Prompt) {
 
 /// The Avatar used to quote hand placements. It stays usable when tapped, because the effect
 /// does not need the Avatar's own site action.
-fn quoting_avatar(state: &GameState, player: PlayerId) -> Option<Unit> {
+pub(crate) fn quoting_avatar(state: &GameState, player: PlayerId) -> Option<Unit> {
     let mut avatar = *state.avatar_of(player)?;
     avatar.tapped = false;
     avatar.silenced = false;

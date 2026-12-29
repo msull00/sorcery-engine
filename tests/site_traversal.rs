@@ -908,6 +908,28 @@ fn landmass_plays_rift_valley_in_a_rift_and_mirror_realm_as_a_copy() {
     }
 }
 
+// The Avatar has usually tapped for a site before the spell is cast. Pathfinder plays from the atlas only with its own ability.
+#[test]
+fn landmass_offers_a_rift_whatever_the_avatar_is_doing() {
+    use sorcery_engine::engine::PullApartSource;
+    let registry = StaticScriptRegistry::build();
+    for (avatar, tapped) in [("Battlemage", false), ("Battlemage", true), ("Pathfinder", true)] {
+        let mut state = landmass_realm();
+        state.players[0].atlas.push(card("Rift Valley"));
+        let at = state.unit_index(state.players[0].avatar_unit_id).unwrap();
+        state.units[at].card = card(avatar);
+        state.units[at].tapped = tapped;
+        cast_landmass(&mut state, &registry);
+        let rift = expand_actions_with(&state, 0, &registry).into_iter().find(|offer| matches!(
+            offer, Action::PullApart { source: PullApartSource::Site { copy_from: None, .. }, .. }
+        )).unwrap_or_else(|| panic!("no rift with {avatar}, tapped {tapped}"));
+        let Action::PullApart { sq, .. } = rift else { unreachable!() };
+        act(&mut state, &registry, 0, rift);
+        assert_eq!(state.sites[usize::from(sq)].unwrap().card, card("Rift Valley"));
+        assert_eq!(state.avatar_of(0).unwrap().tapped, tapped);
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Blizzard
 // ---------------------------------------------------------------------------

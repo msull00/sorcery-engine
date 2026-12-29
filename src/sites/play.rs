@@ -104,6 +104,8 @@ fn overflow_sites(
     choices: &mut Vec<Action>,
 ) {
     let squares = state.legal_site_mask(player);
+    // The spell plays the site, so a tapped Avatar or a Pathfinder doesn't limit where it goes.
+    let avatar = crate::catalog::genesis_zones::quoting_avatar(state, player);
     let hand = &state.players[usize::from(player)].hand;
     for (hand_idx, card) in hand.iter().enumerate() {
         if card.def().card_type != crate::cards::CardType::Site
@@ -111,13 +113,11 @@ fn overflow_sites(
         {
             continue;
         }
-        let mut open = state.avatar_of(player).map_or_else(
+        let mut open = avatar.as_ref().map_or_else(
             || edge_safe_squares(state, *card, squares),
             |avatar| hand_site_squares(state, player, avatar, *card, squares),
         );
-        let special = state.avatar_of(player)
-            .zip(u8::try_from(hand_idx).ok())
-            .filter(|(avatar, _)| !avatar.card.plays_only_from_atlas());
+        let special = avatar.as_ref().zip(u8::try_from(hand_idx).ok());
         match (card.placement(), special) {
             (Some(SitePlacement::OpenRift), Some((avatar, slot))) => {
                 offer_rift_plays(state, player, avatar, Some(slot), choices);
@@ -516,7 +516,7 @@ fn rift_range(state: &GameState, player: PlayerId, avatar: &Unit, from_atlas: bo
     }
     match (from_atlas, avatar.card.plays_only_from_atlas()) {
         (true, true) => pathfinder_range(state, player, avatar),
-        (true, _) | (false, true) => 0,
+        (true, false) => 0,
         (false, _) => first_site_at_home(state, player, avatar).map_or(ALL_SQUARES_MASK, bit),
     }
 }
@@ -550,6 +550,7 @@ pub(crate) fn play_in_rift<const TRACE: bool, R: ScriptRegistry>(
     let avatar = *state.avatar_of(player).ok_or("no avatar")?;
     let from_atlas = hand_idx.is_none();
     if sq as usize >= state.sites.len()
+        || (!from_atlas && avatar.card.plays_only_from_atlas())
         || rift_range(state, player, &avatar, from_atlas) & bit(sq) == 0
     {
         return Err("illegal Rift Valley square");
