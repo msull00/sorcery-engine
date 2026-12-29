@@ -935,6 +935,20 @@ fn a_minion_that_becomes_jormungand_drops_what_is_not_on_an_outer_square() {
     }
 }
 
+// The new form has 1 location, so it can't hold what was on another part.
+#[test]
+fn a_giant_that_becomes_megamoeba_drops_what_it_no_longer_reaches() {
+    let mut state = realm("Shapeshift");
+    let giant = spawn(&mut state, "Mountain Giant", 0, 12);
+    sorcery_engine::effects::conjure_artifact_for(&mut state, "Bull Whip", 0, 18, Region::Surface, Some(giant));
+    set_spellbook(&mut state, 0, &["Mesmer Demon", "Megamoeba", "Browse", "Zap!", "Blink", "Zap!"]);
+    cast(&mut state);
+    choose(&mut state, 0, pull(giant));
+    choose(&mut state, 0, name("Megamoeba"));
+    assert_eq!(state.units[state.unit_index(giant).unwrap()].card, card("Megamoeba"));
+    assert_eq!((state.artifacts[0].sq, state.artifacts[0].carried_by), (18, None));
+}
+
 #[test]
 fn sinister_pond_only_offers_mortals_and_affordable_evil_minions() {
     let mut state = realm("Mesmer Demon");
