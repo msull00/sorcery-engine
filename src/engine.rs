@@ -1845,12 +1845,11 @@ fn begin_turn<const TRACE: bool, R: ScriptRegistry>(
     crate::catalog::identity_control::on_turn_start(state, player);
     crate::catalog::minion_drags::on_turn_start(state);
     crate::catalog::equipment_rules::sync_tombstone_wardens(state, player);
-    let untap_blocks = state.minion_untap_blocks();
     for index in 0..state.units.len() {
         let unit = &mut state.units[index];
         unit.cast_elements = 0;
         unit.spells_cast_this_turn = 0;
-        if unit.controller == player && (unit.is_avatar || untap_blocks & (1u64 << index) == 0) {
+        if unit.controller == player {
             state.untap_at(index);
         }
     }

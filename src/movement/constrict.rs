@@ -124,8 +124,11 @@ pub(crate) fn bind<const TRACE: bool, R: ScriptRegistry>(
 
 impl GameState {
     pub(crate) fn untap_at(&mut self, index: usize) {
+        if !self.units[index].tapped || self.untap_blocked(index) {
+            return;
+        }
         let u = &mut self.units[index];
-        if !u.tapped || std::mem::take(&mut u.skip_untap) || u.cage().is_some() {
+        if std::mem::take(&mut u.skip_untap) || u.cage().is_some() {
             return;
         }
         let id = u.id;

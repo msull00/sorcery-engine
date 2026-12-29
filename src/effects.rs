@@ -880,11 +880,9 @@ pub fn grant_ward(state: &mut GameState, unit_id: u16) {
 }
 
 pub fn untap_unit(state: &mut GameState, unit_id: u16) {
-    let blocks = state.minion_untap_blocks();
     if let Some(i) = state.unit_index(unit_id)
         && !state.units[i].marked_for_death
         && state.units[i].death_request.is_none()
-        && (state.units[i].is_avatar || (i < 64 && blocks & (1u64 << i) == 0))
     {
         state.untap_at(i);
     }
@@ -1579,11 +1577,8 @@ pub(crate) fn apply_hook_instruction<const TRACE: bool>(
             }
         }
         EffectOp::UntapUnit { target } => {
-            let blocks = state.minion_untap_blocks();
             for id in collect_targets(state, ctx, target) {
-                if let Some(idx) = state.unit_index(id)
-                    && (state.units[idx].is_avatar || blocks & (1u64 << idx) == 0)
-                {
+                if let Some(idx) = state.unit_index(id) {
                     state.untap_at(idx);
                 }
             }

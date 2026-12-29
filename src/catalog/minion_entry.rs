@@ -624,10 +624,7 @@ pub(crate) fn on_unit_died(state: &mut GameState, dead: &Unit, killer: Option<u1
         && !killer.is_disabled()
         && killer.card.minion_entry_rule() == Some(MinionEntryRule::UntapOnAttackKill)
     {
-        let blocked = index < 64 && state.minion_untap_blocks() & (1u64 << index) != 0;
-        if !blocked {
-            state.untap_at(index);
-        }
+        state.untap_at(index);
     }
 }
 

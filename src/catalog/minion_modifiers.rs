@@ -226,10 +226,7 @@ pub(crate) fn on_strike_finish(state: &mut GameState, source_id: u16, target_id:
                 && !source.silenced
                 && !source.is_disabled()
             {
-                let blocks = state.minion_untap_blocks();
-                if s_idx < 64 && blocks & (1u64 << s_idx) == 0 {
-                    state.untap_at(s_idx);
-                }
+                state.untap_at(s_idx);
             }
         }
     }

@@ -249,3 +249,34 @@ fn the_opponents_non_fire_combat_cast_does_not_untap_your_manticore() {
     assert!(!end_trigger(&trace));
     assert!(tapped(&state, manticore));
 }
+
+#[test]
+fn rhitta_gawr_stops_panorama_manticore_and_lash_from_untapping_a_minion() {
+    let registry = StaticScriptRegistry::build();
+    for rhitta in [false, true] {
+        let (mut state, manticore) = realm();
+        if rhitta {
+            unit(&mut state, "Rhitta Gawr of Snowdonia", 0, 8);
+        }
+        state.players[0].hand = vec![card("Common Cottagers")];
+        let cottagers = Action::CastMinion { hand_idx: 0, sq: 7, region: Region::Surface };
+        play(&mut state, 0, cottagers, &registry);
+        play(&mut state, 0, Action::EndTurn, &registry);
+        assert_eq!(tapped(&state, manticore), rhitta, "end of turn, Rhitta Gawr: {rhitta}");
+
+        let (mut state, manticore) = realm();
+        if rhitta {
+            unit(&mut state, "Rhitta Gawr of Snowdonia", 0, 8);
+        }
+        state.gain_mana(0, 3);
+        state.players[0].hand = vec![card("Lash")];
+        let caster_id = state.players[0].avatar_unit_id;
+        play(
+            &mut state,
+            0,
+            Action::CastMagic { hand_idx: 0, caster_id, target_sq: None, target_unit: Some(manticore) },
+            &registry,
+        );
+        assert_eq!(tapped(&state, manticore), rhitta, "Lash, Rhitta Gawr: {rhitta}");
+    }
+}

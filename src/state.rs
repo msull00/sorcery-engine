@@ -2185,16 +2185,15 @@ impl GameState {
         th
     }
 
-    pub(crate) fn minion_untap_blocks(&self) -> u64 {
-        let mut blockers = self.units.iter().enumerate().filter(|(_, unit)| {
-            !unit.is_avatar && !unit.is_disabled() && !unit.silenced
-                && matches!(unit.card.unit_trait(), Some(crate::generated_rule_permissions::UnitTrait::PreventMinionUntap { .. }))
-        });
-        match blockers.next() {
-            None => 0,
-            Some((index, unit)) if blockers.next().is_none() && matches!(unit.card.unit_trait(), Some(crate::generated_rule_permissions::UnitTrait::PreventMinionUntap { exclude_source:true })) => !(1u64 << index),
-            Some(_) => u64::MAX,
-        }
+    /// Another minion's "can't untap" wins over anything that would untap this one.
+    pub(crate) fn untap_blocked(&self, index: usize) -> bool {
+        use crate::generated_rule_permissions::UnitTrait;
+        !self.units[index].is_avatar
+            && self.units.iter().enumerate().any(|(at, unit)| {
+                !unit.is_avatar && !unit.is_disabled() && !unit.silenced
+                    && matches!(unit.card.unit_trait(),
+                        Some(UnitTrait::PreventMinionUntap { exclude_source }) if at != index || !exclude_source)
+            })
     }
 
     pub(crate) fn can_cast_spells(&self, player: PlayerId, caster: &Unit) -> bool {

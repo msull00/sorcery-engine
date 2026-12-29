@@ -330,7 +330,6 @@ pub(crate) fn on_fight(state: &mut GameState, id: u16) {
     state.units[index].turn_actions |= Unit::FOUGHT;
     if !unit.silenced && !unit.is_disabled()
         && unit.card.minion_passive() == Some(crate::sites::rules::MinionPassive::UntapOnFirstFightEachTurn)
-        && index < 64 && state.minion_untap_blocks() & (1u64 << index) == 0
     {
         state.untap_at(index);
     }
