@@ -119,9 +119,10 @@ fn entry_blockers(
     })
 }
 
-pub(crate) fn artifact_summon_bans(state: &GameState, card: CardId, region: Region) -> u32 {
+/// `summoner` matters because Corruptor adds types to its player's cards everywhere.
+pub(crate) fn artifact_summon_bans(state: &GameState, summoner: Option<PlayerId>, card: CardId, region: Region) -> u32 {
     let airborne = card.def().keywords.has(Keywords::AIRBORNE);
-    entry_blockers(state, airborne, || state.intrinsically_evil_card(card))
+    entry_blockers(state, airborne, || summoner.map_or_else(|| state.intrinsically_evil_card(card), |player| state.evil_in_hand(player, card)))
         .filter(|artifact| artifact.region == region)
         .fold(0, |mask, artifact| mask | bit(artifact.sq))
 }

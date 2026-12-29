@@ -1,4 +1,4 @@
-use crate::cards::{CardType, Elements, Keywords, Thresholds};
+use crate::cards::{CardType, Elements, Thresholds};
 use crate::catalog::area_effects::Grid;
 use crate::catalog::damage_allocation::{Reach, grid_hits};
 use crate::catalog::minion_conditions::{
@@ -228,7 +228,7 @@ pub(crate) fn choices_for(
                     && target.tapped
                     && target.region == unit.region
                     && (adj & bit(target.sq)) != 0
-                    && state.unit_keywords(target).has(Keywords::EVIL)
+                    && state.treats_as_evil(target, unit.controller)
                 {
                     add(None, Some(target.id));
                 }

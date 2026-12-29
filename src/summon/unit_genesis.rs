@@ -79,15 +79,14 @@ pub(crate) fn apply_rule(state: &mut GameState, ctx: &EffectCtx, rule: UnitGenes
                     .filter(|u| {
                         !u.is_avatar
                             && u.controller == player
-                            && state.unit_keywords(u).has(Keywords::EVIL)
+                            && state.treats_as_evil(u, ctx.controller)
                     })
                     .count();
                 let in_cemetery = if include_cemetery {
                     state.controlled_cemetery(player)
                         .iter()
                         .filter(|c| {
-                            c.def().cast_type() == CardType::Minion
-                                && c.def().keywords.has(Keywords::EVIL)
+                            c.def().cast_type() == CardType::Minion && state.evil_in_hand(player, **c)
                         })
                         .count()
                 } else {

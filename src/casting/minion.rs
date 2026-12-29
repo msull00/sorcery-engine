@@ -27,7 +27,7 @@ pub(crate) fn effect_locations(
     REGIONS.map(|region| {
         let allowed = terrain.locations(region)
             & restrictions[region as usize]
-            & !crate::catalog::artifacts_avatars::artifact_summon_bans(state, card, region);
+            & !crate::catalog::artifacts_avatars::artifact_summon_bans(state, Some(player), card, region);
         if crate::ecs::geometry::Footprint::for_entry(card).is_none() {
             return allowed;
         }

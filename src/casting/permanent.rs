@@ -320,7 +320,7 @@ fn top_cast_artifacts(state: &GameState, player: PlayerId) -> impl Iterator<Item
 }
 
 pub(crate) fn revealed_spellbook_top(state:&GameState,player:PlayerId)->Option<CardId>{
-    permission::public_sources(state,None).next()?;
+    permission::public_sources(state,player,None).next()?;
     state.players[player as usize].spellbook.last().copied()
 }
 
@@ -337,9 +337,9 @@ pub(crate) fn artifact_top_look(state: &GameState, player: PlayerId) -> Option<C
     state.players[usize::from(player)].spellbook.last().copied()
 }
 
-fn source_allows_target(state: &GameState, source: CastSource, target: CastTarget) -> bool {
+fn source_allows_target(state: &GameState, player: PlayerId, source: CastSource, target: CastTarget) -> bool {
     match source {
-        CastSource::SpellbookTop(TopCast::Card(card)) => permission::top_minion_here(state,card,target),
+        CastSource::SpellbookTop(TopCast::Card(card)) => permission::top_minion_here(state,player,card,target),
         CastSource::SpellbookTop(TopCast::AtArtifact { artifact_id: id }) => artifact_location(state, id).is_some_and(|at| matches!(target, CastTarget::Minion { dest, .. } if dest == at)),
         _ => true,
     }
@@ -467,7 +467,7 @@ pub(crate) fn offer_alternatives<R: ScriptRegistry>(
     }
     let casters = minion_cast::hand_casters(state, player);
     if state.phase==crate::state::Phase::Main && let Some(card)=revealed_spellbook_top(state,player)
-        && permission::public_sources(state,Some(card)).next().is_some() {
+        && permission::public_sources(state,player,Some(card)).next().is_some() {
         for caster in casters.iter().map(|u|u.id).chain(state.artifacts.iter().filter(|a|artifact_caster(state,player,a.id,card).is_some()).map(|a|a.id)) {
             offer_permanent(state,player,card,CastSource::SpellbookTop(TopCast::Card(card)),caster,out);
         }
@@ -649,7 +649,7 @@ fn offer_alternate_from(
             true,
             Some(price),
             |target| {
-                if source_allows_target(state, source, target) {
+                if source_allows_target(state, player, source, target) {
                     out.push(Action::cast(source, caster_id, origin, target));
                 }
             },
@@ -705,7 +705,7 @@ fn offer_permanent_from(
         offer: Some(source),
     };
     let mut push = |target| {
-        if !source_allows_target(state, source, target) {
+        if !source_allows_target(state, player, source, target) {
             return;
         }
         out.push(

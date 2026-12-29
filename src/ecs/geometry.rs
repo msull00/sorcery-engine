@@ -885,7 +885,7 @@ pub(crate) fn settle_void_occupants(state: &mut GameState) {
 
 pub(crate) fn can_summon_at(state: &GameState, card: CardId, at: Loc) -> bool {
     let Some(footprint) = Footprint::for_entry(card) else {
-        return crate::catalog::artifacts_avatars::artifact_summon_bans(state, card, at.region) & bit(at.sq) == 0;
+        return crate::catalog::artifacts_avatars::artifact_summon_bans(state, None, card, at.region) & bit(at.sq) == 0;
     };
     let terrain = state.terrain_masks();
     if !fits(at.sq, Some(footprint), terrain.wrap) {
@@ -908,7 +908,7 @@ pub(crate) fn can_summon_at(state: &GameState, card: CardId, at: Loc) -> bool {
         allowed &= !entry_bans;
     }
     occupied & (allowed & !summon_bans) == occupied
-        && crate::catalog::artifacts_avatars::artifact_summon_bans(state, card, at.region) & occupied == 0
+        && crate::catalog::artifacts_avatars::artifact_summon_bans(state, None, card, at.region) & occupied == 0
 }
 
 pub(crate) fn summon_anchors(

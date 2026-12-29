@@ -66,18 +66,19 @@ pub(crate) fn top_reader(state: &GameState, player: PlayerId, unit: &crate::stat
             .any(|card| matches!(card.top_access(), Some(ReadOwnMagic {include_start}) if state.phase == crate::state::Phase::Main || (include_start && state.phase == crate::state::Phase::Start)))
 }
 
-pub(super) fn public_sources(state: &GameState, candidate: Option<CardId>) -> impl Iterator<Item = &crate::state::Unit> {
+pub(super) fn public_sources(state: &GameState, player: PlayerId, candidate: Option<CardId>) -> impl Iterator<Item = &crate::state::Unit> {
     state.units.iter().filter(move |u| {
         !u.silenced
             && !u.is_disabled()
             && !u.marked_for_death
             && crate::abilities_layer::cards(state, u)
                 .into_iter()
-                .any(|card| matches!(card.top_access(), Some(RevealMinionsHere {evil_only}) if !evil_only || candidate.is_none_or(|c| c.def().keywords.has(crate::cards::Keywords::EVIL))))
+                .any(|card| matches!(card.top_access(), Some(RevealMinionsHere {evil_only}) if !evil_only || candidate.is_none_or(|c| state.evil_in_hand(player, c))))
     })
 }
 pub(super) fn top_minion_here(
     state: &GameState,
+    player: PlayerId,
     card: CardId,
     target: crate::engine::CastTarget,
 ) -> bool {
@@ -85,7 +86,7 @@ pub(super) fn top_minion_here(
         return false;
     };
     card.def().cast_type() == CardType::Minion
-        && public_sources(state, Some(card)).any(|u| crate::ecs::geometry::occupies(state, u, dest))
+        && public_sources(state, player, Some(card)).any(|u| crate::ecs::geometry::occupies(state, u, dest))
 }
 impl Declaration {
     pub(super) fn card(
@@ -156,7 +157,7 @@ impl Declaration {
                     .is_some();
                 if state.phase != crate::state::Phase::Main
                     || state.active_player != player
-                    || !(magic || top_minion_here(state, expected, self.target))
+                    || !(magic || top_minion_here(state, player, expected, self.target))
                 {
                     return Err("spellbook cast unavailable");
                 }
@@ -165,7 +166,7 @@ impl Declaration {
             CastSource::SpellbookTop(TopCast::AtArtifact { artifact_id: id }) => {
                 if state.phase != crate::state::Phase::Main
                     || !top_cast_artifacts(state, player).any(|artifact| artifact.id == id)
-                    || !source_allows_target(state, self.source, self.target)
+                    || !source_allows_target(state, player, self.source, self.target)
                 {
                     return Err("cast the top card at the granting artifact in your main phase");
                 }

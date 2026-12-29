@@ -74,7 +74,7 @@ pub(crate) fn aura_summon_sites(state: &GameState, player: PlayerId, card: CardI
         return 0;
     }
     let elements = card.def().elements;
-    let is_evil = state.intrinsically_evil_card(card);
+    let is_evil = state.evil_in_hand(player, card);
     let mut extra = 0u32;
     for aura in &state.auras {
         if forms::aura_is_silenced(state, aura) || forms::aura_controller(state, aura) != player {
