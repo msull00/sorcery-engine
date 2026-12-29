@@ -361,8 +361,13 @@ pub(crate) fn on_unit_summoned(state: &mut GameState, unit_id: u16) {
 }
 
 pub(crate) fn on_card_played_for_throne(state: &mut GameState, player: PlayerId, card: CardId) {
-    let Some(cost) = card.def().cost else {
-        return;
+    // Playing a site costs 0 (FAQ).
+    let cost = match card.def() {
+        def if def.card_type == CardType::Site => 0,
+        def => match def.cost {
+            Some(cost) => cost,
+            None => return,
+        },
     };
     for index in 0..state.artifacts.len() {
         let item = &state.artifacts[index];

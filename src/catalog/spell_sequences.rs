@@ -1587,6 +1587,7 @@ fn step_ops<const TRACE: bool, R: ScriptRegistry>(
             let site = crate::state::Site::played(card, player, at.sq);
             crate::sites::play::take_site_from_hand(seat, usize::from(index), &site);
             crate::sites::play::install_site::<TRACE, R>(state, site, false, registry, trace);
+            crate::catalog::equipment_rules::on_card_played_for_throne(state, player, card);
             Flow::Again
         }
     }

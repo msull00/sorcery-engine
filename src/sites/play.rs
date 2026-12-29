@@ -1172,6 +1172,7 @@ fn place_site<const TRACE: bool, R: ScriptRegistry>(
     trace: &mut Vec<TraceHit>,
 ) {
     install_site::<TRACE, R>(state, site, false, registry, trace);
+    crate::catalog::equipment_rules::on_card_played_for_throne(state, site.owner, site.physical_card());
 }
 
 pub(crate) fn replace_site<const TRACE: bool, R: ScriptRegistry>(

@@ -259,6 +259,7 @@ pub(crate) fn play_site<const TRACE: bool, R: ScriptRegistry>(
         shift.apply::<TRACE>(state, player, trace);
     }
     crate::sites::play::install_site::<TRACE, R>(state, site, false, registry, trace);
+    crate::catalog::equipment_rules::on_card_played_for_throne(state, player, card);
 }
 
 fn do_site_action<const TRACE: bool, R: ScriptRegistry>(
