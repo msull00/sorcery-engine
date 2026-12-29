@@ -159,27 +159,14 @@ pub(crate) fn cast_cost_override(
     None
 }
 
-pub(crate) fn cast_site_override(
-    state: &GameState,
-    card: CardId,
-    terrain: &TerrainMasks,
-) -> Option<u32> {
+/// "May be cast to any Elite or Unique site": sites added to the player's usual ones.
+pub(crate) fn elite_or_unique_cast_sites(state: &GameState, card: CardId) -> u32 {
     if card.minion_condition() != Some(crate::sites::rules::MinionCondition::CastEliteOrUniqueDiesIfLeaves) {
-        return None;
+        return 0;
     }
-    let mut sites = terrain.land | terrain.water;
-    let mut out = 0u32;
-    while sites != 0 {
-        let sq = sites.trailing_zeros() as u8;
-        sites &= sites - 1;
-        if let Some(site) = state.sites[usize::from(sq)]
-            && !site.is_rubble
-            && matches!(site.card.def().rarity, Rarity::Elite | Rarity::Unique)
-        {
-            out |= bit(sq);
-        }
-    }
-    Some(out)
+    state.sites.iter().flatten()
+        .filter(|site| !site.is_rubble && matches!(site.card.def().rarity, Rarity::Elite | Rarity::Unique))
+        .fold(0, |mask, site| mask | bit(site.sq))
 }
 
 pub(crate) fn record_castle_haunt_summon(state: &mut GameState, unit_id: u16, sq: u8) {

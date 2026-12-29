@@ -143,9 +143,6 @@ pub(crate) fn locations(
     {
         return [legal[Region::Surface as usize] & override_sites, 0, 0, 0];
     }
-    if let Some(override_sites) = crate::catalog::minion_conditions::cast_site_override(state, card, terrain) {
-        return [legal[Region::Surface as usize] & override_sites, 0, 0, 0];
-    }
     let edge_row = |y| bit(sq_of(0, y)) | bit(sq_of(GRID_W - 1, y));
     let mut squares = u32::MAX;
     if card.cast_to_outer_columns() {
@@ -170,7 +167,8 @@ pub(crate) fn locations(
         | crate::catalog::sites_auras::site_cast_locations(state, card)
         | crate::catalog::site_modifiers::site_cast_locations(state, player, card)
         | crate::catalog::minion_restrictions::extra_cast_sites(state, player)
-        | crate::catalog::minion_modifiers::enemy_free_cast_sites(state, player, card);
+        | crate::catalog::minion_modifiers::enemy_free_cast_sites(state, player, card)
+        | crate::catalog::minion_conditions::elite_or_unique_cast_sites(state, card);
     let blocked_sites = crate::catalog::minion_restrictions::blocked_cast_sites(state, player);
     let areas = REGIONS.map(|region| {
         if let Some(anchors) = crate::ecs::geometry::summon_anchors(state, card, player, region) {

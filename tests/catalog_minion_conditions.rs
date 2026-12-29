@@ -448,6 +448,21 @@ fn haast_eagle_carries_only_weaker_allied_minion() {
 }
 
 #[test]
+fn castle_haunt_may_also_be_cast_to_its_players_ordinary_sites() {
+    let mut state = realm();
+    state.sites[10] = Some(Site::played(card("Observatory"), 1, 10));
+    state.sites[11] = Some(Site::played(card("Valley"), 1, 11));
+    state.sites[5] = Some(Site::played(card("Valley"), 0, 5));
+    state.players[0].hand.push(card("Castle Haunt"));
+    let hand_idx = (state.players[0].hand.len() - 1) as u8;
+    let offered = actions_for(&state, 0);
+    let to = |sq| offered.contains(&Action::CastMinion { hand_idx, sq, region: Region::Surface });
+    assert!(to(5), "its player's site, as for any minion");
+    assert!(to(10), "an enemy Elite site");
+    assert!(!to(11), "an enemy Ordinary site");
+}
+
+#[test]
 fn castle_haunt_casts_to_elite_site_and_dies_if_it_leaves() {
     let mut state = realm();
     // sq 19 is Valley (Ordinary), sq 10 is Elite
