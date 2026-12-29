@@ -281,7 +281,7 @@ pub(crate) fn run_resolve<const TRACE: bool, R: ScriptRegistry>(
                     && state.unit_attack(u) <= max_power
             });
             for &id in &targets {
-                banish_minion(state, id, true);
+                banish_minion(state, id, false);
             }
         }
         UnitRuleAbility::MoveToAdjacentWaterSite => {

@@ -273,7 +273,7 @@ pub(crate) fn banish_yog_without_voids(state: &mut GameState) {
         .map(|unit| unit.id)
         .collect();
     for id in doomed {
-        crate::effects::banish_minion(state, id, true);
+        crate::effects::banish_minion(state, id, false);
     }
 }
 

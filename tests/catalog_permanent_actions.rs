@@ -1265,3 +1265,33 @@ fn battlefield_charges_for_its_last_remaining_choice_and_never_overdraws_mana() 
         }
     }
 }
+
+#[test]
+fn a_minion_banished_by_the_void_drops_what_it_carries() {
+    // It walks onto The Void, or its site leaves.
+    for walks in [true, false] {
+        let mut state = full_realm();
+        let steed = put(&mut state, "War Horse", 0, 6, Region::Surface);
+        let hounds = put(&mut state, "Hounds of Ondaros", 0, 6, Region::Surface);
+        unit_mut(&mut state, hounds).carried_by = Some(steed);
+        let lance = put_artifact(&mut state, "Lance", 0, 6, Region::Surface);
+        state.artifacts.iter_mut().for_each(|item| item.carried_by = Some(steed));
+        let at = if walks {
+            state.sites[7] = Some(Site::played(card("The Void"), 0, 7));
+            let dest = Loc { sq: 7, region: Region::Surface };
+            act(&mut state, 0, Action::MoveUnit { unit_id: steed, dest });
+            dest
+        } else {
+            state.sites[6] = None;
+            state.units.iter_mut().filter(|unit| unit.sq == 6).for_each(|unit| unit.region = Region::Void);
+            state.artifacts.iter_mut().for_each(|item| item.region = Region::Void);
+            settle(&mut state);
+            Loc { sq: 6, region: Region::Void }
+        };
+        assert_eq!(state.players[0].banished.as_slice(), [card("War Horse")], "{walks}");
+        let lance = state.artifacts.iter().find(|item| item.id == lance).expect("it drops");
+        assert_eq!((lance.sq, lance.region, lance.carried_by), (at.sq, at.region, None));
+        let hounds = unit(&state, hounds);
+        assert_eq!((hounds.sq, hounds.region, hounds.carried_by), (at.sq, at.region, None));
+    }
+}

@@ -681,7 +681,8 @@ fn cloud_city_flies_with_normal_occupants_and_banishes_the_stranded_giant() {
     }
     assert!(state.unit_index(giant).is_none());
     assert!(state.players[0].banished.contains(&card("Mountain Giant")));
-    assert!(state.players[0].banished.contains(&card("Fail-not Bow")));
+    let bow = state.artifacts.iter().find(|item| item.card == card("Fail-not Bow")).unwrap();
+    assert_eq!((bow.sq, bow.region, bow.carried_by), (6, Region::Void, None));
     assert_eq!(state.auras[0].sq_mask, aura_mask);
     let item = state.artifacts[0];
     assert_eq!(

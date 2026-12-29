@@ -1060,7 +1060,7 @@ fn hit<const TRACE: bool, R: ScriptRegistry>(
         if let Some(index) = state.unit_index(id).filter(|&index| !state.units[index].is_avatar) {
             if state.treats_as_evil(&state.units[index], spell.player) {
                 if let Ok(uid) = id.try_into() {
-                    let _ = crate::ecs::lifecycle::banish_unit(state, uid, true);
+                    let _ = crate::ecs::lifecycle::banish_unit(state, uid, false);
                 }
             } else {
                 state.grant_ward_at(index);

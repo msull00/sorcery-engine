@@ -855,7 +855,7 @@ pub(crate) fn banish_void_entry(state: &mut GameState, id: u16, entered: u32) ->
     {
         return false;
     }
-    crate::effects::banish_minion(state, id, true);
+    crate::effects::banish_minion(state, id, false);
     true
 }
 
@@ -878,7 +878,7 @@ pub(crate) fn settle_void_occupants(state: &mut GameState) {
                 .unit_keywords(&state.units[index])
                 .has(Keywords::VOIDWALK)
         {
-            crate::effects::banish_minion(state, id, true);
+            crate::effects::banish_minion(state, id, false);
         }
     }
 }

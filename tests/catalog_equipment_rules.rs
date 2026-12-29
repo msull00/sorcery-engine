@@ -621,6 +621,7 @@ fn holy_water_hits_the_first_unit_and_the_thrower_picks_among_several() {
     let water = put_artifact(&mut state, "Holy Water", 0, 5, Some(foot));
     let ally = put(&mut state, "Foot Soldier", 0, 7, Region::Surface);
     let demon = put(&mut state, "Lesser Blood Demon", 1, 7, Region::Surface);
+    let sword = put_artifact(&mut state, "Lance", 1, 7, Some(demon));
 
     // An Avatar stops the projectile, and Holy Water does nothing to it.
     let mut blocked = state.clone();
@@ -636,7 +637,9 @@ fn holy_water_hits_the_first_unit_and_the_thrower_picks_among_several() {
     assert!(unit(&warded, ally).ward && warded.unit_index(demon).is_some());
     act(&mut state, 0, Action::ChooseProjectileHit { unit_id: demon });
     assert!(!unit(&state, ally).ward && state.unit_index(demon).is_none());
-    assert!(state.players[1].banished.contains(&card("Lesser Blood Demon")));
+    assert_eq!(state.players[1].banished.as_slice(), [card("Lesser Blood Demon")]);
+    let sword = state.artifacts.iter().find(|item| item.id == sword).expect("it drops");
+    assert_eq!((sword.sq, sword.carried_by), (7, None));
 }
 
 fn check(state: &mut GameState) {
