@@ -497,8 +497,11 @@ impl GameState {
                 && !u.suppress_disables
             {
                 let unit = &mut self.units[index];
-                unit.ongoing_silence = !unit.silenced;
-                unit.silenced = true;
+                // An Avatar can't be silenced by an effect that doesn't name Avatars.
+                if !unit.is_avatar {
+                    unit.ongoing_silence = !unit.silenced;
+                    unit.silenced = true;
+                }
                 // Existing marks survive silence. A bearer that can't be modified can't have them.
                 if locked {
                     unit.ward = false;

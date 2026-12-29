@@ -603,6 +603,31 @@ fn holy_water_hits_the_first_unit_and_the_thrower_picks_among_several() {
     assert!(state.players[1].banished.contains(&card("Lesser Blood Demon")));
 }
 
+fn check(state: &mut GameState) {
+    sorcery_engine::engine::check_state_based_with::<false, _>(state, &StaticScriptRegistry::build(), &mut Vec::new());
+}
+
+#[test]
+fn an_avatar_bearing_tabula_rasa_or_a_muzzle_is_not_silenced() {
+    for name in ["Tabula Rasa", "Magnetic Muzzle"] {
+        let mut state = realm();
+        state.players[0].hand.push(card("Valley"));
+        state.sites[1] = None;
+        let avatar = state.players[0].avatar_unit_id;
+        put_artifact(&mut state, name, 0, 0, Some(avatar));
+        check(&mut state);
+        assert!(!unit(&state, avatar).silenced, "{name}");
+        assert!(
+            state.actions(0).iter().any(|action| matches!(action, Action::AvatarPlaySite { .. })),
+            "{name} leaves an Avatar its abilities"
+        );
+        let foot = put(&mut state, "Foot Soldier", 0, 5, Region::Surface);
+        put_artifact(&mut state, name, 0, 5, Some(foot));
+        check(&mut state);
+        assert!(unit(&state, foot).silenced, "{name}");
+    }
+}
+
 #[test]
 fn love_potion_steals_enemy_minion_until_bearer_leaves_realm() {
     let mut state = realm();
