@@ -119,8 +119,8 @@ impl TargetSpec {
             Self::EvilMinion => {
                 for unit in &state.units {
                     if !unit.is_avatar && state.treats_as_evil(unit, caster.controller)
-                        && state.can_see_unit(caster, unit)
-                        && !state.unit_protected_from_magic(unit)
+                        // Begone! chooses without targeting, so Stealth and "can't be targeted" don't stop it.
+                        && !state.unit_protected_from_non_unit(unit)
                     {
                         add(None, Some(unit.id));
                     }

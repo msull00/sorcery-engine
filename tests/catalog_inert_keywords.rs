@@ -209,6 +209,26 @@ fn ir_begone_banishes_evil_minion_anywhere() {
 }
 
 #[test]
+fn begone_banishes_evil_that_cannot_be_targeted() {
+    let registry = StaticScriptRegistry::build();
+    for (name, stealth) in [("Failed Mutation", false), ("Greater Blood Demon", true)] {
+        let mut state = realm();
+        state.sites[0] = Some(Site::played(card("Avalon"), 0, 0));
+        state.sites[19] = Some(Site::played(card("Valley"), 1, 19));
+        let evil = summon_token_at(&mut state, name, 1, 19, Region::Surface).unwrap();
+        let slot = state.unit_index(evil).unwrap();
+        state.units[slot].stealth = stealth;
+        let caster_id = state.players[0].avatar_unit_id;
+        state.gain_mana(0, 3);
+        state.players[0].hand = vec![card("Begone!")];
+        let banish = Action::CastMagic { hand_idx: 0, caster_id, target_sq: None, target_unit: Some(evil) };
+        assert!(expand_actions_with(&state, 0, &registry).contains(&banish), "{name}");
+        apply_action_with::<false, _>(&mut state, 0, banish, &registry, &mut Vec::new()).unwrap();
+        assert_eq!(state.players[1].banished, vec![card(name)]);
+    }
+}
+
+#[test]
 fn ir_chart_tithe_and_research_draw_cards() {
     let registry = StaticScriptRegistry::build();
     for (spell, is_atlas, count) in [
