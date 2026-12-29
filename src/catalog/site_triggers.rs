@@ -683,7 +683,7 @@ pub(crate) fn filter_reachability(
         let astral = astral_alcazar_void_squares(state, from);
         if from.region == Region::Void {
             masks[Region::Surface as usize] |= astral;
-        } else {
+        } else if !unit.is_avatar {
             masks[Region::Void as usize] |= astral;
         }
         masks[Region::Underground as usize] |= secret_tunnel_squares(state, unit);

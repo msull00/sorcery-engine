@@ -404,6 +404,16 @@ fn movement_and_combat_sites_alcazar_fence_wall_pass_tunnel_updraft_dread() {
     assert_eq!(state.units[state.unit_index(u).unwrap()].sq, 14);
     assert_eq!(state.units[state.unit_index(u).unwrap()].region, Region::Void);
 
+    // "An avatar may never enter the void" (Codex, Voidwalk), so it can't use the link.
+    let mut state = realm();
+    state.sites[2] = Some(Site::played(card("Astral Alcazar"), 0, 2));
+    state.sites[14] = None;
+    let avatar = state.players[0].avatar_unit_id;
+    let slot = state.unit_index(avatar).unwrap();
+    state.units[slot].sq = 2;
+    let into_void = |action: &Action| matches!(action, Action::MoveUnit { dest: Loc { region: Region::Void, .. }, .. });
+    assert!(!expand_actions_with(&state, 0, &registry).iter().any(into_void));
+
     // Endless Fence: minions can't enter this span of land from void
     let mut state = realm();
     state.sites[2] = Some(Site::played(card("Endless Fence"), 0, 2));
