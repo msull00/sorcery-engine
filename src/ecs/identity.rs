@@ -2,7 +2,7 @@
 
 use crate::cards::{CardId, CardType, Keywords, Thresholds};
 use crate::ecs::access::{AccessPayload, AccessPrompt};
-use crate::ecs::geometry::{Footprint, locations, regions_at};
+use crate::ecs::geometry::{self, Footprint, locations, regions_at};
 use crate::ecs::lifecycle::{ArtifactTransform, NewEntity, SpawnPlan};
 use crate::effects::{ScriptRegistry, TraceHit};
 use crate::engine::{Action, check_state_based_with};
@@ -58,6 +58,11 @@ fn commit_transform(state: &mut GameState, index: usize, transform: TransformLoc
     let TransformLocation { form, new_owner, .. } = transform;
     let old = state.units[index];
     let physical = old.physical_card();
+    // Megamoeba occupies all locations it has ever occupied, and transforming keeps the same minion.
+    let mut occupied = [0; 2];
+    for at in geometry::locations(state, &old).filter(|&at| at != dest) {
+        occupied[usize::from(!matches!(at.region, Region::Surface | Region::Void))] |= bit(at.sq);
+    }
     let old_is_token = state.unit_is_token(&old);
     crate::ecs::forms::remove_aura_form(state, old.id);
     state.forget_copied_token(old.id);
@@ -76,6 +81,11 @@ fn commit_transform(state: &mut GameState, index: usize, transform: TransformLoc
     unit.inherited = None;
     unit.cast_effect = None;
     unit.footprint = Footprint::for_entry(form);
+    if let Some(Footprint::Expanding { .. }) = unit.footprint
+        && geometry::expands(unit)
+    {
+        unit.footprint = Some(Footprint::Expanding { above: occupied[0], below: occupied[1] });
+    }
     if (old.sq, old.region) != (dest.sq, dest.region) {
         unit.sq = dest.sq;
         unit.region = dest.region;

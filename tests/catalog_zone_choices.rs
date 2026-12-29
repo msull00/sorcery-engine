@@ -960,9 +960,9 @@ fn a_minion_that_becomes_jormungand_drops_what_is_not_on_an_outer_square() {
     }
 }
 
-// The new form has 1 location, so it can't hold what was on another part.
+// "It occupies all locations it has ever occupied." The Giant becomes the Megamoeba, so it was there already.
 #[test]
-fn a_giant_that_becomes_megamoeba_drops_what_it_no_longer_reaches() {
+fn a_giant_that_becomes_megamoeba_keeps_its_locations() {
     let mut state = realm("Shapeshift");
     let giant = spawn(&mut state, "Mountain Giant", 0, 12);
     sorcery_engine::effects::conjure_artifact_for(&mut state, "Bull Whip", 0, 18, Region::Surface, Some(giant));
@@ -970,8 +970,13 @@ fn a_giant_that_becomes_megamoeba_drops_what_it_no_longer_reaches() {
     cast(&mut state);
     choose(&mut state, 0, pull(giant));
     choose(&mut state, 0, name("Megamoeba"));
-    assert_eq!(state.units[state.unit_index(giant).unwrap()].card, card("Megamoeba"));
-    assert_eq!((state.artifacts[0].sq, state.artifacts[0].carried_by), (18, None));
+    let unit = &state.units[state.unit_index(giant).unwrap()];
+    assert_eq!(unit.card, card("Megamoeba"));
+    let mut squares: Vec<u8> = sorcery_engine::ecs::geometry::locations(&state, unit).map(|at| at.sq).collect();
+    squares.sort_unstable();
+    assert_eq!(squares, [12, 13, 17, 18]);
+    assert_eq!(state.unit_power(unit), 4);
+    assert_eq!((state.artifacts[0].sq, state.artifacts[0].carried_by), (18, Some(giant)));
 }
 
 #[test]
