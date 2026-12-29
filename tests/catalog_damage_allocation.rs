@@ -537,6 +537,30 @@ fn polar_shift_raises_an_artifact_carried_in_the_void_with_its_carrier() {
     assert_eq!(state.units[state.unit_index(avatar).unwrap()].region, Region::Surface);
 }
 
+// "All units, even the really big ones, can carry artifacts" (Codex, Oversized Units Carrying Artifacts). FAQ: Polar Shift
+// moves "sites and normal sized cards on them", so the Giant and the Hook stay, now partly over a void.
+#[test]
+fn polar_shift_leaves_an_oversized_unit_and_its_artifact_over_the_new_void() {
+    for name in ["Mountain Giant", "Jormungand"] {
+        let mut state = realm("Polar Shift");
+        // South leaves a void on 12, above the Giant's top left part, or on 17, part of the ring.
+        let (empty, void, at) = if name == "Jormungand" { (2, 17, 0) } else { (17, 12, 7) };
+        state.sites[empty] = None;
+        let giant = spawn(&mut state, name, 0, at);
+        sorcery_engine::effects::conjure_artifact_for(&mut state, "Meat Hook", 0, void, Region::Surface, Some(giant));
+        cast(&mut state, None, None);
+        choose(&mut state, direction(CardinalDirection::South));
+        assert!(state.sites[usize::from(void)].is_none());
+if name == "Mountain Giant" {
+            // "Whether in whole or in part" (rulebook, The Void), a minion there is banished, with what it carries.
+            assert!(state.unit_index(giant).is_none() && state.artifacts.is_empty());
+            continue;
+        }
+        let hook = state.artifacts.iter().find(|artifact| artifact.card == card_by_name("Meat Hook").unwrap()).unwrap();
+        assert_eq!((hook.sq, hook.region), (void, Region::Void), "{name}");
+    }
+}
+
 #[test]
 fn snowball_rolls_up_every_other_unit_on_its_path_and_damages_them_by_its_size() {
     let mut state = realm("Snowball");

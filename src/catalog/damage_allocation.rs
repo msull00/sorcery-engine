@@ -948,14 +948,25 @@ fn shift_realm<const TRACE: bool>(
     }
     crate::movement::site::shift_occupants(state, &destinations, None, None);
     // Cards in the void stay put; a site arriving above them puts them on its surface.
-    for unit in &mut state.units {
+    // Oversized units stay put too; a site leaving puts that part, and what it carries, in the void.
+    for index in 0..state.units.len() {
+        let unit = state.units[index];
         if unit.region == Region::Void && filled & bit(unit.sq) != 0 {
-            unit.region = Region::Surface;
+            state.units[index].region = Region::Surface;
+        } else if !has_site(state, unit.sq) {
+            state.units[index].region = Region::Void;
         }
     }
-    for artifact in &mut state.artifacts {
-        if artifact.region == Region::Void && filled & bit(artifact.sq) != 0 {
-            artifact.region = Region::Surface;
+    for index in 0..state.artifacts.len() {
+        let artifact = state.artifacts[index];
+        let sited = has_site(state, artifact.sq);
+        if (artifact.region == Region::Void && filled & bit(artifact.sq) != 0) || (artifact.region != Region::Void && !sited) {
+            let carrier = artifact.carried_by.and_then(|id| state.live_unit(id));
+            state.artifacts[index].region = match carrier {
+                Some(carrier) if !geometry::expands(&carrier) => geometry::cargo_region(state, &carrier, artifact.sq),
+                _ if sited => Region::Surface,
+                _ => Region::Void,
+            };
         }
     }
     crate::sites::rules::resolve_vindictive::<TRACE>(state, actor, &reactions, 3, HookKind::SiteMoved, trace);
