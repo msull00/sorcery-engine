@@ -705,10 +705,12 @@ pub(crate) fn after_damage<const TRACE: bool, R: ScriptRegistry>(
     trace: &mut Vec<TraceHit>,
 ) {
     if !affected.is_empty() {
-        // Each unit at an affected location is disabled until the caster's next turn.
+        // Each unit at an affected location is disabled until the caster's next turn. Avatars can't
+        // be disabled (Codex, Avatar Characteristics).
         let expiry = 1u8 << controller;
         for id in affected {
             if let Some(index) = state.unit_index(id)
+                && !state.units[index].is_avatar
                 && !state.unit_cannot_be_modified(&state.units[index])
             {
                 let mask = state.units[index].disable_until_start.unwrap_or(0) | expiry;

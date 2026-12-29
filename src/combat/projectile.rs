@@ -1091,10 +1091,13 @@ fn hit<const TRACE: bool, R: ScriptRegistry>(
                 .iter()
                 .enumerate()
                 .filter(|(_, unit)| {
-                    crate::ecs::geometry::locations(state, unit).any(|loc| {
-                        adj & bit(loc.sq) != 0
-                            && crate::ecs::geometry::regions_at(state, loc) & regions != 0
-                    })
+                    // An Avatar can't be disabled (Codex, Avatar Characteristics).
+                    !unit.is_avatar
+                        && !state.unit_cannot_be_modified(unit)
+                        && crate::ecs::geometry::locations(state, unit).any(|loc| {
+                            adj & bit(loc.sq) != 0
+                                && crate::ecs::geometry::regions_at(state, loc) & regions != 0
+                        })
                 })
                 .map(|(idx, _)| idx)
                 .collect();

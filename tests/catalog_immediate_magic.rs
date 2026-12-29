@@ -217,6 +217,9 @@ fn frostbolt_deals_three_and_disables_adjacent_units() {
     let mut state = realm("Frostbolt");
     let target = spawn_minion(&mut state, "Bodach Bogeyman", 1, 2, Region::Surface);
     let adj_unit = summon_token_at(&mut state, "Foot Soldier", 1, 3, Region::Surface).unwrap();
+    let avatar = state.players[1].avatar_unit_id;
+    let index = state.unit_index(avatar).unwrap();
+    state.units[index].sq = 7;
     cast(&mut state, None, None);
     apply(
         &mut state,
@@ -229,6 +232,7 @@ fn frostbolt_deals_three_and_disables_adjacent_units() {
     assert_eq!(state.units[state.unit_index(target).unwrap()].damage, 3);
     assert!(state.units[state.unit_index(target).unwrap()].is_disabled());
     assert!(state.units[state.unit_index(adj_unit).unwrap()].is_disabled());
+    assert!(!state.avatar_of(1).unwrap().is_disabled(), "an Avatar can't be disabled");
 }
 
 #[test]
