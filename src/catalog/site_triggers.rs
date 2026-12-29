@@ -222,9 +222,7 @@ impl AccessPayload for SitePrompt {
             Self::Cemetery { selection, cost, .. } => selection.actions(state, player, cost, offer),
             Self::CityOfSoulsRedirect { .. } => {
                 for u in &state.units {
-                    if u.region != Region::Void {
-                        offer(Action::ChooseEntity { entity_id: Some(u.id) });
-                    }
+                    offer(Action::ChooseEntity { entity_id: Some(u.id) });
                 }
                 offer(Action::ChooseEntity { entity_id: None });
             }
@@ -1509,9 +1507,6 @@ pub(crate) fn on_site_damaged(state: &mut GameState, sq: u8, amount: i16) -> boo
             ..
         }) if state.thresholds_of(site.controller).requires(element)
     ) {
-        return false;
-    }
-    if !state.units.iter().any(|u| u.region != Region::Void) {
         return false;
     }
     open_prompt(

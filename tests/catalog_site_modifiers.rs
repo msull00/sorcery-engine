@@ -1417,3 +1417,15 @@ fn whoever_damages_city_of_glass_is_responsible_for_its_destruction() {
     assert!(state.sites[3].unwrap().is_rubble);
     assert_eq!(state.avatar_of(1).unwrap().life, 13);
 }
+
+#[test]
+fn city_of_souls_can_redirect_to_a_unit_in_the_void() {
+    let mut state = struck_city_after("City of Souls", "Valley", |state| {
+        state.sites[12] = None;
+        summon_token_at(state, "Hounds of Ondaros", 0, 12, Region::Void).unwrap();
+    });
+    let hounds = state.units.iter().find(|u| u.region == Region::Void).unwrap().id;
+    act(&mut state, &StaticScriptRegistry::build(), 1, Action::ChooseEntity { entity_id: Some(hounds) });
+    assert!(state.unit_index(hounds).is_none_or(|i| state.units[i].damage > 0));
+    assert_eq!(state.avatar_of(0).unwrap().life, 20);
+}
