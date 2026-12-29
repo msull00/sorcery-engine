@@ -738,6 +738,19 @@ fn turns(state: &mut GameState) {
     act(state, 0, Action::DrawChoice { deck: DeckChoice::Spellbook });
 }
 
+// Codex, Disabled: a disabled minion loses Stealth marks.
+#[test]
+fn slumbering_giantess_keeps_no_stealth_from_dark_alley() {
+    for (name, stealth) in [("Slumbering Giantess", false), ("Bosk Troll", true)] {
+        let mut state = realm();
+        let p0 = avatar(&state, 0);
+        unit_mut(&mut state, p0).sq = 12;
+        state.sites[12] = Some(Site::played(card("Dark Alley"), 0, 12));
+        let minion = cast_minion(&mut state, name, 12);
+        assert_eq!(unit(&state, minion).stealth, stealth, "{name}");
+    }
+}
+
 #[test]
 fn permafrost_holds_a_sleeper_through_damage_until_it_leaves() {
     let mut state = realm();

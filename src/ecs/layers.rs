@@ -461,6 +461,13 @@ impl GameState {
         }
         self.refresh_deeds();
         crate::catalog::minion_conditions::apply_king_arthur_control(self);
+        for unit in &mut self.realm.units {
+            if (unit.ward || unit.stealth) && !unit.is_avatar && unit.is_disabled() {
+                // Codex, Disabled: a disabled minion loses Stealth and Ward marks.
+                unit.ward = false;
+                unit.stealth = false;
+            }
+        }
         self.refresh_enemy_stealth();
         let mut idx = 0;
         while idx < self.immediate_magic.control_while_stealthed.len() {

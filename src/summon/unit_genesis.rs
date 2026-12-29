@@ -205,6 +205,7 @@ pub(crate) fn apply_rule(state: &mut GameState, ctx: &EffectCtx, rule: UnitGenes
                 && let Some(idx) = state.unit_index(uid)
             {
                 state.units[idx].fall_asleep();
+                state.refresh_ongoing_effects();
             }
         }
         UnitGenesis::BounceMinionsHere { filter } => {

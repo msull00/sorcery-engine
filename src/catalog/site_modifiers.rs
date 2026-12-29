@@ -640,6 +640,10 @@ pub(crate) fn hide_first_entrant(state: &mut GameState, unit_id: u16, sq: u8) ->
     }
     state.site_modifiers.dark_alley_used |= bit(sq);
     state.site_modifiers.dark_alley_first.retain(|&(at, _)| at != sq);
+    // Codex, Disabled: a disabled minion loses Stealth. It still was the first to enter.
+    if state.units[index].is_disabled() {
+        return false;
+    }
     state.units[index].stealth = true;
     true
 }

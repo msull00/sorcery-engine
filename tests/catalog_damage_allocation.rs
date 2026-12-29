@@ -962,3 +962,16 @@ fn a_void_filled_with_rubble_brings_its_occupants_to_the_surface() {
     }
     sorcery_engine::ecs::query::validate_world(sorcery_engine::ecs::query::View::new(&state)).unwrap();
 }
+
+// Codex, Disabled: a disabled minion loses Stealth marks.
+#[test]
+fn a_minion_disabled_by_frost_breath_loses_its_stealth() {
+    let mut state = realm("Frost Breath");
+    let frog = spawn(&mut state, "Frog", 0, 7);
+    let target = spawn(&mut state, "Brown Bears", 1, 12);
+    let slot = state.unit_index(target).unwrap();
+    state.units[slot].stealth = true;
+    cast_by(&mut state, frog, None, None);
+    choose(&mut state, direction(CardinalDirection::North));
+    assert!(state.units[slot].is_disabled() && !state.units[slot].stealth);
+}
