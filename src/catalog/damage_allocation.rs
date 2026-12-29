@@ -178,8 +178,11 @@ impl AccessPayload for Prompt {
                 offer(Action::ChooseSquare { sq: None });
             }
             Step::SlideDirection { unit } => {
-                for direction in CardinalDirection::ALL {
-                    if slide_path(state, ctx.controller, unit, direction).is_some() {
+                // "As far as possible" can be nowhere. The direction matters only if one of them moves the unit.
+                if CardinalDirection::ALL.into_iter()
+                    .any(|direction| slide_path(state, ctx.controller, unit, direction).is_some())
+                {
+                    for direction in CardinalDirection::ALL {
                         offer(Action::ChooseDirection { direction });
                     }
                 }

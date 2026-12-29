@@ -153,6 +153,21 @@ fn slide_runs_site_arrival_effects_at_every_square_it_passes() {
 }
 
 #[test]
+fn slide_may_choose_a_direction_the_unit_cannot_move_in() {
+    let mut state = realm("Slide");
+    state.players[0].spellbook.push(card("Zap!"));
+    let ally = spawn(&mut state, "Ten-tonne Slug", 0, 5);
+    cast(&mut state, Some(ally));
+    for toward in CardinalDirection::ALL {
+        assert!(offered(&state, 0).contains(&direction(toward)));
+    }
+    let trace = choose(&mut state, direction(CardinalDirection::West));
+    assert_eq!(unit_sq(&state, ally), Some(5));
+    assert!(forced_steps(&trace, ally).is_empty());
+    assert_eq!(state.players[0].hand, [card("Zap!")], "the spell is still drawn");
+}
+
+#[test]
 fn slide_moves_a_disabled_enemy_without_using_its_own_movement() {
     let mut state = realm("Slide");
     let enemy = spawn(&mut state, "Ten-tonne Slug", 1, 17);

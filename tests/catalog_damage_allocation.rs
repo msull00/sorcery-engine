@@ -463,7 +463,7 @@ fn slide_moves_an_ally_or_disabled_enemy_as_far_as_possible_then_draws_a_spell()
     let index = state.unit_index(enemy).unwrap();
     state.units[index].disabled = true;
     cast(&mut state, None, Some(enemy));
-    assert!(!legal(&state, 0, direction(CardinalDirection::North)), "no room to slide north");
+    assert!(legal(&state, 0, direction(CardinalDirection::North)), "as far as possible can be nowhere");
     choose(&mut state, direction(CardinalDirection::West));
     assert_eq!(state.units[state.unit_index(enemy).unwrap()].sq, 15);
 }
