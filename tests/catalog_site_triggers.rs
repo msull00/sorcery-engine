@@ -414,6 +414,15 @@ fn movement_and_combat_sites_alcazar_fence_wall_pass_tunnel_updraft_dread() {
     let into_void = |action: &Action| matches!(action, Action::MoveUnit { dest: Loc { region: Region::Void, .. }, .. });
     assert!(!expand_actions_with(&state, 0, &registry).iter().any(into_void));
 
+    // Jormungand "occupies all outer locations", so there's nowhere else that it fits.
+    let mut state = realm();
+    state.sites[0] = Some(Site::played(card("Astral Alcazar"), 0, 0));
+    state.sites[14] = None;
+    let ring = summon_token_at(&mut state, "Jormungand", 0, 0, Region::Surface).unwrap();
+    state.turn = 6;
+    let moves = |action: &Action| matches!(action, Action::MoveUnit { unit_id, .. } if *unit_id == ring);
+    assert!(!expand_actions_with(&state, 0, &registry).iter().any(moves));
+
     // Endless Fence: minions can't enter this span of land from void
     let mut state = realm();
     state.sites[2] = Some(Site::played(card("Endless Fence"), 0, 2));

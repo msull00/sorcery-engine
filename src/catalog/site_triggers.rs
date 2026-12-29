@@ -680,7 +680,15 @@ pub(crate) fn filter_reachability(
         region: unit.region,
     };
     if steps == 1 {
-        let astral = astral_alcazar_void_squares(state, from);
+        let mut astral = astral_alcazar_void_squares(state, from);
+        if unit.footprint.is_some() && !geometry::expands(unit) {
+            // Every part of an oversized unit has to fit, so Jormungand can't go anywhere.
+            let terrain = state.terrain_masks();
+            let region = if from.region == Region::Void { Region::Surface } else { Region::Void };
+            astral = geometry::squares(astral)
+                .filter(|&sq| geometry::legal_placement(state, unit, Loc { sq, region }, terrain))
+                .fold(0, |mask, sq| mask | bit(sq));
+        }
         if from.region == Region::Void {
             masks[Region::Surface as usize] |= astral;
         } else if !unit.is_avatar {
