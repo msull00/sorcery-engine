@@ -553,6 +553,10 @@ impl DisplacementPlan<'_> {
 }
 
 fn relocate_artifact(world: &mut GameState, index: usize, origin: u8, carrier: &Unit) {
+    // A pseudopod carries what is where it starts. The rest of the body stays, with what it carries.
+    if super::geometry::expands(carrier) && world.artifacts[index].sq != origin {
+        return;
+    }
     let square = super::geometry::translated_square(origin, carrier.sq, world.artifacts[index].sq);
     let region = super::geometry::cargo_region(world, carrier, square);
     world.artifacts[index].sq = square;

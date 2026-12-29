@@ -1319,6 +1319,23 @@ fn expansion_reaches_from_old_parts_and_counts_each_depth_once() {
     assert_eq!(geometry::locations(&state, &silent).count(), 5);
 }
 
+// Megamoeba "moves by extending a single pseudopod from any part of itself." FAQ: it can move an artifact it carries
+// by declaring a movement to a location it already occupies. The rest of its body stays, with what it carries.
+#[test]
+fn a_pseudopod_leaves_an_artifact_on_another_part_where_it_is() {
+    let registry = StaticScriptRegistry::build();
+    let mut state = realm();
+    let id = minion(&mut state, "Megamoeba", 0, surface(5));
+    act(&mut state, &registry, move_to(id, surface(10)));
+    sorcery_engine::effects::conjure_artifact_for(&mut state, "Bull Whip", 0, 5, Region::Surface, Some(id));
+    for (to, whip) in [(6, 5), (11, 5)] {
+        let slot = state.unit_index(id).unwrap();
+        state.units[slot].tapped = false;
+        act(&mut state, &registry, move_to(id, surface(to)));
+        assert_eq!((state.artifacts[0].sq, state.artifacts[0].carried_by), (whip, Some(id)), "to {to}");
+    }
+}
+
 #[test]
 fn void_growth_tracks_the_current_terrain_under_prior_portions() {
     let mut state = realm();
