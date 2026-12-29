@@ -788,6 +788,37 @@ fn false_idol_looks_where_the_minion_was_when_it_tapped_to_move() {
 }
 
 #[test]
+fn false_idol_sees_the_tap_of_a_minion_that_dies_attacking() {
+    for defended in [false, true] {
+        let mut state = realm(0);
+        put_artifact(&mut state, "False Idol", 0, 7, Region::Surface);
+        let attacker = put(&mut state, "Foot Soldier", 0, 7, Region::Surface);
+        // It attacks the Giant, or a site the Giant defends.
+        let giant = put(&mut state, "Siege Giant", 1, if defended { 13 } else { 8 }, Region::Surface);
+        act(&mut state, 0, Action::EndTurn);
+        draw_if_asked(&mut state);
+        act(&mut state, 1, Action::EndTurn);
+        draw_if_asked(&mut state);
+        state.sites[8].as_mut().unwrap().controller = 1;
+        let (mine, theirs) = (spells_in_hand(&state, 0), spells_in_hand(&state, 1));
+        let target = if defended { sorcery_engine::engine::AttackTarget::Site } else { sorcery_engine::engine::AttackTarget::Unit(giant) };
+        act(&mut state, 0, Action::MoveUnit { unit_id: attacker, dest: Loc { sq: 8, region: Region::Surface } });
+        act(&mut state, 0, Action::ChooseMoveAttack { attacker_id: attacker, target: Some(target) });
+        let mut extra = 0;
+        while state.has_pending_response() {
+            let options = actions(&state, 1);
+            let defend = options.iter().copied().filter(|a| matches!(a, Action::Defend { units } if (*units != 0) == defended)).next();
+            act(&mut state, 1, defend.expect("only the defence is left to choose"));
+            extra += u8::from(defended);
+        }
+        assert_eq!(extra, u8::from(defended));
+        assert!(state.unit_index(attacker).is_none(), "the Giant kills it");
+        assert_eq!(spells_in_hand(&state, 1), theirs + 1, "the attacker tapped nearby");
+        assert_eq!(spells_in_hand(&state, 0), mine + usize::from(extra), "so did the defender");
+    }
+}
+
+#[test]
 fn false_idol_ignores_minions_that_enter_tapped_and_draws_for_either_side() {
     let mut state = realm(0);
     put_artifact(&mut state, "False Idol", 1, 7, Region::Surface);

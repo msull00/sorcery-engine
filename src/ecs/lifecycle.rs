@@ -735,6 +735,7 @@ pub(crate) fn discard_private_spells(world: &mut GameState, caster: u16) {
 }
 
 pub(crate) fn commit_unit_removal(world: &mut GameState, index: usize) -> Unit {
+    crate::catalog::permanent_actions::note_tap_before_leaving(world, index);
     let unit = world.units.swap_remove(index);
     if crate::ecs::animation::form(world, unit.id).is_some() {
         crate::catalog::cage::release(world, unit.id);
