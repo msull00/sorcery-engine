@@ -350,7 +350,7 @@ fn smite_uses_the_striking_units_element() {
 }
 
 #[test]
-fn amulet_blocks_disintegrate_but_allows_a_smite_strike() {
+fn amulet_blocks_disintegrate_and_smite() {
     let mut state = realm("Disintegrate");
     let caster = state.players[0].avatar_unit_id;
     let target = minion(&mut state, "Bosk Troll", 1, 3);
@@ -364,10 +364,12 @@ fn amulet_blocks_disintegrate_but_allows_a_smite_strike() {
     };
     assert!(!cast_actions(&state).contains(&cast));
     assert!(apply(&mut state, cast).is_err());
+    // Smite says "target", so the spell does the targeting, not the ally that strikes.
     state.players[0].hand[0] = card_by_name("Smite").unwrap();
+    assert!(!cast_actions(&state).contains(&cast));
+    assert!(apply(&mut state, cast.clone()).is_err());
+    state.artifacts.clear();
     assert!(cast_actions(&state).contains(&cast));
-    apply(&mut state, cast).unwrap();
-    assert_eq!(state.units[state.unit_index(target).unwrap()].damage, 1);
 }
 
 #[test]

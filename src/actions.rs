@@ -131,8 +131,6 @@ impl TargetSpec {
             Self::UnitInRegion | Self::NearbyUnit | Self::NearbyMinion | Self::Smite => {
                 let smite = self == Self::Smite;
                 for unit in &state.units {
-                    let unit_strikes = smite
-                        && (unit.is_avatar || !state.treats_as_evil(unit, caster.controller));
                     if (!smite || unit.controller != caster.controller)
                         && (self != Self::NearbyMinion || !unit.is_avatar)
                         && (if self == Self::UnitInRegion {
@@ -141,7 +139,7 @@ impl TargetSpec {
                             crate::ecs::geometry::in_proximity(state, caster, unit, !smite)
                         })
                         && state.can_see_unit(caster, unit)
-                        && (unit_strikes || !state.unit_protected_from_magic(unit))
+                        && !state.unit_protected_from_magic(unit)
                         && !unit.protected_from_card(spell)
                     {
                         add(self.unit_square_is_optional().then_some(unit.sq), Some(unit.id));
