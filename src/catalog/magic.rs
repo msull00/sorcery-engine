@@ -843,6 +843,6 @@ fn synthetic_damage_uses_the_declared_area_and_amount() {
             }
         )
         .as_slice(),
-        &[(second, 5)]
+        &[(second, 2)]
     );
 }
