@@ -1,5 +1,6 @@
 use crate::engine::SiteSelection;
 pub(crate) mod reveal;
+mod entry_marks;
 pub(crate) mod stealth_genesis;
 pub(crate) mod unit_genesis;
 
@@ -640,6 +641,7 @@ impl MinionEntry {
         let Spawned::Unit(id) = plan.commit(state) else { unreachable!("prepared minion entry") };
         if stealth {
             state.units.last_mut().expect("new minion").stealth = true;
+            state.site_modifiers.stealthed_cast = Some(id.into());
         }
         if replace_avatar {
             crate::ecs::lifecycle::replace_avatar(state, unit.controller, id.into());
@@ -703,6 +705,9 @@ pub(crate) struct EntryBatch {
     site_order: Option<Box<crate::resolution::arrival_order::Orders>>,
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
     sites_captured: bool,
+    /// The entrants' own Stealth, Ward and Lance, while the other player's triggers resolve.
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "smallvec::SmallVec::is_empty"))]
+    held_marks: smallvec::SmallVec<[entry_marks::HeldMarks; 1]>,
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
     grouped: Option<std::num::NonZeroU32>,
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
@@ -730,6 +735,8 @@ pub(crate) struct Arrival {
     pub(crate) id: u16,
     pub(crate) loc: Loc,
 }
+
+pub(crate) use entry_marks::has as gained_marks;
 
 impl Arrival {
     fn finish<const TRACE: bool, R: ScriptRegistry>(
@@ -896,6 +903,9 @@ impl EntryBatch {
             let (orders, grouped) = crate::resolution::arrival_order::capture(state, &self.pending, registry);
             self.grouped = std::num::NonZeroU32::new(grouped);
             if let Some(orders) = orders {
+                if !orders[usize::from(1 - state.active_player)].remaining().is_empty() {
+                    self.held_marks = self.pending.iter().filter_map(|&id| entry_marks::hold(state, id)).collect();
+                }
                 self.site_order = Some(Box::new(orders));
                 let entrants = std::mem::take(&mut self.pending);
                 for id in entrants.iter().copied().filter(|&id| state.unit_index(id).is_none()) {
@@ -942,8 +952,14 @@ impl EntryBatch {
                     )));
                     return;
                 }
-                let trigger = orders[usize::from(1 - active)].next_declared()
-                    .or_else(|| orders[usize::from(active)].next_declared());
+                let mut trigger = orders[usize::from(1 - active)].next_declared();
+                if trigger.is_none() {
+                    // Of their own triggers, a player gives the marks first.
+                    for held in std::mem::take(&mut self.held_marks) {
+                        held.grant(state);
+                    }
+                    trigger = orders[usize::from(active)].next_declared();
+                }
                 if let Some(trigger) = trigger {
                     if trigger.run::<TRACE, R>(state, registry, trace)
                         && self.wait_for_site_damage(state)

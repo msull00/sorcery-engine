@@ -1116,6 +1116,63 @@ fn mariners_curse_controller_picks_which_entrant_it_submerges() {
     }
 }
 
+// "Stealth, Ward, and Lance are changed to be triggered abilities when entering the realm, in the same timing
+// window as Genesis abilities." So the opponent's triggers come first, and the active player's own come later.
+#[test]
+fn a_ward_or_lance_arrives_after_an_opponents_trigger() {
+    let cast = |name: &str, shark_owner: u8| {
+        let mut state = realm();
+        all_elements(&mut state);
+        for sq in [1, 2] {
+            site(&mut state, "Pond", sq);
+        }
+        let shark = put(&mut state, "Giant Shark", shark_owner, 2, Region::Surface);
+        state.gain_mana(0, 20);
+        state.players[0].hand = vec![card(name)];
+        act(&mut state, 0, Action::CastMinion { hand_idx: 0, sq: 1, region: Region::Surface });
+        settle_entry(&mut state);
+        let minion = state.units.iter().find(|u| u.card == card(name)).copied();
+        (unit(&state, shark).damage, minion.map(|u| u.damage))
+    };
+    // The opponent's Shark fights a Knight that has no Lance yet, and a Stag that has no Ward yet.
+    assert_eq!(cast("Blue Knight", 1), (3, None));
+    assert_eq!(cast("Sacred Stag", 1), (4, Some(5)), "its Deathrite waits for an answer");
+    // Against the player's own Shark, their marks come first.
+    assert_eq!(cast("Blue Knight", 0).0, 4);
+    assert_eq!(cast("Sacred Stag", 0), (4, Some(0)));
+}
+
+// City of Traitors: "your opponent can cast minions to this site Stealthed." The thief's own Stealth is a trigger.
+#[test]
+fn a_thief_keeps_its_own_stealth_at_the_city_of_traitors() {
+    for raised in [false, true] {
+        let mut state = realm();
+        all_elements(&mut state);
+        site(&mut state, "Active Volcano", 10);
+        state.sites[1] = Some(Site::played(card("City of Traitors"), 1, 1));
+        site(&mut state, "Pond", 2);
+        state.sites[1].as_mut().unwrap().flooded_at = Some(1);
+        check_state_based(&mut state);
+        // The Shark is weakened, so that the thief lives.
+        let shark = put(&mut state, "Giant Shark", 1, 2, Region::Surface);
+        unit_mut(&mut state, shark).power_mod = -4;
+        state.gain_mana(0, 20);
+        if raised {
+            state.players[0].cemetery.push(card("Sneak Thief"));
+            state.players[0].hand = vec![card("Raise Dead")];
+            let caster_id = state.players[0].avatar_unit_id;
+            act(&mut state, 0, Action::CastMagic { hand_idx: 0, caster_id, target_sq: None, target_unit: None });
+            act(&mut state, 0, Action::RaiseMinion { dest: surface(1) });
+        } else {
+            state.players[0].hand = vec![card("Sneak Thief")];
+            act(&mut state, 0, Action::CastMinion { hand_idx: 0, sq: 1, region: Region::Surface });
+        }
+        settle_entry(&mut state);
+        let thief = state.units.iter().find(|u| u.card == card("Sneak Thief")).unwrap();
+        assert!(thief.damage > 0 && thief.stealth, "raised: {raised}, {} damage", thief.damage);
+    }
+}
+
 // Codex, Enter and Simultaneous Triggers: a card watches an entry as it happens. A Genesis that floods the
 // site afterwards doesn't make the minion enter the water.
 #[test]

@@ -231,7 +231,10 @@ pub(crate) fn capture<R: ScriptRegistry>(
             }
         }
     }
-    ((watched || (site_trigger && (count > 1 || needs_site_settlement))).then_some(orders), grouped)
+    // The other player's triggers come before the marks that the entrants gain.
+    let before_marks = !orders[usize::from(1 - state.active_player)].remaining().is_empty()
+        && units.iter().any(|&id| crate::summon::gained_marks(state, id));
+    ((watched || before_marks || (site_trigger && (count > 1 || needs_site_settlement))).then_some(orders), grouped)
 }
 
 // These Genesis operations take part in the shared arrival window. Discover

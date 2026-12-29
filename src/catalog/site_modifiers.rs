@@ -31,6 +31,9 @@ pub(crate) struct SiteModifiers {
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
     pub dark_alley_first: Vec<(u8, u16)>,
     pub site_ability_used_turn: u32,
+    /// The last minion that a site had cast there with Stealth.
+    #[cfg_attr(feature = "ecs-replay", serde(skip))]
+    pub stealthed_cast: Option<u16>,
     pub spells_drawn_this_turn: [u16; 2],
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
     pub aura_visited: Vec<(u16, u32)>,
