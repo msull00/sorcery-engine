@@ -198,6 +198,50 @@ pub(crate) fn shortest_path(state: &GameState, unit: &Unit, dest: Loc) -> Option
     None
 }
 
+/// The shortest route to every location in reach, counting only the steps that cost movement.
+/// Routes that never return to a location follow, shortest first and at most `extra` of them.
+pub(crate) fn offer_free_routes(
+    state: &GameState,
+    unit: &Unit,
+    terrain: TerrainMasks,
+    range: u8,
+    extra: usize,
+    offer: &mut impl FnMut(MovePath, Loc),
+) {
+    let start = at(unit);
+    let mut edges: [Option<smallvec::SmallVec<[(Loc, u8); 8]>>; NUM_SQUARES * 4] = [const { None }; NUM_SQUARES * 4];
+    let mut best = [u8::MAX; NUM_SQUARES * 4];
+    best[location_key(start)] = 0;
+    let mut queue = std::collections::VecDeque::from([(start, MovePath::default(), 0u8, true)]);
+    let mut spare = extra;
+    while let Some((from, path, spent, shortest)) = queue.pop_front() {
+        let steps = edges[location_key(from)].get_or_insert_with(|| {
+            let placed = position(unit, from);
+            steps_from(state, &placed, terrain)
+                .map(|step| (step, u8::from(!crate::catalog::artifacts_avatars::step_is_free(state, &placed, from, step))))
+                .collect()
+        });
+        for &(step, cost) in steps.iter() {
+            let spent = spent + cost;
+            if spent > range || step == start || path.steps().any(|been| been == step) {
+                continue;
+            }
+            let better = shortest && spent < best[location_key(step)];
+            if !better && spare == 0 {
+                continue;
+            }
+            let Some(next) = path.append(step) else { continue };
+            if better {
+                best[location_key(step)] = spent;
+            } else {
+                spare -= 1;
+            }
+            offer(next, step);
+            queue.push_back((step, next, spent, better));
+        }
+    }
+}
+
 pub(crate) fn valid_path(state: &GameState, unit: &Unit, path: MovePath) -> bool {
     if path.is_empty() {
         return false;

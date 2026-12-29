@@ -276,21 +276,20 @@ fn sedge_crabs_sir_pelleas_and_outback_strider_movement() {
     let reach = state.reachable_by(&state.units[state.unit_index(crabs).unwrap()], terrain, 1);
     assert_eq!(reach[Region::Surface as usize], bit(5) | bit(7));
 
-    // Outback Strider moves freely between unoccupied land sites.
+    // Outback Strider's single step reaches adjacent sites. tests/moves_freely.rs covers its free steps.
     let strider = summon_token_at(&mut state, "Outback Strider", 0, 6, Region::Surface).unwrap();
     unit_mut(&mut state, strider).entered_turn = 1;
     let reach_s = state.reachable_by(&state.units[state.unit_index(strider).unwrap()], terrain, 1);
-    assert_ne!(reach_s[Region::Surface as usize] & bit(13), 0);
-    assert_eq!(reach_s[Region::Surface as usize] & bit(19), 0); // occupied by p1 avatar
+    assert_eq!(reach_s[Region::Surface as usize], bit(1) | bit(5) | bit(7) | bit(11));
 
-    // Sir Pelleas moves freely between water locations.
+    // Sir Pelleas can't jump between water locations.
     *state.sites[6].as_mut().unwrap() = Site::played(card("Floodplain"), 0, 6);
     *state.sites[18].as_mut().unwrap() = Site::played(card("Floodplain"), 1, 18);
     let pelleas = summon_token_at(&mut state, "Sir Pelleas", 0, 6, Region::Surface).unwrap();
     unit_mut(&mut state, pelleas).entered_turn = 1;
     let w_terrain = state.terrain_masks();
     let reach_p = state.reachable_by(&state.units[state.unit_index(pelleas).unwrap()], w_terrain, 1);
-    assert_ne!(reach_p[Region::Surface as usize] & bit(18), 0);
+    assert_eq!(reach_p[Region::Surface as usize] & bit(18), 0);
 }
 
 #[test]

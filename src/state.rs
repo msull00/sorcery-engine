@@ -1898,9 +1898,9 @@ impl GameState {
                 rules,
             )
         };
-        crate::catalog::minion_combat::apply_movement_rules(self, unit, terrain, &mut masks);
-        crate::catalog::minion_conditions::apply_movement_rules(self, unit, terrain, keywords, &mut masks);
-        crate::catalog::minion_restrictions::apply_movement_rules(self, unit, terrain, &mut masks);
+        crate::catalog::minion_combat::apply_movement_rules(unit, &mut masks);
+        crate::catalog::minion_conditions::apply_movement_rules(unit, terrain, keywords, &mut masks);
+        crate::catalog::minion_restrictions::apply_movement_rules(self, unit, &mut masks);
         crate::catalog::artifacts_avatars::filter_reachability(self, unit, keywords, &mut masks);
         crate::catalog::site_triggers::filter_reachability(self, unit, keywords, steps, &mut masks);
         crate::catalog::zone_choices::apply_movement_rules(self, unit, terrain, &mut masks, steps, links);

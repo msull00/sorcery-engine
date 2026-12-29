@@ -233,7 +233,6 @@ fn can_enter_region(terrain: TerrainMasks, sq: u8, region: Region, kw: Keywords)
 }
 
 pub(crate) fn apply_movement_rules(
-    state: &GameState,
     unit: &Unit,
     terrain: TerrainMasks,
     kw: Keywords,
@@ -241,15 +240,6 @@ pub(crate) fn apply_movement_rules(
 ) {
     if unit.silenced || unit.is_disabled() || kw.has(Keywords::IMMOBILE) {
         return;
-    }
-    if unit.card.minion_passive() == Some(crate::sites::rules::MinionPassive::FreeUnoccupiedLandMovement) {
-        let mut occupied = 0u32;
-        for other in &state.units {
-            if other.id != unit.id && other.region != Region::Void {
-                occupied |= geometry::occupied_squares(other);
-            }
-        }
-        masks[Region::Surface as usize] |= (terrain.land & !occupied) & !bit(unit.sq);
     }
     if unit.card.minion_condition() == Some(crate::sites::rules::MinionCondition::LeapOverAdjacentSites) {
         let (x, y) = xy_of(unit.sq);

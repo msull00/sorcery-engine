@@ -710,7 +710,8 @@ fn defense_destinations(
         // Free steps extend the walk beyond the unit's movement allowance.
         let surface = bit(unit.sq) | masks[Region::Surface as usize];
         if masks[destination.region as usize] & bit(destination.sq) != 0
-            || ((crate::catalog::site_triggers::updraft_ridge_in(state, unit, surface)
+            || ((crate::catalog::minion_restrictions::has_free_steps(unit)
+                || crate::catalog::site_triggers::updraft_ridge_in(state, unit, surface)
                 || crate::catalog::artifacts_avatars::undead_in_arcade_row(state, unit))
                 && shortest_path(state, unit, destination).is_some())
         {

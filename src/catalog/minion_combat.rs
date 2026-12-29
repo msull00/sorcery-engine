@@ -1,7 +1,7 @@
 //! Minion combat, movement and protection rules.
 
 use crate::effects::gain_avatar_life;
-use crate::grid::{GRID_H, GRID_W, Region, TerrainMasks, adjacent_area, adjacent_mask, bit, nearby_mask, sq_of, xy_of};
+use crate::grid::{GRID_H, Region, TerrainMasks, adjacent_area, adjacent_mask, bit, nearby_mask, sq_of, xy_of};
 use crate::state::{GameState, PlayerId, Unit};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -76,9 +76,7 @@ pub(crate) fn squares_without_nearby_allies(state: &GameState, player: PlayerId,
 // --- Movement ---
 
 pub(crate) fn apply_movement_rules(
-    _state: &GameState,
     unit: &Unit,
-    terrain: TerrainMasks,
     masks: &mut [u32; 4],
 ) {
     if unit.silenced || unit.is_disabled() {
@@ -96,15 +94,6 @@ pub(crate) fn apply_movement_rules(
             for m in masks.iter_mut() {
                 *m &= allowed;
             }
-        }
-        Some(crate::sites::rules::MinionPassive::FreeSidewaysMovement) => {
-            let (_, y) = xy_of(unit.sq);
-            let mut row_mask = 0u32;
-            for col in 0..GRID_W {
-                row_mask |= bit(sq_of(col, y));
-            }
-            let _ = terrain;
-            masks[Region::Surface as usize] |= row_mask & !bit(unit.sq);
         }
         _ => {}
     }

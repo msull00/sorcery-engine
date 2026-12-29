@@ -109,7 +109,6 @@ pub(crate) fn projectile_wraps_vertical(unit: &Unit) -> bool {
 pub(crate) fn apply_movement_rules(
     state: &GameState,
     unit: &Unit,
-    terrain: TerrainMasks,
     masks: &mut [u32; 4],
 ) {
     // Undesirables: Allies can't enter this site.
@@ -141,24 +140,42 @@ pub(crate) fn apply_movement_rules(
                 *m &= row_mask;
             }
         }
-        Some(crate::sites::rules::MinionPassive::FreeWaterMovement) => {
-            if unit.region != Region::Void && (terrain.water & bit(unit.sq)) != 0 {
-                let dests = terrain.water & !bit(unit.sq);
-                masks[Region::Surface as usize] |= dests;
-                masks[Region::Underwater as usize] |= dests;
-            }
-        }
-        Some(crate::sites::rules::MinionPassive::FreeUnoccupiedLandMovement)
-            if unit.region == Region::Surface && (terrain.land & bit(unit.sq)) != 0 => {
-                let mut occupied = 0u32;
-                for other in &state.units {
-                    if other.id != unit.id && other.region != Region::Void {
-                        occupied |= geometry::occupied_squares(other);
-                    }
-                }
-                masks[Region::Surface as usize] |= terrain.land & !occupied & !bit(unit.sq);
-            }
         _ => {}
+    }
+}
+
+/// Whether the minion's own printed ability makes some of its steps free.
+pub(crate) fn has_free_steps(unit: &Unit) -> bool {
+    use crate::sites::rules::MinionPassive::{FreeSidewaysMovement, FreeUnoccupiedLandMovement, FreeWaterMovement};
+    !unit.silenced
+        && !unit.is_disabled()
+        && matches!(
+            unit.card.minion_passive(),
+            Some(FreeSidewaysMovement | FreeWaterMovement | FreeUnoccupiedLandMovement)
+        )
+}
+
+/// Moves Freely: a step costs nothing when both of its ends meet the printed condition.
+/// The minion still walks 1 step at a time, so it needs a route.
+pub(crate) fn own_step_is_free(state: &GameState, unit: &Unit, from: Loc, to: Loc) -> bool {
+    use crate::sites::rules::MinionPassive;
+    if !has_free_steps(unit) {
+        return false;
+    }
+    match unit.card.minion_passive() {
+        Some(MinionPassive::FreeSidewaysMovement) => from.sq != to.sq && xy_of(from.sq).1 == xy_of(to.sq).1,
+        Some(MinionPassive::FreeWaterMovement) => {
+            let water = state.terrain_masks().water;
+            [from, to].iter().all(|at| at.region != Region::Void && water & bit(at.sq) != 0)
+        }
+        Some(MinionPassive::FreeUnoccupiedLandMovement) => {
+            let land = state.terrain_masks().land;
+            let occupied = state.units.iter()
+                .filter(|other| other.id != unit.id && other.region != Region::Void)
+                .fold(0, |mask, other| mask | geometry::occupied_squares(other));
+            [from, to].iter().all(|at| at.region != Region::Void && land & !occupied & bit(at.sq) != 0)
+        }
+        _ => false,
     }
 }
 

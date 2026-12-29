@@ -429,7 +429,7 @@ fn felbog_frog_men_and_outback_strider_movement() {
     assert_ne!(frog_m[Region::Surface as usize] & bit(2), 0); // leap 0 -> 2 over 1
 
     let strider_m = state.reachable_by(unit(&state, strider), terrain, 1);
-    assert_ne!(strider_m[Region::Surface as usize] & bit(18), 0); // unoccupied land
+    assert_eq!(strider_m[Region::Surface as usize] & bit(18), 0); // free steps still need a route
     assert_eq!(strider_m[Region::Surface as usize] & bit(19), 0); // occupied by P1 avatar
 }
 

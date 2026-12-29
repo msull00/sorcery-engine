@@ -165,7 +165,9 @@ pub(crate) fn undead_in_arcade_row(state: &GameState, unit: &Unit) -> bool {
 }
 
 pub(crate) fn step_is_free(state: &GameState, unit: &Unit, from: Loc, to: Loc) -> bool {
-    if crate::catalog::site_triggers::updraft_ridge_step_is_free(state, unit, from, to) {
+    if crate::catalog::site_triggers::updraft_ridge_step_is_free(state, unit, from, to)
+        || crate::catalog::minion_restrictions::own_step_is_free(state, unit, from, to)
+    {
         return true;
     }
     let row = from.sq / GRID_W as u8;

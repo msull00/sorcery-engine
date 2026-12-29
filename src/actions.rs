@@ -10,7 +10,7 @@ use crate::cards::{CardId, CardType, Keywords};
 use crate::combat::{can_move_or_attack, attack_targets};
 use crate::effects::{NoopRegistry, ScriptRegistry, TargetSpec, TrapAbility};
 use crate::grid::{Loc, NUM_SQUARES, Region, adjacent_mask, bit, nearby_mask};
-use crate::movement::offer_paths;
+use crate::movement::{offer_free_routes, offer_paths};
 use crate::sites::play::{self as site_play, SiteFollowUp};
 use crate::stackvec::StackVec;
 use crate::state::{GameState, Phase, PlayerId, Unit};
@@ -542,6 +542,9 @@ pub(crate) fn offer_home_sites(state: &GameState, player: PlayerId, out: &mut Ve
     }
 }
 
+/// Routes listed for a minion that Moves Freely, besides the shortest one to each location.
+const FREE_ROUTES: usize = 200;
+
 fn offer_movement<R: ScriptRegistry>(
     state: &GameState, player: PlayerId, registry: &R, terrain: crate::grid::TerrainMasks,
     direct_only: bool, out: &mut Vec<Action>,
@@ -572,12 +575,17 @@ fn offer_movement<R: ScriptRegistry>(
             });
         }
         let range = state.movement_range(unit);
-        let masks = state.reachable_by(unit, terrain, range);
+        let mut masks = state.reachable_by(unit, terrain, range);
+        let free_steps = range > 0 && crate::catalog::minion_restrictions::has_free_steps(unit);
+        if free_steps {
+            masks = [0; 4];
+            offer_free_routes(state, unit, terrain, range, 0, &mut |_, at| masks[at.region as usize] |= bit(at.sq));
+        }
         let may_trigger_submerge = unit.card.movement_rules().contains(&crate::movement::MovementRule::DragOnSubmerge)
             && !unit.silenced
             && masks[Region::Underwater as usize] != 0
             && (start.region == Region::Surface || masks[Region::Surface as usize] != 0);
-        let path_matters = (range > 1
+        let path_matters = ((range > 1 || free_steps)
             && (may_trigger_submerge
                 || (movement_hooks | crate::catalog::druid::damaging_sites(state, unit)) & masks.iter().fold(bit(start.sq), |all, squares| all | squares) != 0))
             || crate::catalog::artifacts_avatars::undead_in_arcade_row(state, unit)
@@ -586,6 +594,12 @@ fn offer_movement<R: ScriptRegistry>(
             );
         if path_matters {
             if direct_only { continue; }
+            if free_steps {
+                offer_free_routes(state, unit, terrain, range, FREE_ROUTES, &mut |path, _| {
+                    out.push(Action::MoveByPath { unit_id: unit.id, path, attack: None });
+                });
+                continue;
+            }
             offer_paths(state, unit, terrain, range, &mut |path, _| {
                 out.push(Action::MoveByPath { unit_id: unit.id, path, attack: None });
             });
