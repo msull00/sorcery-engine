@@ -1131,7 +1131,7 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
         Action::ActivateAbility { source_id, ability: Activation::Aim(direction) } => {
             crate::catalog::unit_projectiles::activate_ability::<TRACE, R>(state, player, source_id, direction, registry, trace)?;
         }
-        Action::ActivateAbility { source_id, ability: ability @ (Activation::Search | Activation::PlayAtlas { .. }) } => {
+        Action::ActivateAbility { source_id, ability: ability @ (Activation::Search | Activation::PlayAtlas { .. } | Activation::PlayAtlasInRift { .. }) } => {
             crate::catalog::genesis_zones::activate_ability::<TRACE, R>(state, player, source_id, ability, registry, trace)?;
             if crate::resolution::draw::pending(state).is_none() {
                 check_state_based_with::<TRACE, R>(state, registry, trace);

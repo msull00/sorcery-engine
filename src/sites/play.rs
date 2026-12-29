@@ -652,7 +652,14 @@ fn mirror_shifts<'a>(
     avatar: &Unit,
     from_atlas: bool,
 ) -> impl Iterator<Item = (u8, RiftDirection, u32)> + 'a {
-    let range = rift_range(state, player, avatar, from_atlas);
+    mirror_shifts_in(state, rift_range(state, player, avatar, from_atlas))
+}
+
+/// Seams within `range` where a Mirror Realm can go as a copy of a nearby Rift Valley.
+pub(crate) fn mirror_shifts_in(
+    state: &GameState,
+    range: u32,
+) -> impl Iterator<Item = (u8, RiftDirection, u32)> + '_ {
     let has_rift = state
         .sites
         .iter()

@@ -73,7 +73,7 @@ fn atlas_source(state: &GameState, player: u8, action: Action) -> Option<u16> {
         | Action::PlaySiteCopy { hand_idx: None, .. }
         | Action::PullApart { source: PullApartSource::Site { hand_idx: None, .. }, .. } => Some(state.avatar_of(player)?.id),
         Action::ActivateAbility { source_id, ability: Activation::RevealAtlas } => Some(source_id),
-        Action::ActivateAbility { source_id, ability: Activation::PlayAtlas { .. } } if !state.has_pending_response() => Some(source_id),
+        Action::ActivateAbility { source_id, ability: Activation::PlayAtlas { .. } | Activation::PlayAtlasInRift { .. } } if !state.has_pending_response() => Some(source_id),
         _ => None,
     }
 }

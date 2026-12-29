@@ -187,6 +187,23 @@ fn atlas_plays(state: &GameState, player: PlayerId, at: u8, voids: bool) -> Vec<
     out
 }
 
+/// Seams next to `at` where the top site of the atlas can go: a Rift Valley, or a Mirror Realm
+/// that copies one.
+fn atlas_rifts(state: &GameState, player: PlayerId, at: u8) -> Vec<Activation> {
+    let area = adjacent_area(at, state.edges_connected());
+    match state.players[usize::from(player)].atlas.last() {
+        Some(&top) if is_mirror(top) => crate::sites::play::mirror_shifts_in(state, area)
+            .flat_map(|(sq, direction, sources)| geometry::squares(sources).map(move |source| {
+                Activation::PlayAtlasInRift { sq, direction, copy_from: Some(source) }
+            }))
+            .collect(),
+        Some(top) if top.placement() == Some(SitePlacement::OpenRift) => crate::catalog::rift::legal_shifts(state, area)
+            .map(|(sq, direction)| Activation::PlayAtlasInRift { sq, direction, copy_from: None })
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
 fn site_choices(state: &GameState, player: PlayerId, rule: SiteRule, at: u8) -> Vec<Action> {
     if rule == SiteRule::Dryad {
         return atlas_plays(state, player, at, false);
@@ -906,21 +923,24 @@ fn settlers_public_ready(state: &GameState, player: PlayerId, unit: &Unit) -> bo
             None => true,
         };
         open && !crate::catalog::site_modifiers::salt_the_earth_blocks_site_play(state, sq)
-    })
+    }) || crate::catalog::rift::legal_shifts(state, area).next().is_some()
 }
 
-fn settlers_squares(state: &GameState, player: PlayerId, unit: &Unit) -> Vec<(u8, Option<u8>)> {
+fn settlers_plays(state: &GameState, player: PlayerId, unit: &Unit) -> Vec<Activation> {
     let mut out = Vec::new();
     if !settlers_public_ready(state, player, unit) {
         return out;
     }
     for action in atlas_plays(state, player, unit.sq, true) {
         match action {
-            Action::AvatarPlayAtlasSite { sq } => out.push((sq, None)),
-            Action::PlaySiteCopy { sq, source_sq, .. } => out.push((sq, Some(source_sq))),
+            Action::AvatarPlayAtlasSite { sq } => out.push(Activation::PlayAtlas { sq, copy_from: None }),
+            Action::PlaySiteCopy { sq, source_sq, .. } => {
+                out.push(Activation::PlayAtlas { sq, copy_from: Some(source_sq) });
+            }
             _ => {}
         }
     }
+    out.extend(atlas_rifts(state, player, unit.sq));
     out
 }
 
@@ -935,7 +955,7 @@ pub(crate) fn reveal_unplayable_settlers<const TRACE: bool>(
     }
     let index = state.unit_index(source_id).ok_or("atlas reveal unavailable")?;
     let unit = state.units[index];
-    if !settlers_public_ready(state, player, &unit) || !settlers_squares(state, player, &unit).is_empty() {
+    if !settlers_public_ready(state, player, &unit) || !settlers_plays(state, player, &unit).is_empty() {
         return Err("atlas reveal unavailable");
     }
     state.units[index].tapped = true;
@@ -956,19 +976,14 @@ pub(crate) fn offer_abilities(state: &GameState, player: PlayerId, out: &mut Vec
             out.push(Action::ActivateAbility { source_id: unit.id, ability: Activation::Search });
         }
         if settlers_public_ready(state, player, unit) {
-            let squares = settlers_squares(state, player, unit);
-            if squares.is_empty() {
+            let plays = settlers_plays(state, player, unit);
+            if plays.is_empty() {
                 out.push(Action::ActivateAbility {
                     source_id: unit.id,
                     ability: Activation::RevealAtlas,
                 });
             } else {
-                for (sq, source) in squares {
-                    out.push(Action::ActivateAbility {
-                        source_id: unit.id,
-                        ability: Activation::PlayAtlas { sq, copy_from: source },
-                    });
-                }
+                out.extend(plays.into_iter().map(|ability| Action::ActivateAbility { source_id: unit.id, ability }));
             }
         }
     }
@@ -1005,15 +1020,19 @@ pub(crate) fn activate_ability<const TRACE: bool, R: ScriptRegistry>(
         return Ok(());
     }
     // Reveal and play the topmost site. The Settlers move there afterwards and lose the ability.
-    let Activation::PlayAtlas { sq, copy_from } = ability else { unreachable!("offered atlas placement") };
+    let (sq, play) = match ability {
+        Activation::PlayAtlas { sq, copy_from: Some(source_sq) } => (sq, Action::PlaySiteCopy { hand_idx: None, sq, source_sq }),
+        Activation::PlayAtlas { sq, copy_from: None } => (sq, Action::AvatarPlayAtlasSite { sq }),
+        Activation::PlayAtlasInRift { sq, direction, copy_from } => {
+            let source = PullApartSource::Site { hand_idx: None, copy_from };
+            (sq, Action::PullApart { source, sq, direction })
+        }
+        _ => unreachable!("offered atlas placement"),
+    };
     state.genesis_zones.settlers_spent.push(source_id);
     let revealed = state.players[usize::from(player)].reveal_atlas_top();
     TraceHit::record::<TRACE>(trace, revealed, player, HookKind::AtlasReveal);
     state.site_follow_up = Some(SiteFollowUp::SettlersEntry { unit: source_id, sq });
-    let play = match copy_from {
-        Some(source_sq) => Action::PlaySiteCopy { hand_idx: None, sq, source_sq },
-        None => Action::AvatarPlayAtlasSite { sq },
-    };
     play_site::<TRACE, R>(state, player, play, registry, trace);
     crate::sites::play::finish_site_play::<TRACE, R>(state, registry, trace);
     Ok(())
