@@ -664,7 +664,7 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
                         i += 1;
                     }
                 }
-                if state.sites[usize::from(sq)].is_some_and(|s| !s.is_rubble) {
+                if state.sites[usize::from(sq)].is_some() {
                     destroy_site::<TRACE>(state, sq, ctx.controller, trace);
                 }
             }

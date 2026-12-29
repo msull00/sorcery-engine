@@ -471,7 +471,7 @@ pub(crate) fn on_site_destroyed<const TRACE: bool>(
     }
     for sq in 0..NUM_SQUARES {
         if let Some(site) = state.sites[sq]
-            && !site.replaceable_rubble()
+            && (!site.replaceable_rubble() || site.ward)
             && !site.card.immutable_site()
             && let Some((card, owner)) =
                 take_site_as_rubble::<TRACE>(state, sq as u8, acting_player, false, trace)

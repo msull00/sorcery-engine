@@ -808,7 +808,7 @@ pub(crate) fn after_site_strike<const TRACE: bool>(state: &mut GameState, attack
     for id in victims {
         crate::effects::kill_unit_id(state, id);
     }
-    if state.sites[usize::from(sq)].is_some_and(|site| !site.is_rubble) {
+    if state.sites[usize::from(sq)].is_some() {
         crate::effects::destroy_site::<TRACE>(state, sq, lord.controller, trace);
     }
 }
@@ -928,7 +928,7 @@ fn break_everything_here<const TRACE: bool>(state: &mut GameState, player: Playe
             );
         }
     }
-    if site && at.region == Region::Surface && state.sites[usize::from(at.sq)].is_some_and(|site| !site.is_rubble) {
+    if site && at.region == Region::Surface && state.sites[usize::from(at.sq)].is_some() {
         crate::effects::destroy_site::<TRACE>(state, at.sq, player, trace);
     }
 }

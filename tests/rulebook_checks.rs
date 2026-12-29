@@ -636,3 +636,45 @@ fn an_oversized_minion_enters_a_den_or_alley_under_any_part_of_it() {
         }
     }
 }
+
+// Codex, Ward: "If a warded site or unit would be ... destroyed, the Ward breaks instead." Rubble is a site.
+#[test]
+fn destroying_warded_rubble_breaks_its_ward() {
+    let warded_rubble = |state: &mut GameState, sq: u8| {
+        let mut rubble = Site::played(card("Rubble"), 0, sq);
+        rubble.is_rubble = true;
+        rubble.ward = true;
+        state.sites[usize::from(sq)] = Some(rubble);
+    };
+    let mut state = realm();
+    warded_rubble(&mut state, 7);
+    let asmodeus = put(&mut state, "Asmodeus", 0, 7, Region::Surface);
+    unit_mut(&mut state, asmodeus).stealth = true;
+    let ability = actions(&state, 0).into_iter()
+        .find(|a| matches!(a, Action::ActivateAbility { source_id, .. } if *source_id == asmodeus)).unwrap();
+    act(&mut state, 0, ability);
+    assert!(state.sites[7].is_some_and(|site| site.is_rubble && !site.ward), "Asmodeus");
+
+    let mut state = realm();
+    all_elements(&mut state);
+    warded_rubble(&mut state, 2);
+    let target = put(&mut state, "Foot Soldier", 0, 2, Region::Surface);
+    state.players[0].hand = vec![card("Raze")];
+    let cast = actions(&state, 0).into_iter()
+        .find(|a| matches!(a, Action::CastMagic { target_unit: Some(id), .. } if *id == target)).expect("a target for Raze");
+    act(&mut state, 0, cast);
+    assert!(state.sites[2].is_some_and(|site| site.is_rubble && !site.ward), "Raze");
+
+    // The Roots "destroy everything".
+    let mut state = realm();
+    all_elements(&mut state);
+    warded_rubble(&mut state, 7);
+    site(&mut state, "Roots of Yggdrasil", 2);
+    let target = put(&mut state, "Foot Soldier", 0, 2, Region::Surface);
+    state.players[0].hand = vec![card("Raze")];
+    let cast = actions(&state, 0).into_iter()
+        .find(|a| matches!(a, Action::CastMagic { target_unit: Some(id), .. } if *id == target)).expect("a target for Raze");
+    act(&mut state, 0, cast);
+    assert!(state.sites[2].is_some_and(|site| site.is_rubble), "the Roots are gone");
+    assert!(state.sites[7].is_some_and(|site| site.is_rubble && !site.ward), "Roots of Yggdrasil");
+}
