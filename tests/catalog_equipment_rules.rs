@@ -959,6 +959,20 @@ fn the_immortal_throne_counts_a_site_as_a_card_that_costs_0() {
 }
 
 #[test]
+fn the_immortal_throne_counts_the_site_that_sow_the_earth_plays() {
+    let mut state = realm();
+    put_artifact(&mut state, "The Immortal Throne", 0, 0, None);
+    state.sites[7] = None;
+    state.players[0].atlas.push(card("Pond"));
+    state.players[0].spellbook = vec![card("Firebolts"); 3].into();
+    state.players[0].hand = vec![card("Sow the Earth")];
+    state.gain_mana(0, 9);
+    act(&mut state, 0, Action::CastAura { hand_idx: 0, anchor_sq: 7 });
+    assert_eq!(state.sites[7].unwrap().card, card("Pond"));
+    assert!(state.actions(0).contains(&Action::DeclareDrawSplit { sites: 0 }));
+}
+
+#[test]
 fn the_immortal_throne_levels_up_on_matching_cost_and_wins_at_eight() {
     let mut state = realm();
     state.players[1].atlas.push(card("Pond"));

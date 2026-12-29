@@ -3,7 +3,8 @@ use sorcery_engine::{
     cards::{CardId, card_by_name},
     effects::NoopRegistry,
     engine::{Action, DeckSpec, apply_action_with, create_game_in_format},
-    state::{GameFormat, GameState, Phase, Site},
+    grid::Region,
+    state::{Artifact, GameFormat, GameState, Phase, Site},
 };
 
 fn card(name: &str) -> CardId {
@@ -67,4 +68,20 @@ fn exceptional_site_replaces_only_the_granting_site_and_spends_one_copy() {
     assert_eq!(s.players[0].banished, vec![old]);
     assert_eq!(s.sites[6].unwrap().card, site);
     assert!(play(&mut s, action).is_err());
+}
+
+#[test]
+fn the_immortal_throne_counts_a_site_played_from_the_collection() {
+    let site = card("Cornerstone");
+    let deck = DeckSpec { avatar: card("Avatar of Air"), atlas: vec![], spellbook: vec![card("Zap!"); 9], collection: vec![site] };
+    let mut s = create_game_in_format([deck.clone(), deck], 11, 0, GameFormat::Constructed);
+    s.turn = 3;
+    s.phase = Phase::Main;
+    s.sites[6] = Some(Site::played(card("Ersatz Platz"), 0, 6));
+    s.artifacts.push(Artifact {
+        id: 900, card: card("The Immortal Throne"), owner: 0, controller: 0, sq: 6, region: Region::Surface,
+        carried_by: None, tapped: false, facing: 0,
+    });
+    play(&mut s, Action::PlayCollectionSite { card: site, sq: 6 }).unwrap();
+    assert!(expand_actions_with(&s, 0, &NoopRegistry).contains(&Action::DeclareDrawSplit { sites: 0 }));
 }

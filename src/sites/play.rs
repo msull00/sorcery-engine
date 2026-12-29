@@ -436,6 +436,7 @@ pub(crate) fn play_collection_site<const TRACE: bool, R: ScriptRegistry>(
     }
     druid_follow_up(state, &avatar, player);
     replace_site::<TRACE, R>(state, Site::played(card, player, sq), registry, trace);
+    crate::catalog::equipment_rules::on_card_played_for_throne(state, player, card);
     Ok(())
 }
 
