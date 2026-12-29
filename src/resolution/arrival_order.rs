@@ -191,6 +191,8 @@ pub(crate) fn has_genesis<R: ScriptRegistry>(unit: &Unit, registry: &R) -> bool 
         && (registry.genesis(unit.card).is_some()
             || matches!(unit.card.entry_choice(),Some(crate::generated_rule_permissions::EntryChoice::StealthNearbyAlly{..}|crate::generated_rule_permissions::EntryChoice::StitchFromOneCemetery{..}))
             || ordered_genesis(unit.card)
+            || crate::generated_effects::genesis_handler::<false, R>(unit.card).is_some()
+            || unit.card.reveal_genesis().is_some()
             || crate::catalog::minion_genesis::has_genesis(unit.card)
             || unit.card.entry_hand_or_control().is_some()
             || matches!(unit.card.entry_choice(),Some(crate::generated_rule_permissions::EntryChoice::CastOrdinaryMagicAndBanish{..}))

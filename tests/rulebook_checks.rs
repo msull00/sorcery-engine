@@ -678,3 +678,63 @@ fn destroying_warded_rubble_breaks_its_ward() {
     assert!(state.sites[2].is_some_and(|site| site.is_rubble), "the Roots are gone");
     assert!(state.sites[7].is_some_and(|site| site.is_rubble && !site.ward), "Roots of Yggdrasil");
 }
+
+/// Summon each player's dead minion with a Boneyard on square 7, player 1's first.
+fn boneyard(state: &mut GameState, theirs: &str, ours: &str) {
+    state.sites[7] = None;
+    state.players[0].hand = vec![card("Boneyard")];
+    state.players[1].cemetery.push(card(theirs));
+    state.players[0].cemetery.push(card(ours));
+    act(state, 0, Action::AvatarPlaySite { hand_idx: 0, sq: 7 });
+    for player in [1, 0] {
+        let choice = actions(state, player).into_iter()
+            .find(|a| matches!(a, Action::ChoosePlacement { placement: Some(_) })).expect("a dead minion to summon");
+        act(state, player, choice);
+    }
+}
+
+// Codex, Simultaneous Triggers: every trigger resolves, so a Genesis still happens when sites act too.
+#[test]
+fn a_genesis_resolves_beside_a_site_that_acts_on_the_entry() {
+    // The Giant covers a Dark Alley wherever it lands on the Boneyard.
+    let mut state = realm();
+    for sq in [1, 2, 3, 6, 8, 11, 12, 13] {
+        site(&mut state, "Dark Alley", sq);
+    }
+    boneyard(&mut state, "Master Necromancer", "Mountain Giant");
+    settle_orders(&mut state);
+    assert_eq!(state.units.iter().filter(|u| u.card == card("Skeleton")).count(), 4);
+
+    // Raise Dead on an enemy's Briar Patch.
+    let mut state = realm();
+    all_elements(&mut state);
+    site(&mut state, "Briar Patch", 12);
+    state.players[0].hand = vec![card("Raise Dead")];
+    state.players[0].cemetery.push(card("Master Necromancer"));
+    let caster_id = state.players[0].avatar_unit_id;
+    let cast = actions(&state, 0).into_iter()
+        .find(|a| matches!(a, Action::CastMagic { caster_id: id, .. } if *id == caster_id)).expect("Raise Dead");
+    act(&mut state, 0, cast);
+    act(&mut state, 0, Action::RaiseMinion { dest: surface(12) });
+    settle_orders(&mut state);
+    let necromancer = state.units.iter().find(|u| u.card == card("Master Necromancer")).unwrap();
+    assert_eq!((necromancer.sq, necromancer.damage), (12, 1));
+    assert_eq!(state.units.iter().filter(|u| u.card == card("Skeleton")).count(), 4);
+}
+
+// The Inquisition's Genesis has its own code, and takes part all the same.
+#[test]
+fn the_inquisition_still_reveals_a_hand_beside_a_site_that_acts() {
+    let mut state = realm();
+    for sq in [1, 2, 3, 6, 8, 11, 12, 13] {
+        site(&mut state, "Dark Alley", sq);
+    }
+    state.players[0].hand.clear();
+    boneyard(&mut state, "The Inquisition", "Mountain Giant");
+    state.players[0].hand.push(card("Zap!"));
+    settle_orders(&mut state);
+    assert_eq!(state.action_player(), 1);
+    let reveal = Action::BanishRevealed { index: 0 };
+    act(&mut state, 1, reveal);
+    assert!(state.players[0].hand.is_empty());
+}
