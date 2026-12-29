@@ -1656,6 +1656,7 @@ pub(crate) fn finish_aura<const TRACE: bool, R: ScriptRegistry>(
             let site = crate::state::Site::played(site_card, player, anchor_sq);
             crate::sites::play::install_site::<TRACE, R>(state, site, true, registry, trace);
             crate::catalog::equipment_rules::on_card_played_for_throne(state, player, site_card);
+            crate::sites::play::finish_site_play::<TRACE, R>(state, registry, trace);
         }
         return;
     }

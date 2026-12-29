@@ -1257,3 +1257,70 @@ fn mariners_curse_returns_when_a_submerged_minion_enters() {
     assert!(!state.auras.iter().any(|a| a.id == aura));
     assert!(state.players[0].hand.contains(&card("Mariner's Curse")));
 }
+
+// "You may pay (1) to summon a Foot Soldier token here." The site Sow the Earth plays has its
+// Genesis like any other, so its choice comes up and the game goes on afterwards.
+#[test]
+fn a_site_played_by_sow_the_earth_finishes_its_genesis() {
+    let registry = StaticScriptRegistry::build();
+    for pay in [true, false] {
+        let mut state = realm();
+        state.sites[7] = None;
+        for sq in [1, 2] {
+            state.sites[sq] = Some(Site::played(card("Stream"), 0, sq as u8));
+        }
+        state.players[0].atlas.push(card("Common Village"));
+        state.gain_mana(0, 5);
+        state.players[0].hand = vec![card("Sow the Earth")];
+        act(&mut state, &registry, 0, Action::CastAura { hand_idx: 0, anchor_sq: 7 });
+        let mana = state.available_mana(0);
+        let region = pay.then_some(Region::Surface);
+        act(&mut state, &registry, 0, Action::ChooseSiteGenesisToken { source_sq: 7, region });
+        assert!(!state.has_pending_response());
+        assert_eq!(state.available_mana(0), mana - u16::from(pay));
+        let soldiers = state.units.iter().filter(|u| u.card == card("Foot Soldier") && u.sq == 7);
+        assert_eq!(soldiers.count(), usize::from(pay));
+    }
+}
+
+// "Genesis → Gain (1)" and other Genesis abilities without a choice leave nothing pending either.
+#[test]
+fn sow_the_earth_leaves_nothing_pending_after_any_site() {
+    let registry = StaticScriptRegistry::build();
+    let mut stuck = vec![];
+    for id in 0..sorcery_engine::generated_cards::CARD_COUNT as u16 {
+        let def = CardId(id).def();
+        if def.card_type != sorcery_engine::cards::CardType::Site {
+            continue;
+        }
+        let mut state = realm();
+        state.sites[7] = None;
+        for sq in [1, 2] {
+            state.sites[sq] = Some(Site::played(card("Stream"), 0, sq as u8));
+        }
+        state.players[0].atlas = vec![card("Stream"); 4].into();
+        state.players[0].atlas.push(card(def.name));
+        state.gain_mana(0, 5);
+        state.players[0].hand = vec![card("Sow the Earth")];
+        let cast = Action::CastAura { hand_idx: 0, anchor_sq: 7 };
+        if !sorcery_engine::actions::expand_actions_with(&state, 0, &registry).contains(&cast) {
+            continue;
+        }
+        act(&mut state, &registry, 0, cast);
+        for _ in 0..12 {
+            if !state.has_pending_response() {
+                break;
+            }
+            let player = state.action_player();
+            let offers = sorcery_engine::actions::expand_actions_with(&state, player, &registry);
+            if offers.is_empty() || offers.contains(&Action::EndTurn) {
+                break;
+            }
+            act(&mut state, &registry, player, *offers.last().unwrap());
+        }
+        if state.has_pending_response() {
+            stuck.push(def.name);
+        }
+    }
+    assert!(stuck.is_empty(), "{} stuck: {stuck:?}", stuck.len());
+}
