@@ -1089,6 +1089,31 @@ fn cemetery_inheritance_requires_an_evil_ally_and_keeps_the_grant_on_the_new_ins
 }
 
 #[test]
+fn a_silenced_or_disabled_rasputin_keeps_the_power_he_added() {
+    for (foe, sq) in [("Sister Stefánia", 14), ("Hillock Basilisk", 19)] {
+        let mut state = realm();
+        state.players[0].cemetery.push(card("Grigori Rasputin"));
+        let ally = put(&mut state, "Vile Imp", 0, 19, Region::Surface);
+        set_mana(&mut state, 0, 2);
+        let cast = Action::CastByBanishment {
+            cemetery_idx: 0, caster_id: avatar(&state, 0), origin: None, ally,
+            dest: Loc { sq: 19, region: Region::Surface },
+        };
+        act(&mut state, 0, cast);
+        if state.has_pending_response() {
+            let choice = actions(&state, 0).into_iter().next().unwrap();
+            act(&mut state, 0, choice);
+        }
+        let row = *state.units.iter().find(|u| u.card == card("Grigori Rasputin")).unwrap();
+        let before = state.unit_power(&row);
+        sorcery_engine::effects::summon_token_at(&mut state, foe, 1, sq, Region::Surface).unwrap();
+        let row = unit(&state, row.id);
+        assert!(row.silenced || row.is_disabled(), "{foe}");
+        assert_eq!(state.unit_power(&row), before, "{foe}");
+    }
+}
+
+#[test]
 fn imposter_keeps_a_mask_through_prevention_and_damage_to_another_unit() {
     use sorcery_engine::effects::deal_damage_to_unit_id;
     let mut s = imposter_realm(&["Sorcerer", "Witch"]);

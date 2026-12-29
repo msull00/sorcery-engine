@@ -1363,7 +1363,8 @@ impl GameState {
             printed
         };
         let mut delta = i16::from(unit.power_mod)
-            + unit.inherited.filter(|_| !unit.silenced && !unit.is_disabled()).map_or(0, |(_, card)| {
+            + unit.inherited.map_or(0, |(_, card)| {
+                // Added power isn't a printed ability, so Silence and Disable leave it.
                 let d = card.def();
                 (i16::from(d.attack.unwrap_or(0)) + i16::from(d.defence.unwrap_or(0))) / 2
             })
