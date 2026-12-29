@@ -1235,16 +1235,7 @@ pub(crate) fn install_site<const TRACE: bool, R: ScriptRegistry>(
     forget_uses(state, sq);
     state.sites[sq as usize] = Some(site);
     if was_void {
-        for unit in &mut state.units {
-            if unit.sq == sq && unit.region == Region::Void {
-                unit.region = Region::Surface;
-            }
-        }
-        for artifact in &mut state.artifacts {
-            if artifact.sq == sq && artifact.region == Region::Void {
-                artifact.region = Region::Surface;
-            }
-        }
+        fill_void(state, sq);
     }
     if crate::courts::site_is_disabled(state, &site) {
         state.sites[sq as usize].as_mut().expect("new site").ward = false;
@@ -1320,9 +1311,26 @@ fn forget_uses(state: &mut GameState, sq: u8) {
     state.site_modifiers.dread_thicket_used &= !bit(sq);
 }
 
+/// A site now fills the void at `sq`, so what was in the void is atop it.
+fn fill_void(state: &mut GameState, sq: u8) {
+    for unit in &mut state.units {
+        if unit.sq == sq && unit.region == Region::Void {
+            unit.region = Region::Surface;
+        }
+    }
+    for artifact in &mut state.artifacts {
+        if artifact.sq == sq && artifact.region == Region::Void {
+            artifact.region = Region::Surface;
+        }
+    }
+}
+
 pub(crate) fn create_rubble(state: &mut GameState, player: PlayerId, sq: u8) {
     forget_uses(state, sq);
-    state.sites[sq as usize] = Some(Site::rubble(player, sq));
+    let was_void = state.sites[sq as usize].replace(Site::rubble(player, sq)).is_none();
+    if was_void {
+        fill_void(state, sq);
+    }
 }
 
 pub(crate) fn rubble_source(state: &GameState, player: PlayerId, action: Action) -> Option<crate::cards::CardId> {

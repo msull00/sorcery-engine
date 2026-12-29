@@ -845,3 +845,26 @@ fn generic_frog_token_can_cast_frost_breath_as_a_beast() {
     assert_eq!(damage(&state, target), 2);
     assert!(state.units[state.unit_index(target).unwrap()].is_disabled());
 }
+
+// Star-seeds of Uhr: "Fill up to thirteen voids with Rubble." What was in the void is atop the Rubble, as when a site
+// is played there. Jormungand's anchor is on 0, so the artifact it holds on 18 needs its own update.
+#[test]
+fn a_void_filled_with_rubble_brings_its_occupants_to_the_surface() {
+    let mut state = realm("Star-seeds of Uhr");
+    state.sites[18] = None;
+    let worm = spawn(&mut state, "Jormungand", 0, 0);
+    let walker = summon_token_at(&mut state, "Ten-tonne Slug", 1, 18, Region::Void);
+    sorcery_engine::effects::conjure_artifact_for(&mut state, "Blightstone", 0, 18, Region::Void, Some(worm));
+    cast(&mut state, None, None);
+    choose(&mut state, Action::ChooseSquare { sq: Some(18) });
+    if legal(&state, 0, Action::ChooseSquare { sq: None }) {
+        choose(&mut state, Action::ChooseSquare { sq: None });
+    }
+    assert!(state.sites[18].is_some());
+    let stone = &state.artifacts[0];
+    assert_eq!((stone.sq, stone.region, stone.carried_by), (18, Region::Surface, Some(worm)));
+    if let Some(slot) = walker.and_then(|id| state.unit_index(id)) {
+        assert_eq!(state.units[slot].region, Region::Surface);
+    }
+    sorcery_engine::ecs::query::validate_world(sorcery_engine::ecs::query::View::new(&state)).unwrap();
+}
