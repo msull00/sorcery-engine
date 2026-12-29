@@ -1021,11 +1021,10 @@ fn mark_wave<const TRACE: bool, R: ScriptRegistry>(
         let request = state.units[index].death_request.take();
         let mut destroyed = request.is_some();
         let sacrificed = request == Some(crate::state::DeathRequest::Sacrifice);
-        if destroyed && !sacrificed && crate::catalog::minion_restrictions::cannot_be_destroyed(&unit) {
-            destroyed = false;
-        }
         if !sacrificed
-            && (crate::catalog::minion_entry::cannot_die(state, &unit) || crate::catalog::special_actions::cannot_die(state, &unit))
+            && (crate::catalog::minion_restrictions::cannot_be_destroyed(&unit)
+                || crate::catalog::minion_entry::cannot_die(state, &unit)
+                || crate::catalog::special_actions::cannot_die(state, &unit))
         {
             index += 1;
             continue;

@@ -222,6 +222,16 @@ fn the_doom_of_dilmun_cannot_be_banished_destroyed_or_modified() {
     settle(&mut state);
     assert!(state.unit_index(doom).is_some(), "cannot be destroyed");
 
+    // FAQ: only a sacrifice can kill it. The Codex uses "dies", "destroyed" and "killed" alike.
+    sorcery_engine::effects::deal_damage_to_unit_id(&mut state, doom, 9);
+    settle(&mut state);
+    assert!(state.unit_index(doom).is_some(), "damage can't kill it");
+    let mut ash = state.clone();
+    ash.sites[7] = Some(Site::played(card("Sea of Ash"), 0, 7));
+    unit_mut(&mut ash, doom).region = Region::Underground;
+    settle(&mut ash);
+    assert!(ash.unit_index(doom).is_some(), "Sea of Ash can't kill it");
+
     banish_minion(&mut state, doom, false);
     assert!(state.unit_index(doom).is_some(), "cannot be banished");
 }
