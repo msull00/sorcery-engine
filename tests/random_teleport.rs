@@ -240,6 +240,9 @@ fn boggart_puts_each_random_mutation_in_play_and_expires_it_at_turn_end() {
         Mutation::Power,
     ];
     let (mut state, boggart) = realm("Ribble Boggart");
+    // An avatar with no site under it must play one there before anything else.
+    let home = state.avatar_of(1).unwrap().sq;
+    state.sites[usize::from(home)] = Some(Site::played(card_by_name("Valley").unwrap(), 1, home));
     summon_token_at(&mut state, "Black Cat", 0, 3, Region::Surface).unwrap();
     state.players[1].atlas.push(card_by_name("Valley").unwrap());
     let act = |state: &mut GameState, seat, action| {

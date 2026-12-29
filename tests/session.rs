@@ -43,7 +43,8 @@ fn sorcerer_projection_covers_opening_and_first_turns() {
     let rules = StaticScriptRegistry::build();
     let mut state = config().deal().unwrap();
     let mut taps = 0;
-    for step in 0..10 {
+    // Each player's first move has to be the first site, so the ability is offered from turn 3.
+    for step in 0..13 {
         let seat = if step < 2 {
             step
         } else {

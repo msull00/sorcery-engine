@@ -1,6 +1,6 @@
 use sorcery_engine::cards::card_by_name;
 use sorcery_engine::engine::{DeckSpec, create_game_in_format};
-use sorcery_engine::state::{GameFormat, Phase};
+use sorcery_engine::state::{GameFormat, Phase, Site};
 
 #[test]
 fn native_opening_draws_follow_avatar_rules_in_each_format_and_seat() {
@@ -265,9 +265,12 @@ fn standard_site_action_plays_or_draws_and_taps_for_each_avatar() {
             state.turn = 5;
             state.active_player = seat;
             let player = seat as usize;
-            let sq = state.avatar_of(seat).unwrap().sq;
+            let home = state.avatar_of(seat).unwrap().sq;
+            let sq = home + 1;
             let stream = card("Stream");
             let pond = card("Pond");
+            // An avatar with no site under it must play one there before anything else.
+            state.sites[usize::from(home)] = Some(Site::played(pond, seat, home));
             state.players[player].hand = vec![stream, stream];
             state.players[player].atlas = vec![stream, pond].into();
             let play = Action::AvatarPlaySite { hand_idx: 0, sq };
