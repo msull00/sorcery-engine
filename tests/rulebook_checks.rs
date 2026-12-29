@@ -561,3 +561,19 @@ fn landmass_plays_sites_where_their_own_text_allows() {
         }
     }
 }
+
+// Codex, Rubble: "In all other ways, Rubble is treated the same as any other site."
+#[test]
+fn ruler_of_thul_strengthens_allies_on_rubble() {
+    let mut state = realm();
+    put(&mut state, "Ruler of Thul", 0, 7, Region::Surface);
+    let ally = put(&mut state, "Foot Soldier", 0, 2, Region::Surface);
+    let inland = put(&mut state, "Foot Soldier", 0, 6, Region::Surface);
+    let power = |state: &GameState, id| state.effective_stats(unit(state, id)).0;
+    assert_eq!(power(&state, ally), power(&state, inland) + 1);
+    let mut rubble = Site::played(card("Rubble"), 0, 2);
+    rubble.is_rubble = true;
+    state.sites[2] = Some(rubble);
+    check_state_based(&mut state);
+    assert_eq!(power(&state, ally), power(&state, inland) + 1);
+}

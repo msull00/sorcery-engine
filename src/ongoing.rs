@@ -188,7 +188,7 @@ impl Selector {
                         let row = crate::grid::xy_of(at.sq).1;
                         at.region != Region::Void
                             && (row == 0 || row == GRID_H - 1)
-                            && state.sites[usize::from(at.sq)].is_some_and(|site| !site.is_rubble)
+                            && state.sites[usize::from(at.sq)].is_some()
                     })
             }
         }
