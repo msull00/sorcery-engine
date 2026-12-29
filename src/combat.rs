@@ -933,7 +933,8 @@ fn evasion_destinations(state: &GameState, unit: &Unit, teleport: bool) -> impl 
     for (region, squares) in [(unit.region, area & region_squares), (Region::Void, extra_void)] {
         for sq in geometry::squares(squares) {
             let to = Loc { sq, region };
-            if unit.footprint.is_none() || if teleport {
+            if unit.footprint.is_none() && !crate::catalog::sites_auras::sphere_blocks_entry(state, unit, bit(sq))
+                || unit.footprint.is_some() && if teleport {
                 geometry::legal_placement(state, unit, to, terrain)
             } else {
                 geometry::may_force_to(state, unit, to, terrain)

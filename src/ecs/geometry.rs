@@ -1024,6 +1024,7 @@ pub(crate) fn legal_footprint_placement(
         }
     }
     occupied & !allowed == 0
+        && !crate::catalog::sites_auras::sphere_blocks_entry(state, unit, occupied)
         && (terrain.three_power_entry_bans & occupied & !occupied_squares(unit) == 0
             || !state.meets_entry_limit(unit))
 }

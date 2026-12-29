@@ -189,6 +189,13 @@ pub(crate) fn sphere_of_animosity_mask(state: &GameState, unit: &Unit) -> Option
     allowed
 }
 
+/// Whether a Sphere of Animosity keeps the avatar out of a new location in `squares`. A teleport or a push can't take
+/// it out either, but a moving site can.
+pub(crate) fn sphere_blocks_entry(state: &GameState, unit: &Unit, squares: u32) -> bool {
+    sphere_of_animosity_mask(state, unit)
+        .is_some_and(|sphere| squares & !geometry::occupied_squares(unit) & !sphere != 0)
+}
+
 pub(crate) fn sphere_blocks_heal(state: &GameState, avatar: &Unit) -> bool {
     avatar.is_avatar && active_aura_rule_at(state, avatar.sq, |r| r == SiteAuraStaticRule::RestrictAvatars)
 }

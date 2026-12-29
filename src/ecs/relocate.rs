@@ -436,7 +436,8 @@ fn plan_validated_move(
         rider.carried_by.is_some()
             && (rider.footprint.is_some()
                 || (rider.carried_by == Some(mover.id) && (mover.footprint.is_some() || mover.region != region))
-                || (rider.is_avatar && region != crate::grid::Region::Surface))
+                || (rider.is_avatar && (region != crate::grid::Region::Surface
+                    || crate::catalog::sites_auras::sphere_blocks_entry(world, rider, crate::grid::bit(square)))))
     });
     if !cargo_needs_checks && (mover.sq == square
         || !world.sites[usize::from(square)].is_some_and(|site| site.blocks_three_power_entry())
@@ -542,8 +543,9 @@ fn relocate_with_entry_checks(
                     }
                 } else {
                     rider.sq == dest.sq
-                        || terrain.three_power_entry_bans & bit(dest.sq) == 0
-                        || !world.meets_entry_limit(&rider)
+                        || ((terrain.three_power_entry_bans & bit(dest.sq) == 0
+                            || !world.meets_entry_limit(&rider))
+                            && !crate::catalog::sites_auras::sphere_blocks_entry(world, &rider, bit(dest.sq)))
                 }
             };
             if may_enter {

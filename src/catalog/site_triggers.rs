@@ -1695,6 +1695,10 @@ pub(crate) fn on_avatar_deaths_door(state: &mut GameState, player: PlayerId) {
         return;
     };
     if let Some(index) = state.unit_index(state.players[usize::from(player)].avatar_unit_id) {
+        // Only an avatar that reaches the Sanctuary gains Ward.
+        if crate::catalog::sites_auras::sphere_blocks_entry(state, &state.units[index], bit(dest_sq)) {
+            return;
+        }
         state.relocate_unit(index, dest_sq, Region::Surface, false);
         state.grant_ward_at(index);
     }

@@ -397,7 +397,7 @@ impl Arrivals {
 }
 
 pub(crate) fn teleport_unit(state: &mut GameState, index: usize, dest: Loc) {
-    if unlock_for_teleport(&mut state.units[index], dest) {
+    if unlock_for_teleport(state, index, dest) {
         state.relocate_unit(index, dest.sq, dest.region, false);
     }
 }
@@ -410,7 +410,7 @@ pub(crate) fn teleport_unit_with_moves(
     use crate::ecs::relocate::{Relocation, plan_unit_relocation};
     use crate::ecs::world::Location;
 
-    if !unlock_for_teleport(&mut state.units[index], dest) {
+    if !unlock_for_teleport(state, index, dest) {
         return ForcedMoves::new();
     }
     let dest = Location::try_from(dest).expect("checked teleport location");
@@ -419,10 +419,14 @@ pub(crate) fn teleport_unit_with_moves(
         .commit_with_moves()
 }
 
-fn unlock_for_teleport(unit: &mut crate::state::Unit, dest: Loc) -> bool {
-    if (unit.sq, unit.region) == (dest.sq, dest.region) {
+fn unlock_for_teleport(state: &mut GameState, index: usize, dest: Loc) -> bool {
+    let unit = &state.units[index];
+    if (unit.sq, unit.region) == (dest.sq, dest.region)
+        || crate::catalog::sites_auras::sphere_blocks_entry(state, unit, crate::grid::bit(dest.sq))
+    {
         return false;
     }
+    let unit = &mut state.units[index];
     unit.cage_prison = None;
     unit.cage_disabled = false;
     true

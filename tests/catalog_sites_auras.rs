@@ -1033,3 +1033,65 @@ fn cursed_iron_prevents_drops_and_hurts_bearers_only_where_it_is_present() {
     assert!(state.unit_index(void).is_none());
     assert!(state.players[0].cemetery.contains(&card("Spectral Stalker")));
 }
+
+// Sphere of Animosity: "Avatars here can't leave". Its FAQ says they can't "be moved by force" to a location outside it,
+// but "a moving site can carry an Avatar out of the Sphere". The Codex adds that they can't teleport there.
+#[test]
+fn sphere_of_animosity_stops_forced_movement_out_of_it() {
+    let registry = StaticScriptRegistry::build();
+    let under_sphere = |spell: &str| {
+        let mut state = realm();
+        for sq in [6, 7, 11, 12] {
+            state.sites[sq] = Some(Site::played(card("Spire"), 1, sq as u8));
+        }
+        state.sites[2] = None;
+        let avatar = state.players[0].avatar_unit_id;
+        let slot = state.unit_index(avatar).unwrap();
+        state.units[slot].sq = 7;
+        place_aura(&mut state, &registry, "Sphere of Animosity", 1, 6);
+        for (name, sq) in [("Spire", 5), ("Pond", 8), ("Pond", 9)] {
+            state.sites[sq] = Some(Site::played(card(name), 0, sq as u8));
+        }
+        state.gain_mana(0, 20);
+        state.players[0].hand = vec![card(spell)];
+        (state, avatar)
+    };
+    let at = |state: &GameState, id: u16| state.units[state.unit_index(id).unwrap()].sq;
+
+    let (mut state, avatar) = under_sphere("Blink");
+    let cast = Action::CastMagic { hand_idx: 0, caster_id: avatar, target_sq: None, target_unit: None };
+    act(&mut state, &registry, 0, cast);
+    let mut squares: Vec<u8> = expand_actions_with(&state, 0, &registry).into_iter()
+        .filter_map(|action| match action {
+            Action::Teleport { unit_id, dest } if unit_id == avatar => Some(dest.sq),
+            _ => None,
+        })
+        .collect();
+    squares.sort_unstable();
+    assert_eq!(squares, [6, 7, 11, 12]);
+
+    for (target, lands) in [(9, 7), (12, 12)] {
+        let (mut state, avatar) = under_sphere("Teleport");
+        let cast = Action::CastMagic { hand_idx: 0, caster_id: avatar, target_sq: Some(target), target_unit: Some(avatar) };
+        act(&mut state, &registry, 0, cast);
+        assert_eq!(at(&state, avatar), lands);
+    }
+
+    // A horse that leaves the Sphere leaves its rider behind.
+    for (dest, lands) in [(8, 7), (12, 12)] {
+        let (mut state, avatar) = under_sphere("Teleport");
+        let horse = summon_token_at(&mut state, "War Horse", 0, 7, Region::Surface).unwrap();
+        let (horse_slot, slot) = (state.unit_index(horse).unwrap(), state.unit_index(avatar).unwrap());
+        state.units[horse_slot].entered_turn = 1;
+        state.units[slot].carried_by = Some(horse);
+        act(&mut state, &registry, 0, Action::MoveUnit { unit_id: horse, dest: Loc { sq: dest, region: Region::Surface } });
+        assert_eq!((at(&state, horse), at(&state, avatar)), (dest, lands));
+    }
+
+    let (mut state, avatar) = under_sphere("Polar Shift");
+    let cast = Action::CastMagic { hand_idx: 0, caster_id: avatar, target_sq: None, target_unit: None };
+    act(&mut state, &registry, 0, cast);
+    let south = Action::ChooseDirection { direction: sorcery_engine::grid::CardinalDirection::South };
+    act(&mut state, &registry, 0, south);
+    assert_eq!(at(&state, avatar), 2);
+}
