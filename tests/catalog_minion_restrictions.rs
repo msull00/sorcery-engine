@@ -543,6 +543,22 @@ fn end_of_turn_and_unit_abilities() {
     assert_eq!(state.units[state.unit_index(tg).unwrap()].sq, 11);
     assert!(state.units[state.unit_index(victim).unwrap()].tapped);
 
+    // It also taps an oversized unit that is only partly there.
+    let part = summon_token_at(&mut state, "Mountain Giant", 1, 6, Region::Surface).unwrap();
+    let ring = summon_token_at(&mut state, "Jormungand", 1, 0, Region::Surface).unwrap();
+    let second = summon_token_at(&mut state, "Thundering Giant", 0, 5, Region::Surface).unwrap();
+    apply(
+        &mut state,
+        0,
+        Action::ActivateAbility {
+            source_id: second,
+            ability: Activation::Printed { slot: 0, target_sq: Some(10), target_unit: None },
+        },
+    )
+    .unwrap();
+    assert!(state.units[state.unit_index(ring).unwrap()].tapped);
+    assert!(!state.units[state.unit_index(part).unwrap()].tapped, "square 10 is outside it");
+
     // End turn triggers Sugarplum Pixies.
     apply(&mut state, 0, Action::EndTurn).unwrap();
     assert!(!state.units[state.unit_index(ally).unwrap()].tapped);

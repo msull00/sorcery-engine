@@ -216,8 +216,7 @@ pub(crate) fn apply_rule(state: &mut GameState, ctx: &EffectCtx, rule: UnitGenes
                 .iter()
                 .filter(|u| {
                     !u.is_avatar
-                        && u.sq == here.sq
-                        && u.region == here.region
+                        && crate::ecs::geometry::occupies(state, u, here)
                         && match filter {
                             UnitFilter::Evil => state.treats_as_evil(u, ctx.controller),
                             UnitFilter::Airborne => state.unit_keywords(u).has(Keywords::AIRBORNE),

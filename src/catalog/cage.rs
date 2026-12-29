@@ -276,7 +276,7 @@ impl Landed {
             }
             Self::TapOthers { id, at } => {
                 let others: Vec<u16> = state.units.iter()
-                    .filter(|u| u.id != id && u.sq == at.sq && u.region == at.region && !u.tapped)
+                    .filter(|u| u.id != id && geometry::occupies(state, u, at) && !u.tapped)
                     .map(|u| u.id)
                     .collect();
                 for other in others {
