@@ -283,7 +283,7 @@ pub(crate) fn resolve_ablaze_or_drowning<const TRACE: bool, R: ScriptRegistry>(
             let mut rubble = 0;
             for sq in geometry::squares(mask) {
                 destroy_site::<TRACE>(state, sq, controller, trace);
-                if state.sites[usize::from(sq)].is_some_and(|site| site.is_rubble) {
+                if state.sites[usize::from(sq)].is_some_and(|site| site.is_rubble_token()) {
                     rubble |= bit(sq);
                 }
             }

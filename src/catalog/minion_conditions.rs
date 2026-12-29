@@ -105,8 +105,10 @@ pub(crate) fn apply_king_arthur_control(state: &mut GameState) {
     }
     for site in state.sites.iter_mut().flatten() {
         if site.controller != site.owner {
-            site.pre_deed.get_or_insert(site.controller);
-            site.controller = site.owner;
+            let token = site.is_rubble_token();
+            site.lend_to(site.owner);
+            // A player who loses Rubble to this rule leaves it to nobody.
+            site.is_rubble = token;
         }
     }
     for aura in &mut state.auras {

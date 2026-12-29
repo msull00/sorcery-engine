@@ -397,9 +397,7 @@ impl GameState {
         let mut bound = SmallVec::<[usize; 2]>::new();
         let mut removal = false;
         for site in self.sites.iter_mut().flatten() {
-            if let Some(controller) = site.pre_deed.take() {
-                site.controller = controller;
-            }
+            site.end_loan();
         }
         for (index, unit) in self.realm.units.iter_mut().enumerate() {
             unit.reset_control();
@@ -658,8 +656,7 @@ impl GameState {
             if let Some(site) = &mut self.sites[sq as usize]
                 && !site.card.resists_deed()
             {
-                site.pre_deed.get_or_insert(site.controller);
-                site.controller = player;
+                site.lend_to(player);
             }
         }
     }

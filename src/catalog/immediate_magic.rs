@@ -324,7 +324,7 @@ pub(crate) fn apply_rule<const TRACE: bool, R: ScriptRegistry>(
                 let sq = state.units[idx].sq;
                 if state.units[idx].region != Region::Void
                     && let Some(site) = state.sites[usize::from(sq)].as_mut()
-                    && !site.replaceable_rubble()
+                    && !site.is_rubble
                 {
                     site.ward = true;
                     crate::collection::offer_site_form(state, ctx.controller, card, sq, form);
@@ -343,7 +343,7 @@ pub(crate) fn apply_rule<const TRACE: bool, R: ScriptRegistry>(
                 let sq = unit.sq;
                 if unit.region != Region::Void
                     && !unit.is_disabled()
-                    && state.sites[usize::from(sq)].is_some_and(|s| !s.replaceable_rubble())
+                    && state.sites[usize::from(sq)].is_some_and(|s| !s.is_rubble)
                 {
                     let power = state.unit_attack(&unit);
                     if power > 0 {
@@ -387,7 +387,7 @@ pub(crate) fn apply_rule<const TRACE: bool, R: ScriptRegistry>(
                 let unit = state.units[idx];
                 if !unit.is_disabled()
                     && unit.region != Region::Void
-                    && state.sites[usize::from(unit.sq)].is_some_and(|s| !s.replaceable_rubble())
+                    && state.sites[usize::from(unit.sq)].is_some_and(|s| !s.is_rubble)
                 {
                     let power = state.unit_attack(&unit);
                     if power > 0 {
@@ -405,7 +405,7 @@ pub(crate) fn apply_rule<const TRACE: bool, R: ScriptRegistry>(
                                     loc.region != Region::Void
                                         && nearby_sites & bit(loc.sq) != 0
                                         && state.sites[usize::from(loc.sq)]
-                                            .is_some_and(|s| !s.replaceable_rubble())
+                                            .is_some_and(|s| !s.is_rubble)
                                 })
                         })
                         .map(|u| u.id)

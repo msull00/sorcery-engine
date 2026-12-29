@@ -1230,3 +1230,186 @@ fn rest_in_peace_waits_until_a_skeleton_has_entered_its_site() {
     settle_orders(&mut state);
     assert!(state.players[0].hand.contains(&card("Old Mortimer's Den")), "{:?}", state.sites[1]);
 }
+
+// Land Deed FAQ: "You control the Rubble and your avatar will lose life if the Rubble takes damage, but the
+// Rubble still doesn't provide mana." Mirror Realm FAQ, on controlled Rubble: "it can be attacked normally, you
+// can play sites adjacent to it, it can be replaced by a site normally". Codex, Rubble: "controlled by no one".
+#[test]
+fn rubble_that_a_player_controls_plays_as_that_players_site() {
+    let neutral = |state: &mut GameState, owner: u8, sq: u8| {
+        state.sites[usize::from(sq)] = Some(Site { is_rubble: true, ..Site::played(card("Rubble"), owner, sq) });
+    };
+    let deed = |state: &mut GameState, bearer: u16| {
+        let sq = unit(state, bearer).sq;
+        conjure_artifact_for(state, "Land Deed", 0, sq, Region::Surface, Some(bearer));
+        check_state_based(state);
+    };
+
+    // The Deed gives control, and only while it's there.
+    let mut state = realm();
+    neutral(&mut state, 1, 12);
+    let bearer = put(&mut state, "Foot Soldier", 0, 12, Region::Surface);
+    let (mana, affinity) = (state.available_mana(0), state.thresholds_of(0));
+    assert!(state.site_owner_mask(0) & (1 << 12) == 0);
+    deed(&mut state, bearer);
+    assert!(state.site_owner_mask(0) & (1 << 12) != 0);
+    assert_eq!((state.available_mana(0), state.thresholds_of(0)), (mana, affinity));
+    assert!(state.site_owner_mask(1) & (1 << 12) == 0);
+    state.artifacts.clear();
+    check_state_based(&mut state);
+    let rubble = state.sites[12].unwrap();
+    assert!(rubble.is_rubble && state.site_owner_mask(0) & (1 << 12) == 0);
+
+    // An enemy attacks it, and its controller loses the life.
+    let mut state = realm();
+    neutral(&mut state, 1, 5);
+    let bearer = put(&mut state, "Foot Soldier", 1, 5, Region::Surface);
+    unit_mut(&mut state, bearer).stealth = true;
+    let raider = put(&mut state, "Raal Dromedary", 0, 6, Region::Surface);
+    let raid = |state: &GameState| {
+        let mut state = state.clone();
+        act(&mut state, 0, Action::MoveUnit { unit_id: raider, dest: surface(5) });
+        let attack = Action::ChooseMoveAttack { attacker_id: raider, target: Some(AttackTarget::Site) };
+        actions(&state, 0).contains(&attack).then(|| {
+            act(&mut state, 0, attack);
+            if actions(&state, 1).contains(&Action::Defend { units: 0 }) {
+                act(&mut state, 1, Action::Defend { units: 0 });
+            }
+            state.avatar_of(1).unwrap().life
+        })
+    };
+    assert_eq!(raid(&state), None);
+    let life = state.avatar_of(1).unwrap().life;
+    deed(&mut state, bearer);
+    assert_eq!(raid(&state), Some(life - 2));
+
+    // The Worm keeps what it took, and its player builds next to it.
+    let mut state = realm();
+    neutral(&mut state, 1, 12);
+    state.sites[13] = None;
+    state.sites[8].as_mut().unwrap().controller = 1;
+    assert!(state.legal_site_mask(0) & (1 << 13) == 0);
+    put(&mut state, "Conqueror Worm", 0, 12, Region::Surface);
+    act(&mut state, 0, Action::EndTurn);
+    let site = state.sites[12].unwrap();
+    assert!(!site.is_rubble && site.controller == 0 && state.site_owner_mask(0) & (1 << 12) != 0);
+    // Square 13 is next to no other site of player 0's, and anyone may build on Rubble.
+    assert!(state.legal_site_mask(0) & (1 << 13) != 0);
+    assert!(state.legal_site_mask(1) & (1 << 12) != 0);
+
+    // King Arthur: "Players can't control cards owned by other players."
+    let mut state = realm();
+    neutral(&mut state, 1, 12);
+    let bearer = put(&mut state, "Foot Soldier", 0, 12, Region::Surface);
+    deed(&mut state, bearer);
+    let arthur = put(&mut state, "King Arthur", 0, 2, Region::Surface);
+    check_state_based(&mut state);
+    assert!(state.sites[12].unwrap().is_rubble);
+    let index = state.unit_index(arthur).unwrap();
+    state.units.remove(index);
+    check_state_based(&mut state);
+    assert!(state.site_owner_mask(0) & (1 << 12) != 0);
+
+    // A Mirror Realm that copied Rubble costs its controller life too.
+    let mut state = realm();
+    state.sites[12] = Some(Site { copy_card: Some(card("Mirror Realm")), ..Site::played(card("Rubble"), 1, 12) });
+    let raider = put(&mut state, "Raal Dromedary", 0, 7, Region::Surface);
+    let life = state.avatar_of(1).unwrap().life;
+    act(&mut state, 0, Action::MoveUnit { unit_id: raider, dest: surface(12) });
+    act(&mut state, 0, Action::ChooseMoveAttack { attacker_id: raider, target: Some(AttackTarget::Site) });
+    if actions(&state, 1).contains(&Action::Defend { units: 0 }) {
+        act(&mut state, 1, Action::Defend { units: 0 });
+    }
+    assert_eq!(state.avatar_of(1).unwrap().life, life - 2);
+}
+
+// Codex, Rubble: "In all other ways, Rubble is treated the same as any other site." Roots of Yggdrasil FAQ, on
+// destroyed Rubble: "Nothing (it turns into more Rubble, and thus doesn't change)."
+#[test]
+fn cards_treat_controlled_rubble_as_a_site() {
+    let claimed = |state: &mut GameState, controller: u8, sq: u8| {
+        let mut rubble = Site::played(card("Rubble"), controller, sq);
+        rubble.owner = 1 - controller;
+        state.sites[usize::from(sq)] = Some(rubble);
+    };
+    let with = |name: &str| {
+        let mut state = realm();
+        all_elements(&mut state);
+        state.gain_mana(0, 20);
+        state.players[0].hand = vec![card(name)];
+        state
+    };
+    let cast_with = |state: &mut GameState, id: u16| {
+        let cast = actions(state, 0).into_iter()
+            .find(|a| matches!(a, Action::CastMagic { target_unit: Some(unit), .. } if *unit == id)).expect("an ally to choose");
+        act(state, 0, cast);
+    };
+
+    // The strike of Ground Slam and Desecrate costs the Rubble's controller life.
+    for (name, ally, power) in [("Ground Slam", "Raal Dromedary", 2), ("Desecrate", "Skeleton", 1)] {
+        let mut state = with(name);
+        claimed(&mut state, 1, 12);
+        let ally = put(&mut state, ally, 0, 12, Region::Surface);
+        let life = state.avatar_of(1).unwrap().life;
+        cast_with(&mut state, ally);
+        assert_eq!(state.avatar_of(1).unwrap().life, life - power, "{name}");
+    }
+
+    // Consecrate Wards it and may transform it.
+    let mut state = with("Consecrate");
+    claimed(&mut state, 0, 7);
+    state.players[0].collection.push(card("Consecrated Ground"));
+    let ally = put(&mut state, "Foot Soldier", 0, 7, Region::Surface);
+    cast_with(&mut state, ally);
+    act(&mut state, 0, Action::ChooseCard { card: Some(card("Consecrated Ground")) });
+    let ground = state.sites[7].unwrap();
+    assert!(ground.card == card("Consecrated Ground") && ground.ward && ground.controller == 0);
+
+    // Consecrate FAQ: "If that site had no controller, no one will control the Consecrated Ground." When a Land
+    // Deed that gave control leaves, the Ground is still a site: nobody builds on it, and Raze destroys it.
+    let mut state = with("Consecrate");
+    state.players[0].hand.push(card("Raze"));
+    state.sites[7] = Some(Site { is_rubble: true, ..Site::played(card("Rubble"), 1, 7) });
+    state.players[0].collection.push(card("Consecrated Ground"));
+    let ally = put(&mut state, "Foot Soldier", 0, 7, Region::Surface);
+    conjure_artifact_for(&mut state, "Land Deed", 0, 7, Region::Surface, Some(ally));
+    check_state_based(&mut state);
+    cast_with(&mut state, ally);
+    act(&mut state, 0, Action::ChooseCard { card: Some(card("Consecrated Ground")) });
+    state.artifacts.clear();
+    check_state_based(&mut state);
+    let ground = state.sites[7].as_mut().unwrap();
+    assert!(ground.card == card("Consecrated Ground"));
+    ground.ward = false;
+    for player in [0, 1] {
+        assert!(state.site_owner_mask(player) & (1 << 7) == 0 && state.legal_site_mask(player) & (1 << 7) == 0);
+    }
+    cast_with(&mut state, ally);
+    assert_eq!(state.sites[7].unwrap().card, card("Rubble"));
+
+    // The Great Drowning of Men floods the resulting Rubble. Corruptor Freak loses its Stealth when it deals damage.
+    let mut state = with("The Great Drowning of Men");
+    for sq in [3, 4, 5, 6] {
+        site(&mut state, "Pond", sq);
+    }
+    claimed(&mut state, 1, 12);
+    let soldier = put(&mut state, "Foot Soldier", 1, 12, Region::Surface);
+    act(&mut state, 0, Action::CastAura { hand_idx: 0, anchor_sq: 12 });
+    let freak = put(&mut state, "Corruptor Freak", 0, 7, Region::Surface);
+    unit_mut(&mut state, freak).stealth = true;
+    claimed(&mut state, 1, 7);
+    let life = state.avatar_of(1).unwrap().life;
+    act(&mut state, 0, Action::EndTurn);
+    assert!(!unit(&state, freak).stealth);
+    assert_eq!(state.avatar_of(1).unwrap().life, life - 2);
+    act(&mut state, 1, Action::DrawChoice { deck: DeckChoice::Spellbook });
+    act(&mut state, 1, Action::EndTurn);
+    assert!(state.sites[12].unwrap().flooded_at.is_some() && state.unit_index(soldier).is_none());
+
+    // Its controller keeps Rubble that something destroys.
+    let mut state = with("Raze");
+    claimed(&mut state, 1, 2);
+    let target = put(&mut state, "Foot Soldier", 0, 2, Region::Surface);
+    cast_with(&mut state, target);
+    assert!(state.site_owner_mask(1) & (1 << 2) != 0);
+}

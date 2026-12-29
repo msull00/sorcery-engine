@@ -751,7 +751,7 @@ fn damage_site_from(state: &mut GameState, sq: u8, amount: i16, source: Option<&
         return;
     }
     let Some(site) = state.sites.get_mut(sq as usize).and_then(Option::as_mut)
-        .filter(|site| !site.replaceable_rubble()) else {
+        .filter(|site| !site.is_rubble) else {
         return;
     };
     if site.ward {
@@ -1284,10 +1284,13 @@ pub(crate) fn take_site_as_rubble<const TRACE: bool>(
             return None;
         }
     }
-    if site.is_rubble {
-        // Destroying the neutral token creates fresh Rubble, with no card to transfer.
-        crate::sites::play::create_rubble(state, site.owner, sq);
-        return None;
+    if site.is_rubble_token() {
+        // Destroyed Rubble turns into more Rubble, with no card to transfer. Control of it stays.
+        // Control of Rubble that's sacrificed ends, and the new Rubble has no controller.
+        if site.is_rubble || sacrifice {
+            crate::sites::play::create_rubble(state, site.owner, sq);
+        }
+        return sacrifice.then_some((site.card, site.owner));
     }
     let reactions = crate::sites::rules::vindictive_reactions(state, acting_player, bit(sq));
     if let Some((card,owner)) = site.foundation.and_then(|base|base.physical) { state.put_in_cemetery(owner, card); }
@@ -1394,7 +1397,7 @@ pub(crate) fn apply_hook_instruction<const TRACE: bool>(
             damage_site_from(state, sq, amount, Some(ctx));
             if amount > 0 && ctx.source_card.def().card_type == CardType::Minion
                 && state.sites.get(usize::from(sq)).is_some_and(|site| {
-                    site.is_some_and(|site| !site.replaceable_rubble())
+                    site.is_some_and(|site| !site.is_rubble)
                 })
                 && let Some(slot) = ctx.source_unit.and_then(|id| state.unit_index(id))
             {

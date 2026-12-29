@@ -73,6 +73,9 @@ pub struct Site {
     pub entered_turn: Option<u16>,
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
     pub pre_deed: Option<PlayerId>,
+    /// Nobody controlled this Rubble before the loan that `pre_deed` undoes.
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
+    pub pre_deed_neutral: bool,
     pub entered_at: u32,
     pub vault_claimed: bool,
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
@@ -80,6 +83,8 @@ pub struct Site {
     pub owner: PlayerId,
     pub controller: PlayerId,
     pub sq: u8,
+    /// Rubble that no player controls. Rubble under a player's control is a site like any
+    /// other, whose card gives it no mana, no affinity and a square that anyone can build on.
     pub is_rubble: bool,
     pub flooded_at: Option<u32>,
     pub temporary_flood_at: Option<u32>,
@@ -130,6 +135,7 @@ impl Site {
             foundation: None,
             entered_turn: None,
             pre_deed: None,
+            pre_deed_neutral: false,
             entered_at: 0,
             vault_claimed: false,
             successfully_attacked: false,
@@ -159,8 +165,38 @@ impl Site {
         self.copy_card.or(self.face_down).unwrap_or(self.card)
     }
 
+    /// Gives control for as long as an ongoing effect says so.
+    pub(crate) fn lend_to(&mut self, player: PlayerId) {
+        if self.pre_deed.is_none() {
+            self.pre_deed = Some(self.controller);
+            self.pre_deed_neutral = self.is_rubble;
+        }
+        self.controller = player;
+        self.is_rubble = false;
+    }
+
+    pub(crate) fn end_loan(&mut self) {
+        if let Some(controller) = self.pre_deed.take() {
+            self.controller = controller;
+            self.is_rubble = std::mem::take(&mut self.pre_deed_neutral);
+        }
+    }
+
+    pub(crate) fn give_to(&mut self, player: PlayerId) {
+        self.pre_deed = None;
+        self.pre_deed_neutral = false;
+        self.controller = player;
+        self.is_rubble = false;
+    }
+
+    /// The token itself, whoever controls it. A site that copies Rubble is still a card.
+    pub(crate) fn is_rubble_token(&self) -> bool {
+        self.physical_card() == crate::generated_rule_permissions::RUBBLE_SITE
+    }
+
     pub(crate) fn replaceable_rubble(&self) -> bool {
-        self.is_rubble || self.card.replaceable_as_rubble()
+        // A site transformed from Rubble may have no controller either, but it isn't Rubble.
+        (self.is_rubble && self.is_rubble_token()) || self.card.replaceable_as_rubble()
     }
 
     pub(crate) fn affinity(&self) -> Thresholds {

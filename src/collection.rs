@@ -259,7 +259,7 @@ fn available_site_form(
     form: CardId,
 ) -> Option<(u32, u8)> {
     let site = state.sites.get(usize::from(sq))?.as_ref()?;
-    if site.replaceable_rubble() || site.card.immutable_site()
+    if site.is_rubble || site.card.immutable_site()
         || !state.players[usize::from(player)].collection.contains(&form)
     {
         return None;

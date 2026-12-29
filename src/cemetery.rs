@@ -143,6 +143,10 @@ impl GameState {
     /// Cemetery control affects access. Incoming cards still go to their
     /// physical owner's pile, including while the two cemeteries are swapped.
     pub(crate) fn put_in_cemetery(&mut self, owner: PlayerId, card: CardId) {
+        // A sacrificed Rubble leaves no card behind.
+        if card == crate::generated_rule_permissions::RUBBLE_SITE {
+            return;
+        }
         self.cemetery_destination().place(&mut self.players[usize::from(owner)], card);
     }
 }

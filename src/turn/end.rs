@@ -854,10 +854,8 @@ pub(crate) fn occupy_uncontested_site(state: &mut GameState, ctx: &EffectCtx) {
         return;
     }
     if let Some(Some(site)) = state.sites.get_mut(usize::from(ctx.sq))
-        && !site.is_rubble
     {
-        site.controller = ctx.controller;
-        site.pre_deed = None;
+        site.give_to(ctx.controller);
     }
 }
 

@@ -463,7 +463,7 @@ fn blind_atlas_state(
         let mut site = Site::played(card("Valley"), seat, sq);
         let isolated = [1u8, 5].contains(&sq);
         if !surrounded && source_name == "Geomancer" && isolated {
-            site.is_rubble = true;
+            site = Site { is_rubble: true, ..Site::played(card("Rubble"), seat, sq) };
         }
         state.sites[sq as usize] = if !surrounded && source_name != "Geomancer" && isolated {
             None
