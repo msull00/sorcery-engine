@@ -700,7 +700,9 @@ pub(crate) fn on_minion_entered_site(
     changed
 }
 
-pub(crate) fn rest_in_peace_burrow(state: &mut GameState) {
+/// Whether it burrowed anything.
+pub(crate) fn rest_in_peace_burrow(state: &mut GameState) -> bool {
+    let mut burrowed = false;
     for index in 0..state.auras.len() {
         let aura = state.auras[index];
         if aura.card.terrain_rule() != Some(TerrainRule::BurrowSpiritOrUndeadOnLand)
@@ -717,9 +719,11 @@ pub(crate) fn rest_in_peace_burrow(state: &mut GameState) {
                 && state.belongs_to(unit, SPIRIT_MINION_TYPE | UNDEAD_MINION_TYPE)
             {
                 crate::movement::subsurface::burrow_unit(state, actor, index);
+                burrowed |= state.units[index].region == Region::Underground;
             }
         }
     }
+    burrowed
 }
 
 // ---------------------------------------------------------------------------

@@ -160,7 +160,7 @@ fn asks(state: &GameState, site: crate::state::Site, unit: &Unit) -> bool {
     }
 }
 
-/// Build one trigger window for the entry, unless only 1 thing happens and the
+/// Build one trigger window for the entry, unless only the site acts and the
 /// ordinary entry path handles it.
 pub(crate) fn capture<R: ScriptRegistry>(
     state: &GameState, units: &[u16], registry: &R,
@@ -172,6 +172,7 @@ pub(crate) fn capture<R: ScriptRegistry>(
     let mut orders: Orders = Default::default();
     let mut count = 0;
     let mut site_trigger = false;
+    let mut watched = false;
     for &unit_id in units {
         let Some(index) = state.unit_index(unit_id) else { continue };
         let unit = &state.units[index];
@@ -215,7 +216,8 @@ pub(crate) fn capture<R: ScriptRegistry>(
             needs_site_settlement |= site_acts && damage;
             // Its place among the other triggers can't change whom a Dark Alley hides.
             let hides = matches!(site.card.site_modifier(), Some(crate::sites::rules::SiteModifier::FirstEntryStealth));
-            site_trigger |= watcher.is_some() || (site_acts && !(hides && at.sq == unit.sq));
+            watched |= watcher.is_some();
+            site_trigger |= site_acts && !(hides && at.sq == unit.sq);
             match watcher {
                 // 1 player's cards act together. The players' cards act in turn.
                 Some(player) if !site_acts => push(player, None, Acting::Watchers),
@@ -229,7 +231,7 @@ pub(crate) fn capture<R: ScriptRegistry>(
             }
         }
     }
-    ((site_trigger && (count > 1 || needs_site_settlement)).then_some(orders), grouped)
+    ((watched || (site_trigger && (count > 1 || needs_site_settlement))).then_some(orders), grouped)
 }
 
 // These Genesis operations take part in the shared arrival window. Discover

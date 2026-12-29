@@ -1115,3 +1115,61 @@ fn mariners_curse_controller_picks_which_entrant_it_submerges() {
         assert_eq!(state.players[1].hand, [card("Mariner's Curse")]);
     }
 }
+
+// Codex, Enter and Simultaneous Triggers: a card watches an entry as it happens. A Genesis that floods the
+// site afterwards doesn't make the minion enter the water.
+#[test]
+fn a_shark_ignores_a_minion_that_floods_the_land_it_entered() {
+    let mut state = realm();
+    all_elements(&mut state);
+    site(&mut state, "Pond", 7);
+    let shark = put(&mut state, "Giant Shark", 1, 7, Region::Surface);
+    state.gain_mana(0, 20);
+    state.players[0].hand = vec![card("Great Old One")];
+    act(&mut state, 0, Action::CastMinion { hand_idx: 0, sq: 3, region: Region::Surface });
+    act(&mut state, 0, Action::EndTurn);
+    assert_eq!((unit(&state, shark).sq, unit(&state, shark).damage), (7, 0));
+
+    // A Frog summoned to a new Croaking Swamp does enter the water, and the Shark fights it at once.
+    let mut state = realm();
+    site(&mut state, "Pond", 0);
+    state.sites[1] = None;
+    let shark = put(&mut state, "Giant Shark", 1, 0, Region::Surface);
+    state.gain_mana(0, 5);
+    state.players[0].hand = vec![card("Croaking Swamp")];
+    act(&mut state, 0, Action::AvatarPlaySite { hand_idx: 0, sq: 1 });
+    act(&mut state, 0, Action::ChooseSiteGenesisToken { source_sq: 1, region: Some(Region::Surface) });
+    settle_entry(&mut state);
+    assert_eq!(unit(&state, shark).sq, 1);
+    assert!(!state.units.iter().any(|u| u.card.def().name.starts_with("Frog")));
+}
+
+// Rest in Peace: "Whenever a Spirit or Undead minion occupies affected land sites, burrow it." It needn't enter.
+#[test]
+fn rest_in_peace_burrows_an_undead_whose_water_site_becomes_land() {
+    let mut state = realm();
+    all_elements(&mut state);
+    site(&mut state, "Pond", 7);
+    let wight = put(&mut state, "Barrow Wight", 1, 7, Region::Surface);
+    state.players[0].hand = vec![card("Rest in Peace")];
+    act(&mut state, 0, Action::CastAura { hand_idx: 0, anchor_sq: 7 });
+    assert_eq!(unit(&state, wight).region, Region::Surface);
+    site(&mut state, "Valley", 7);
+    let avatar = state.players[0].avatar_unit_id;
+    move_only(&mut state, avatar, 1);
+    assert_eq!(unit(&state, wight).region, Region::Underground);
+}
+
+// Each Skeleton enters the Den before Rest in Peace buries it, so the Den acts and returns to hand.
+#[test]
+fn rest_in_peace_waits_until_a_skeleton_has_entered_its_site() {
+    let mut state = realm();
+    all_elements(&mut state);
+    state.gain_mana(0, 20);
+    site(&mut state, "Old Mortimer's Den", 1);
+    state.players[0].hand = vec![card("Rest in Peace"), card("Master Necromancer")];
+    act(&mut state, 0, Action::CastAura { hand_idx: 0, anchor_sq: 1 });
+    act(&mut state, 0, Action::CastMinion { hand_idx: 0, sq: 2, region: Region::Surface });
+    settle_orders(&mut state);
+    assert!(state.players[0].hand.contains(&card("Old Mortimer's Den")), "{:?}", state.sites[1]);
+}

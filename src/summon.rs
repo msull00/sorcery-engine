@@ -755,6 +755,7 @@ impl Arrival {
         let Some(site) = state.sites[usize::from(self.loc.sq)].filter(|site| !site.is_rubble) else {
             return false;
         };
+        // The cards that watch for an entry always have a window, which sees the realm as the minion entered it.
         match crate::movement::fire_printed_site_movement::<TRACE, R>(
             state,
             site,
@@ -762,7 +763,8 @@ impl Arrival {
                 self.id,
                 self.loc,
                 grouped & crate::grid::bit(site.sq) == 0,
-            ),
+            )
+            .only(crate::movement::Acting::Site),
             registry,
             trace,
         ) {
