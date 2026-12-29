@@ -53,6 +53,12 @@ impl ImmediateMagic {
             && self.draw_on_attack.is_empty()
     }
 
+    /// A minion under Infiltrate has lost its Stealth, but its control hasn't changed back yet.
+    pub(crate) fn infiltrator_seen(&self, units: &[crate::state::Unit]) -> bool {
+        self.control_while_stealthed.iter()
+            .any(|&(id, ..)| units.iter().any(|unit| unit.id == id && !unit.stealth))
+    }
+
     pub(crate) fn expire_end(&mut self) {
         self.strike_doublings = [0, 0];
         self.heal_on_strike.clear();

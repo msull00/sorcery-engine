@@ -373,6 +373,30 @@ fn infiltrate_takes_control_and_reverts_when_stealth_is_lost() {
     assert_eq!(state.units[idx].controller, 1);
 }
 
+/// FAQ, Infiltrate: "Once the infiltrated minion no longer has stealth, you lose control of it."
+#[test]
+fn infiltrate_reverts_when_an_ability_breaks_stealth() {
+    for hit in [false, true] {
+        let mut state = realm("Infiltrate");
+        let enemy = summon_token_at(&mut state, "Pudge Butcher", 1, 1, Region::Surface).unwrap();
+        if hit { summon_token_at(&mut state, "Ten-tonne Slug", 1, 1, Region::Surface).unwrap(); }
+        cast(&mut state, None, Some(enemy));
+        end_turn(&mut state);
+        for (player, action) in [
+            (1, Action::DrawChoice { deck: sorcery_engine::engine::DeckChoice::Spellbook }),
+            (1, Action::EndTurn),
+            (0, Action::DrawChoice { deck: sorcery_engine::engine::DeckChoice::Spellbook }),
+            (0, Action::ActivateAbility { source_id: enemy, ability: sorcery_engine::engine::Activation::LaunchProjectile }),
+            (0, Action::ChooseDirection { direction: sorcery_engine::grid::CardinalDirection::West }),
+        ] {
+            apply(&mut state, player, action).unwrap();
+        }
+        apply(&mut state, 0, Action::ChooseTarget { target_id: None }).unwrap();
+        let unit = state.units[state.unit_index(enemy).unwrap()];
+        assert_eq!((unit.stealth, unit.controller, unit.tapped), (false, 1, true), "{hit}");
+    }
+}
+
 #[test]
 fn into_the_abyss_submerges_or_pulls_into_adjacent_void() {
     let mut state = realm("Into the Abyss");

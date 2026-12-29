@@ -333,6 +333,10 @@ pub(crate) fn resolve_action<const TRACE: bool, R: ScriptRegistry>(
     if !state.has_pending_response() && state.phase != Phase::Over && crate::catalog::site_modifiers::rest_in_peace_burrow(state) {
         check_state_based_with::<TRACE, R>(state, registry, trace);
     }
+    // An infiltrated minion's own ability can break its Stealth and end with nothing else to settle.
+    if !state.has_pending_response() && state.phase != Phase::Over && state.immediate_magic.infiltrator_seen(&state.units) {
+        check_state_based_with::<TRACE, R>(state, registry, trace);
+    }
     crate::combat::close_missing_mover(state);
     crate::resting::settle(state);
     Ok(())
