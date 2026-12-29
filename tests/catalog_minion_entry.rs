@@ -270,13 +270,13 @@ fn tusslin_trolls_d6_is_a_strike_that_items_change() {
     // Damage heals as the turn ends, so find the most defence the strike still kills.
     let dies = |item: Option<&str>, defence: i8| {
         let mut state = realm();
-        put(&mut state, "Tusslin' Trolls", 0, 6, Region::Surface);
+        let trolls = put(&mut state, "Tusslin' Trolls", 0, 6, Region::Surface);
         let enemy = put(&mut state, "Foot Soldier", 1, 7, Region::Surface);
         unit_mut(&mut state, enemy).power_mod = defence - 1;
         if let Some(name) = item {
             state.artifacts.push(sorcery_engine::state::Artifact {
                 id: 900, card: card(name), owner: 0, controller: 0, sq: 6, region: Region::Surface,
-                carried_by: None, facing: 0, tapped: false,
+                carried_by: (name == "Lance").then_some(trolls), facing: 0, tapped: false,
             });
         }
         // The Mask can make a minion attack first, so take only the end of turn.
@@ -292,6 +292,8 @@ fn tusslin_trolls_d6_is_a_strike_that_items_change() {
     assert!((1..=6).contains(&roll));
     assert_eq!(struck(Some("Mask of Mayhem")), roll * 2);
     assert_eq!(struck(Some("Golden Harp")), roll.min(2));
+    // A Lance adds 1 to the next strike against a unit.
+    assert_eq!(struck(Some("Lance")), roll + 1);
 }
 
 #[test]

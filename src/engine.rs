@@ -1660,10 +1660,9 @@ impl PreparedStrike {
             return None;
         }
         let lance_bonus = crate::catalog::lance::bonus(state, source_id);
-        let damage = amount.unwrap_or_else(|| {
-            state.unit_attack(&unit) + lance_bonus
-                + crate::combat::strike_modifiers::bonus_against_unit(state, &unit, &state.units[target])
-        });
+        // A set amount replaces only the unit's power. A Lance still adds to it.
+        let damage = amount.unwrap_or_else(|| state.unit_attack(&unit)) + lance_bonus
+            + crate::combat::strike_modifiers::bonus_against_unit(state, &unit, &state.units[target]);
         // Grim Guisarme, Mask of Mayhem and Golden Harp change every strike, not only those in a fight.
         let damage = crate::catalog::artifacts_avatars::adjust_strike_damage(state, &unit, &state.units[target], damage);
         let damage = crate::catalog::equipment_rules::adjust_strike_damage(state, &unit, &state.units[target], damage);
@@ -2040,6 +2039,14 @@ pub(crate) fn minion_genesis<const TRACE: bool, R: ScriptRegistry>(
         };
         fire_genesis::<TRACE, R>(state, &ctx, registry, trace);
         if let Some((_, source_card)) = unit.inherited {
+            fire_genesis::<TRACE, R>(state, &EffectCtx { source_card, ..ctx }, registry, trace);
+        }
+        // Vivien has each other caster's Genesis as she enters. One that waits for a
+        // choice ends the list, because only 1 can be pending.
+        for source_card in crate::catalog::borrowed_abilities::entry_grants(state, &unit) {
+            if state.has_pending_response() || state.unit_index(unit.id).is_none() {
+                break;
+            }
             fire_genesis::<TRACE, R>(state, &EffectCtx { source_card, ..ctx }, registry, trace);
         }
     }
