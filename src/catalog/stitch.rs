@@ -96,7 +96,7 @@ fn candidates(
                 .cemetery
                 .iter()
                 .enumerate()
-                .filter(|(_, c)| c.def().card_type == CardType::Minion)
+                .filter(|(_, c)| c.def().cast_type() == CardType::Minion)
                 .map(move |(i, _)| (p, i))
         })
 }

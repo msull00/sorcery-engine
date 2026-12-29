@@ -27,7 +27,7 @@ impl CostSubject {
             Self::AtDestination => {
                 matches!((who.unit,facts.dest),(Some(u),Some(d)) if u.sq==d.sq && u.region==d.region)
             }
-            Self::Minion => who.card.def().card_type == CardType::Minion,
+            Self::Minion => who.card.def().cast_type() == CardType::Minion,
             Self::Site => who.card.def().card_type == CardType::Site,
             Self::KnightSirOrDame => who.card.is_knight_sir_or_dame(),
             Self::CarriedTreasure => who.carried && who.card.treasure_token(),

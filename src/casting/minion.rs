@@ -213,7 +213,7 @@ impl DestinationPrice {
 }
 
 pub(crate) fn is_dragon(card: CardId) -> bool {
-    card.def().card_type == CardType::Minion
+    card.def().cast_type() == CardType::Minion
         && MINION_TYPES[usize::from(card.0)] & DRAGON_MINION_TYPE != 0
 }
 

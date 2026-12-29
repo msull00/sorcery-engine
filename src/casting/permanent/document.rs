@@ -98,7 +98,7 @@ pub(super) fn resolve(
             return None;
         }
         let c = *seat.cemetery.get(index)?;
-        if !matches!(d.target, CastTarget::Minion { .. }) || c.def().card_type != CardType::Minion {
+        if !matches!(d.target, CastTarget::Minion { .. }) || c.def().cast_type() != CardType::Minion {
             return None;
         }
         c
@@ -123,7 +123,7 @@ pub(super) fn offer<R: ScriptRegistry>(s: &GameState, p: PlayerId, r: &R, out: &
                     continue;
                 }
                 for (index, &card) in seat.cemetery.iter().enumerate() {
-                    if card.def().card_type != CardType::Minion || s.spell_prohibited(card) {
+                    if card.def().cast_type() != CardType::Minion || s.spell_prohibited(card) {
                         continue;
                     }
                     let source = CastSource::Document {

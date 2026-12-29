@@ -704,7 +704,7 @@ fn haunt_cards(
             continue;
         }
         for (index, &card) in state.players[usize::from(owner)].cemetery.iter().enumerate() {
-            if card.def().card_type == CardType::Minion
+            if card.def().cast_type() == CardType::Minion
                 && crate::generated_cards::MINION_TYPES[usize::from(card.0)] & SPIRIT_MINION_TYPE != 0
                 && crate::summon::MinionEntry::prepare(state, card, owner, player, at).is_ok()
             {

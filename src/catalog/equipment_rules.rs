@@ -762,7 +762,7 @@ pub(crate) fn offer_artifact_abilities(
             }).map(|ally| ally.id);
             if matches!(rule, Equipment::LaunchDeadMinion) {
                 let costs = cemetery_choices(state, player).filter_map(|(owner, index, card)| {
-                    (card.def().card_type == CardType::Minion)
+                    (card.def().cast_type() == CardType::Minion)
                         .then_some((LaunchCost::Banish { owner }, index))
                 });
                 launch_choices(artifact.id, helpers, costs, area, selected, emit);

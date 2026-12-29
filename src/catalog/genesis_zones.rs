@@ -421,11 +421,11 @@ fn matches_find(rule: FindRule, source_card: CardId, card: CardId) -> bool {
     match rule.filter {
         Filter::SameName => card == source_card,
         Filter::Angel => {
-            card.def().card_type == CardType::Minion && MINION_TYPES[usize::from(card.0)] & ANGEL_MINION_TYPE != 0
+            card.def().cast_type() == CardType::Minion && MINION_TYPES[usize::from(card.0)] & ANGEL_MINION_TYPE != 0
         }
         Filter::Beast { airborne, max_cost } => {
             let def = card.def();
-            def.card_type == CardType::Minion
+            def.cast_type() == CardType::Minion
                 && MINION_TYPES[usize::from(card.0)] & crate::generated_cards::BEAST_MINION_TYPE != 0
                 && (!airborne || def.keywords.has(Keywords::AIRBORNE))
                 && def.cost.is_some_and(|cost| cost <= max_cost)

@@ -24,7 +24,7 @@ pub(crate) fn static_power_delta(state: &GameState, unit: &Unit) -> i16 {
             state.controlled_cemetery(controller)
                 .iter()
                 .filter(|card| {
-                    card.def().card_type == CardType::Minion
+                    card.def().cast_type() == CardType::Minion
                         && (MINION_TYPES[usize::from(card.0)] & BEAST_MINION_TYPE) != 0
                 })
                 .count() as i16

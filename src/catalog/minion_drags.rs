@@ -616,6 +616,10 @@ fn lady_choices(state: &GameState, player: PlayerId, source: u16) -> SmallVec<[u
         .filter(|&(index, &card)| {
             !cemetery[..index].contains(&card)
                 && match card.def().card_type {
+                    // An Automaton is a minion, so it's summoned like one.
+                    CardType::Artifact if card.def().cast_type() == CardType::Minion => {
+                        state.remaining_unit_slots() > 0 && geometry::can_summon_at(state, card, at)
+                    }
                     CardType::Artifact => state.remaining_artifact_slots() != 0,
                     CardType::Minion => {
                         MINION_TYPES[usize::from(card.0)] & MORTAL_MINION_TYPE != 0
@@ -648,7 +652,7 @@ fn lady_returns<const TRACE: bool, R: ScriptRegistry>(
     let owner = state.effective_cemetery_owner(player);
     let card = state.players[usize::from(owner)].cemetery[index];
     let finish = AfterEntry::ShuffleIntoSpellbook(source);
-    if card.def().card_type == CardType::Artifact {
+    if card.def().cast_type() == CardType::Artifact {
         if crate::catalog::site_triggers::conjure_broken_artifact(state, player, owner, index, at) {
             finish.apply(state);
         }
@@ -1571,7 +1575,7 @@ fn ultimate_horror_search<const TRACE: bool, R: ScriptRegistry>(
         }
         for &card in &state.players[usize::from(owner)].cemetery {
             let def = card.def();
-            if def.card_type == CardType::Minion && Keywords(def.keywords.0).has(Keywords::VOIDWALK) {
+            if def.cast_type() == CardType::Minion && Keywords(def.keywords.0).has(Keywords::VOIDWALK) {
                 queue.push((owner, card));
             }
         }

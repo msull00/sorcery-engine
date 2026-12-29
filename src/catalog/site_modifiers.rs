@@ -541,7 +541,7 @@ pub(crate) fn grants_stealthed_cast(state: &GameState, site: &Site, player: Play
 }
 
 pub(crate) fn site_cast_locations(state: &GameState, player: PlayerId, card: CardId) -> u32 {
-    if card.def().card_type != CardType::Minion {
+    if card.def().cast_type() != CardType::Minion {
         return 0;
     }
     let mut mask = 0u32;

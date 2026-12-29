@@ -68,7 +68,7 @@ fn validate_kind(entry: NewEntity) -> Result<usize, SpawnFault> {
     let card = entry.card();
     CatalogId::try_from(card).map_err(|error| SpawnFault::InvalidWorld(error.into()))?;
     match entry {
-        NewEntity::Unit(row) if !row.is_avatar && (card.def().card_type == CardType::Minion
+        NewEntity::Unit(row) if !row.is_avatar && (card.def().cast_type() == CardType::Minion
             || card.def().cast_type() == CardType::Minion
             || card.animates_as_flying_automaton()
             || (row.is_animist_spirit() && card.def().card_type == CardType::Magic)
@@ -850,7 +850,7 @@ pub(crate) fn settle_marked_deaths_except(
                     let dest = world.cemetery_destination();
                     let seat = &mut world.players[usize::from(unit.owner)];
                     if let Some(slot) = dest.place(seat, card)
-                        && card.def().card_type == crate::cards::CardType::Minion
+                        && card.def().cast_type() == crate::cards::CardType::Minion
                     {
                         seat.died_this_turn.push(slot);
                     }

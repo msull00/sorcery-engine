@@ -164,7 +164,7 @@ impl BanishWindow {
         };
         cards.iter().enumerate().skip(self.first).filter_map(move |(index, &physical)| {
             let card = CardId(physical.0);
-            if self.rule.eligible == PickFilter::Beasts && (card.def().card_type != CardType::Minion
+            if self.rule.eligible == PickFilter::Beasts && (card.def().cast_type() != CardType::Minion
                 || crate::generated_cards::MINION_TYPES[usize::from(card.0)] & BEAST_MINION_TYPE == 0)
             {
                 return None;

@@ -1089,6 +1089,18 @@ fn dozmary_pool_submerges_an_artifact_from_hand_here_with_three_water() {
     assert_eq!(state.available_mana(0), mana, "it is put there without paying its cost");
 }
 
+/// Codex, Automaton: "Automatons are artifacts that are minions."
+#[test]
+fn dozmary_pool_takes_an_automaton_as_a_minion() {
+    let mut state = sparse_realm();
+    state.players[0].hand.push(card("Driftwood Marrows"));
+    play_site(&mut state, "Dozmary Pool", 6);
+    act(&mut state, 0, pick_card("Driftwood Marrows"));
+    assert!(state.artifacts.is_empty());
+    // It can't submerge by itself, so it dies there like any other minion.
+    assert!(state.players[0].cemetery.contains(&card("Driftwood Marrows")), "{:?} {:?}", state.units, state.players[0].banished);
+}
+
 #[test]
 fn dozmary_pool_needs_three_water_threshold() {
     let mut state = sparse_realm();

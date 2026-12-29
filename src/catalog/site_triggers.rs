@@ -245,7 +245,7 @@ impl AccessPayload for SitePrompt {
                 // Equivalent decks must issue the same list even if nonmatches
                 // or other eligible identities appear in different positions.
                 let mut matches: SmallVec<[u16; 8]> = deck[start..].iter()
-                    .filter(|card| card.def().card_type == CardType::Minion)
+                    .filter(|card| card.def().cast_type() == CardType::Minion)
                     .map(|card| card.0)
                     .collect();
                 matches.sort_unstable();
@@ -975,7 +975,7 @@ pub(crate) fn start_ferryman_banish(state: &mut GameState, player: PlayerId, slo
 
 fn dead_indices(state: &GameState, owner: PlayerId) -> impl Iterator<Item = usize> + '_ {
     state.players[usize::from(owner)].cemetery.iter().enumerate()
-        .filter(|(_, card)| card.def().card_type == CardType::Minion)
+        .filter(|(_, card)| card.def().cast_type() == CardType::Minion)
         .map(|(index, _)| index)
 }
 

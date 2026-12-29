@@ -86,7 +86,7 @@ pub(crate) fn apply_rule(state: &mut GameState, ctx: &EffectCtx, rule: UnitGenes
                     state.controlled_cemetery(player)
                         .iter()
                         .filter(|c| {
-                            c.def().card_type == CardType::Minion
+                            c.def().cast_type() == CardType::Minion
                                 && c.def().keywords.has(Keywords::EVIL)
                         })
                         .count()
@@ -333,7 +333,7 @@ mod tests {
         let evil = (0..crate::generated_cards::CARD_COUNT as u16)
             .map(CardId)
             .find(|c| {
-                c.def().card_type == CardType::Minion && c.def().keywords.has(Keywords::EVIL)
+                c.def().cast_type() == CardType::Minion && c.def().keywords.has(Keywords::EVIL)
             })
             .unwrap();
         state.players[0].cemetery.push(evil);

@@ -268,6 +268,13 @@ fn genesis_sites_bonfire_camlann_forgotten_tomb_pyre_chapel_lookout() {
     assert!(state.players[0].cemetery.contains(&card("Pudge Butcher")));
     assert_eq!(state.players[0].spellbook.len(), 5);
 
+    // Codex, Automaton: "Automatons are artifacts that are minions."
+    let mut state = realm();
+    state.players[0].spellbook = vec![card("Flame Strike"), card("Undertaker Engine")].into();
+    play_site(&mut state, &registry, 0, "Forgotten Tomb", 2);
+    act(&mut state, &registry, 0, minion_occurrence("Undertaker Engine", 0));
+    assert!(state.players[0].cemetery.contains(&card("Undertaker Engine")));
+
     // Funeral Pyre: banish up to 3 from one cemetery
     let mut state = realm();
     state.players[1].cemetery.push(card("Bosk Troll"));

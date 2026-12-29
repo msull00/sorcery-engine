@@ -58,7 +58,7 @@ pub(crate) fn golden_dawn<const TRACE: bool, R: ScriptRegistry>(
         let Some(card) = state.players[controller as usize].take_spellbook_top() else {
             break;
         };
-        if card.def().card_type == CardType::Minion {
+        if card.def().cast_type() == CardType::Minion {
             let loc = Loc {
                 sq: sq as u8,
                 region: Region::Surface,

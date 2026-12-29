@@ -410,6 +410,26 @@ fn scavenging_fiend_conjures_a_chosen_broken_artifact_from_either_cemetery_here(
     assert!(state.players[1].cemetery.is_empty(), "the physical card left the opponent's cemetery");
 }
 
+/// Codex, Automaton: "Automatons are artifacts that are minions."
+#[test]
+fn an_automaton_returns_from_a_cemetery_as_a_minion() {
+    let mut state = realm();
+    state.players[0].cemetery.push(card("Undertaker Engine"));
+    cast_minion(&mut state, "Scavenging Fiend", 7);
+    choose(&mut state, cemetery_choice(0, 0));
+    let engine = state.units.iter().find(|u| u.card == card("Undertaker Engine")).expect("a minion");
+    assert_eq!((engine.sq, engine.controller), (7, 0));
+    assert!(state.artifacts.is_empty());
+
+    let mut state = realm();
+    set_site(&mut state, 7, "Stream");
+    state.players[0].cemetery.push(card("Undertaker Engine"));
+    cast_minion(&mut state, "The Lady of the Lake", 7);
+    choose(&mut state, cemetery_choice(0, 0));
+    assert!(state.units.iter().any(|u| u.card == card("Undertaker Engine") && u.sq == 7));
+    assert!(state.artifacts.is_empty());
+}
+
 #[test]
 fn scavenging_fiend_with_no_broken_artifact_does_nothing() {
     let mut state = realm();

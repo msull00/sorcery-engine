@@ -483,7 +483,7 @@ pub(crate) fn advance<const TRACE: bool, R: ScriptRegistry>(
             }) else {
                 break;
             };
-            if !trigger.artifact && trigger.card.def().card_type==CardType::Minion {
+            if !trigger.artifact && trigger.card.def().cast_type() == CardType::Minion {
                 crate::resting::mark(state,trigger.source_id);
             }
             if trigger.card.end_turn_policy() == Some(EndTurnPolicy::MayBurrow) {

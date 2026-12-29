@@ -84,7 +84,7 @@ pub(super) fn top_minion_here(
     let crate::engine::CastTarget::Minion { dest, .. } = target else {
         return false;
     };
-    card.def().card_type == CardType::Minion
+    card.def().cast_type() == CardType::Minion
         && public_sources(state, Some(card)).any(|u| crate::ecs::geometry::occupies(state, u, dest))
 }
 impl Declaration {
@@ -122,7 +122,7 @@ impl Declaration {
                     .get(usize::from(owner))
                     .and_then(|p| p.cemetery.get(index))
                     .copied()
-                    .filter(|card| card.def().card_type == CardType::Minion)
+                    .filter(|card| card.def().cast_type() == CardType::Minion)
                     .map(|card| (card, owner))
                     .ok_or("invalid cemetery copy")
             }

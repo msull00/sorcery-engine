@@ -109,7 +109,7 @@ pub(crate) fn genesis_choices(state: &GameState, ctx: &EffectCtx) -> Option<Choi
     }
     let mut choices = Choices::new();
     if let Some(crate::generated_rule_permissions::EntryChoice::ProhibitSpellUntilNextTurn{include_minions})=ctx.source_card.entry_choice() {
-        choices.extend(crate::search::spell_names().filter(|a|include_minions || !matches!(a,Action::ChooseCard{card:Some(card)} if card.def().card_type==crate::cards::CardType::Minion)));
+        choices.extend(crate::search::spell_names().filter(|a|include_minions || !matches!(a,Action::ChooseCard{card:Some(card)} if card.def().cast_type() == crate::cards::CardType::Minion)));
         return Some(choices);
     }
     let Some(source) = live_unit(state, ctx.source_unit) else {

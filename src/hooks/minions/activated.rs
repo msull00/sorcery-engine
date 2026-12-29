@@ -77,7 +77,7 @@ fn others_here<'a>(state: &'a GameState, source: &'a Unit) -> impl Iterator<Item
 
 fn fire_minion(card: crate::cards::CardId) -> bool {
     let def = card.def();
-    def.card_type == CardType::Minion && (def.elements.0 & Elements::FIRE != 0 || def.thresholds.fire > 0)
+    def.cast_type() == CardType::Minion && (def.elements.0 & Elements::FIRE != 0 || def.thresholds.fire > 0)
 }
 
 use crate::hooks::{can_tap_for_ability, tap_source};
@@ -253,7 +253,7 @@ pub(crate) fn choices_for(
                     continue;
                 }
                 for (index, card) in state.players[usize::from(owner)].cemetery.iter().enumerate() {
-                    if card.def().card_type == kind {
+                    if card.def().cast_type() == kind {
                         offer(Activation::BanishFromCemetery { owner, index });
                     }
                 }

@@ -18,7 +18,7 @@ fn available(unit: &Unit, player: PlayerId) -> bool {
 
 fn destinations(state: &GameState, source: &Unit, card: CardId) -> [u32; 4] {
     let def = card.def();
-    if def.card_type != CardType::Minion || !state.evil_in_hand(source.controller, card) {
+    if def.cast_type() != CardType::Minion || !state.evil_in_hand(source.controller, card) {
         return [0; 4];
     }
     let adjacent = adjacent_area(source.sq, state.edges_connected());

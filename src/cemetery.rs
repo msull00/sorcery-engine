@@ -353,7 +353,7 @@ pub(crate) fn dead_minions(
     state: &GameState,
     actor: PlayerId,
 ) -> impl Iterator<Item = (CemeteryCard, CardId)> + '_ {
-    accessible_cards(state, actor).filter(|(_, card)| card.def().card_type == CardType::Minion)
+    accessible_cards(state, actor).filter(|(_, card)| card.def().cast_type() == CardType::Minion)
 }
 
 fn order(state:&GameState,card:CardId)->[PlayerId;2] {
@@ -413,7 +413,7 @@ fn choices(state: &GameState, player: PlayerId, sq: u8, mut offer: impl FnMut(us
     let terrain = state.terrain_masks();
     let grave = state.controlled_cemetery(player);
     for (index, &card) in grave.iter().enumerate() {
-        if card.def().card_type != CardType::Minion || grave[..index].contains(&card) {
+        if card.def().cast_type() != CardType::Minion || grave[..index].contains(&card) {
             continue;
         }
         for (region, squares) in REGIONS

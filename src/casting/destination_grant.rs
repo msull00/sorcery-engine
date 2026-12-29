@@ -14,7 +14,7 @@ pub(crate) enum SiteFilter {
 
 impl SiteFilter {
     fn matches(self, state: &GameState, player: PlayerId, card: CardId) -> bool {
-        card.def().card_type == CardType::Minion
+        card.def().cast_type() == CardType::Minion
             && match self {
                 Self::Beast => {
                     use crate::generated_cards::{BEAST_MINION_TYPE, MINION_TYPES};

@@ -1662,7 +1662,7 @@ impl GameState {
         self.battle.as_ref().and_then(Battle::intercept_mover)
     }
     pub(crate) fn intrinsically_evil_card(&self, card: CardId) -> bool {
-        card.def().card_type == CardType::Minion
+        card.def().cast_type() == CardType::Minion
             && crate::ecs::layers::minion_types_are_evil(
                 crate::generated_cards::MINION_TYPES[usize::from(card.0)],
             )

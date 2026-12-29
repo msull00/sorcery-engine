@@ -180,7 +180,7 @@ impl AccessPayload for Prompt {
                 let own = &state.players[usize::from(owner)].cemetery;
                 for (index, card) in own.iter().enumerate() {
                     let taken = picked[..usize::from(count)].contains(&index);
-                    if choosing != taken && (card.def().card_type == CardType::Minion || !choosing) {
+                    if choosing != taken && (card.def().cast_type() == CardType::Minion || !choosing) {
                         offer(Action::ChooseCemeteryCard { card: Some(CemeteryCard { owner, index }) });
                     }
                 }
@@ -455,7 +455,7 @@ fn advance_beetles(state: &mut GameState, player: PlayerId, owner: PlayerId, lef
 
 /// Dead minions in `player`'s own cemetery.
 fn dead_own(state: &GameState, player: PlayerId) -> usize {
-    state.controlled_cemetery(player).iter().filter(|card| card.def().card_type == CardType::Minion).count()
+    state.controlled_cemetery(player).iter().filter(|card| card.def().cast_type() == CardType::Minion).count()
 }
 
 fn finish_xeraphine(state: &mut GameState, player: PlayerId, picked: [usize; 3], returning: usize) {

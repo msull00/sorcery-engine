@@ -70,7 +70,7 @@ impl AuraFieldRule {
 }
 
 pub(crate) fn aura_summon_sites(state: &GameState, player: PlayerId, card: CardId) -> u32 {
-    if card.def().card_type != CardType::Minion {
+    if card.def().cast_type() != CardType::Minion {
         return 0;
     }
     let elements = card.def().elements;
@@ -389,7 +389,7 @@ pub(crate) fn site_extra_mana(state: &GameState, site: &Site, player: PlayerId) 
         SiteIncome::UniqueEnemyDead if site.controller == player => state.controlled_cemetery(1 - player)
             .iter()
             .filter(|card| {
-                card.def().card_type == CardType::Minion && card.def().rarity == Rarity::Unique
+                card.def().cast_type() == CardType::Minion && card.def().rarity == Rarity::Unique
             })
             .count() as u16,
         _ => 0,
@@ -519,7 +519,7 @@ pub(crate) fn adjust_healing(state: &GameState, recipient: &Unit, amount: i16) -
 }
 
 pub(crate) fn site_cast_locations(state: &GameState, card: CardId) -> u32 {
-    if card.def().card_type != CardType::Minion {
+    if card.def().cast_type() != CardType::Minion {
         return 0;
     }
     let mut mask = 0u32;
@@ -550,12 +550,12 @@ pub(crate) fn site_cast_discount_and_no_threshold(
     };
     match site.card.site_static_rule() {
         Some(crate::sites::rules::SiteStaticRule::CastMinionDiscountOne)
-            if card.def().card_type == CardType::Minion =>
+            if card.def().cast_type() == CardType::Minion =>
         {
             (1, false)
         }
         Some(crate::sites::rules::SiteStaticRule::CastKnightNoThreshold)
-            if card.def().card_type == CardType::Minion && card.is_knight_sir_or_dame() =>
+            if card.def().cast_type() == CardType::Minion && card.is_knight_sir_or_dame() =>
         {
             (0, true)
         }
@@ -698,7 +698,7 @@ pub(crate) fn resolve_site_genesis<const TRACE: bool, R: ScriptRegistry>(
                 });
             }
             let banished = state.banish_accessible_cemetery_cards(controller, |card| {
-                card.def().card_type == CardType::Minion
+                card.def().cast_type() == CardType::Minion
             });
             if banished > 0 && !state.avatar_protected_from_site(controller) {
                 let amount = i16::try_from(banished).unwrap_or(i16::MAX);
@@ -716,7 +716,7 @@ pub(crate) fn resolve_site_genesis<const TRACE: bool, R: ScriptRegistry>(
             }
             // Counting a card does not affect it. Protection applies to the transfer.
             let enough = state.players.iter().flat_map(|p| &p.cemetery)
-                .filter(|c| c.def().card_type == CardType::Minion)
+                .filter(|c| c.def().cast_type() == CardType::Minion)
                 .nth(2).is_some();
             if enough {
                 state.banish_accessible_cemetery_cards(controller, |_| true);

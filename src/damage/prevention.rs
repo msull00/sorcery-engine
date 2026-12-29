@@ -66,7 +66,7 @@ impl UnitTraits {
         let power = (i16::from(def.attack.unwrap_or(0)) + i16::from(def.defence.unwrap_or(1))) / 2;
         Self {
             power,
-            minion_types: if def.card_type == CardType::Minion { MINION_TYPES[usize::from(card.0)] } else { 0 },
+            minion_types: if def.cast_type() == CardType::Minion { MINION_TYPES[usize::from(card.0)] } else { 0 },
             ranged,
         }
     }
@@ -271,7 +271,7 @@ fn prepare_contribution_from(
         return DamageAmount::default();
     }
     let unit_card = source.filter(|card| unit_source.is_some()
-        || matches!(card.def().card_type, CardType::Avatar | CardType::Minion));
+        || matches!(card.def().cast_type(), CardType::Avatar | CardType::Minion));
     let mut traits = None;
     let mut source_matches = |filter| unit_card.is_some_and(|card| {
         traits.get_or_insert_with(|| UnitTraits::find(state, card, unit_source)).matches(filter)

@@ -345,7 +345,7 @@ pub(crate) fn become_copy(state: &mut GameState, unit_id: u16, form: CardId, unt
     if unit.is_avatar
         || !unit.is_alive()
         || unit.footprint.is_some()
-        || form.def().card_type != CardType::Minion
+        || form.def().cast_type() != CardType::Minion
         || crate::ecs::geometry::Footprint::for_entry(form).is_some()
         || state.unit_cannot_be_modified(&unit)
     {
@@ -420,7 +420,7 @@ fn copy_candidates<'a>(
 }
 
 fn can_copy(card: CardId) -> bool {
-    card.def().card_type == CardType::Minion && crate::ecs::geometry::Footprint::for_entry(card).is_none()
+    card.def().cast_type() == CardType::Minion && crate::ecs::geometry::Footprint::for_entry(card).is_none()
 }
 
 fn control_target(state: &GameState, avatar: &Unit, target: &Unit) -> bool {

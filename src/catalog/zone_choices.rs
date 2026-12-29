@@ -259,7 +259,7 @@ impl AccessPayload for Prompt {
             Step::BlackMassPick { n,up_to } => {
                 let chosen = &state.zone_choices.picks;
                 let eligible = |card: CardId| {
-                    card.def().card_type == CardType::Minion
+                    card.def().cast_type() == CardType::Minion
                         && state.evil_in_hand(ctx.controller, card)
                         && !chosen.iter().any(|&(picked, _)| picked == card.0)
                 };
@@ -352,7 +352,7 @@ impl AccessPayload for Prompt {
             }
             Step::ShapeLook { n } => {
                 let eligible = shape_target(state).is_some();
-                let minions = |card: CardId| eligible && card.def().card_type == CardType::Minion;
+                let minions = |card: CardId| eligible && card.def().cast_type() == CardType::Minion;
                 for slot in distinct_top(seat.spellbook.as_slice(), usize::from(n), minions) {
                     let card = seat.spellbook[seat.spellbook.len() - 1 - usize::from(slot)];
                     offer(Action::ChooseCard { card: Some(card) });
@@ -399,7 +399,7 @@ impl AccessPayload for Prompt {
                 for (_, card) in Pool::Search(book).distinct() {
                     let eligible = match search.filter {
                         SearchFilter::AnySpell => true,
-                        SearchFilter::MinionOnly => card.def().card_type == CardType::Minion,
+                        SearchFilter::MinionOnly => card.def().cast_type() == CardType::Minion,
                     };
                     if eligible {
                         offer(Action::ChooseCard { card: Some(card) });
@@ -520,7 +520,7 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
         let any = !distinct_top(
             state.players[usize::from(ctx.controller)].spellbook.as_slice(),
             usize::from(looked),
-            |card| card.def().card_type == CardType::Minion && state.evil_in_hand(ctx.controller, card),
+            |card| card.def().cast_type() == CardType::Minion && state.evil_in_hand(ctx.controller, card),
         )
         .is_empty();
         if any {
@@ -663,7 +663,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
                     state.players[usize::from(me)].spellbook.as_slice(),
                     usize::from(n),
                     |card| {
-                        card.def().card_type == CardType::Minion
+                        card.def().cast_type() == CardType::Minion
                             && state.evil_in_hand(me, card)
                             && !state.zone_choices.picks.iter().any(|&(picked, _)| picked == card.0)
                     },
@@ -1195,7 +1195,7 @@ fn is_spellcaster(state: &GameState, unit: &Unit) -> bool {
 }
 
 fn is_monster(card: CardId) -> bool {
-    card.def().card_type == CardType::Minion
+    card.def().cast_type() == CardType::Minion
         && crate::generated_cards::MINION_TYPES[card.0 as usize] & crate::generated_cards::MONSTER_MINION_TYPE != 0
 }
 
@@ -1357,7 +1357,7 @@ pub(crate) fn visit_site_targets(
                 continue;
             }
             for (index, &card) in hand.iter().enumerate() {
-                if card.def().card_type == CardType::Minion
+                if card.def().cast_type() == CardType::Minion
                     && !hand[..index].contains(&card)
                     && state.evil_in_hand(player, card)
                     && u16::from(pond_cost(card, unit.card)) <= mana

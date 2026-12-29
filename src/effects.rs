@@ -259,13 +259,13 @@ impl EffectCtx {
 
     pub(crate) fn damage_unit_source(&self, state: &GameState) -> Option<crate::damage::prevention::UnitSource> {
         self.source_unit.filter(|_| {
-            matches!(self.source_card.def().card_type, CardType::Avatar | CardType::Minion)
+            matches!(self.source_card.def().cast_type(), CardType::Avatar | CardType::Minion)
                 || self.is_animated_unit_source(state)
         }).map(|id| crate::damage::prevention::UnitSource::new(id, false))
     }
 
     fn is_non_unit_source(&self, state: &GameState) -> bool {
-        !matches!(self.source_card.def().card_type, CardType::Avatar | CardType::Minion)
+        !matches!(self.source_card.def().cast_type(), CardType::Avatar | CardType::Minion)
             && !self.is_animated_unit_source(state)
     }
 
@@ -1389,7 +1389,7 @@ pub(crate) fn apply_hook_instruction<const TRACE: bool>(
         EffectOp::DamageSite { amount, at } => {
             let sq = resolve_loc(state, ctx, at, selected);
             damage_site_from(state, sq, amount, Some(ctx));
-            if amount > 0 && ctx.source_card.def().card_type == CardType::Minion
+            if amount > 0 && ctx.source_card.def().cast_type() == CardType::Minion
                 && state.sites.get(usize::from(sq)).is_some_and(|site| {
                     site.is_some_and(|site| !site.is_rubble)
                 })

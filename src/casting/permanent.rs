@@ -490,7 +490,7 @@ pub(crate) fn offer_alternatives<R: ScriptRegistry>(
             continue;
         }
         for (index, &card) in p.cemetery.iter().enumerate() {
-            if card.def().card_type != CardType::Minion || p.cemetery[..index].contains(&card) {
+            if card.def().cast_type() != CardType::Minion || p.cemetery[..index].contains(&card) {
                 continue;
             }
             for caster in &casters {
@@ -599,7 +599,7 @@ fn alternate_minion_cost(
 ) -> Option<(usize, u16)> {
     let index = state.unit_index(caster_id)?;
     let caster = &state.units[index];
-    if card.def().card_type != CardType::Minion
+    if card.def().cast_type() != CardType::Minion
         || caster.marked_for_death
         || !state.can_cast_spells(player, caster)
         || !state.permits_cast(caster, card)
@@ -622,7 +622,7 @@ fn offer_alternate_from(
     origin: Option<Loc>,
     out: &mut Vec<Action>,
 ) {
-    if state.remaining_unit_slots() == 0 || card.def().card_type != CardType::Minion {
+    if state.remaining_unit_slots() == 0 || card.def().cast_type() != CardType::Minion {
         return;
     }
     let terms = Terms::for_cast(state, player, source);
@@ -1118,7 +1118,7 @@ pub(crate) fn cast<const TRACE: bool, R: ScriptRegistry>(
             .ok_or("alternate minion cost unavailable")?;
         (Some(caster), cost)
     } else {
-        let error = if def.card_type == CardType::Minion { "illegal minion caster" } else { "illegal spellcaster" };
+        let error = if def.cast_type() == CardType::Minion { "illegal minion caster" } else { "illegal spellcaster" };
         let (caster, cost) =
             caster_cost(state, player, card, declaration.caster_id, declaration.origin, Some(declaration.source)).ok_or(error)?;
         (caster, cost)

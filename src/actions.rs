@@ -833,7 +833,7 @@ fn expand_without_priority<R: ScriptRegistry>(
         // Distinct cards can provide the same spell. Keep their costs and destinations distinct.
         let card = crate::catalog::equipment_rules::hand_spell(state, player, physical);
         let def = card.def();
-        if !alternate_cost_bearers.is_empty() && def.card_type == CardType::Minion && !p.hand[..idx].contains(&card) {
+        if !alternate_cost_bearers.is_empty() && def.cast_type() == CardType::Minion && !p.hand[..idx].contains(&card) {
             crate::casting::permanent::offer_alternate_hand(
                 state, player, crate::engine::CastSource::Hand(idx), card, &alternate_cost_bearers, out,
             );

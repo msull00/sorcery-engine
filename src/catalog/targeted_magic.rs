@@ -148,7 +148,7 @@ pub(crate) fn magic_choices(
                 .iter()
                 .enumerate()
             {
-                if card.def().card_type == CardType::Minion
+                if card.def().cast_type() == CardType::Minion
                     && let Ok(slot) = u16::try_from(idx)
                 {
                     add(None, Some(slot));
@@ -660,7 +660,7 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
                 let idx = usize::from(slot);
                 let pile = state.effective_cemetery_owner(ctx.controller);
                 let p = &mut state.players[usize::from(pile)];
-                if p.cemetery.get(idx).is_some_and(|card| card.def().card_type == CardType::Minion) {
+                if p.cemetery.get(idx).is_some_and(|card| card.def().cast_type() == CardType::Minion) {
                     let recovered = p.remove_cemetery_card(idx);
                     state.players[usize::from(ctx.controller)].hand.push(recovered);
                 }

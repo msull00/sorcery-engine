@@ -730,6 +730,22 @@ fn a_genesis_resolves_beside_a_site_that_acts_on_the_entry() {
     assert_eq!(state.units.iter().filter(|u| u.card == card("Skeleton")).count(), 4);
 }
 
+/// Codex, Automaton: "Automatons are artifacts that are minions."
+#[test]
+fn raise_dead_can_summon_an_automaton() {
+    let mut state = realm();
+    all_elements(&mut state);
+    state.players[0].hand = vec![card("Raise Dead")];
+    state.players[0].cemetery.push(card("Undertaker Engine"));
+    let caster_id = state.players[0].avatar_unit_id;
+    let cast = actions(&state, 0).into_iter()
+        .find(|a| matches!(a, Action::CastMagic { caster_id: id, .. } if *id == caster_id)).expect("Raise Dead");
+    act(&mut state, 0, cast);
+    act(&mut state, 0, Action::RaiseMinion { dest: surface(12) });
+    settle_orders(&mut state);
+    assert!(state.units.iter().any(|u| u.card == card("Undertaker Engine") && u.sq == 12));
+}
+
 // The Inquisition's Genesis has its own code, and takes part all the same.
 #[test]
 fn the_inquisition_still_reveals_a_hand_beside_a_site_that_acts() {

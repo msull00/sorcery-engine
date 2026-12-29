@@ -306,6 +306,11 @@ impl Selection {
         }: PromptReply<'_, TRACE, R>,
     ) -> Result<(), &'static str> {
         match (self, action) {
+            (Self::Conjure { at, .. }, Action::ChooseCemeteryCard { card: Some(slot) })
+                if state.players[usize::from(slot.owner)].cemetery[slot.index].def().cast_type() == CardType::Minion =>
+            {
+                summon::<TRACE, R>(state, source, player, slot, at, registry, trace);
+            }
             (Self::Conjure { at, .. }, Action::ChooseCemeteryCard { card: Some(slot) }) => {
                 conjure_broken_artifact(state, player, slot.owner, slot.index, at);
             }

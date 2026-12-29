@@ -25,7 +25,7 @@ pub(crate) fn choices(state: &GameState, attacker: Unit) -> impl Iterator<Item =
         .enumerate()
         .filter_map(move |(index, card)| {
             (have_space
-                && card.def().card_type == CardType::Minion
+                && card.def().cast_type() == CardType::Minion
                 && (matches!(attacker.card.interaction(),Some(crate::generated_rule_permissions::Interaction::ReplaceAttackWithRescue{mortals_only:false})) || MINION_TYPES[usize::from(card.0)] & MORTAL_MINION_TYPE != 0)
                 && effect_locations(state, player, card, &terrain)[attacker.region as usize]
                     & bit(attacker.sq)

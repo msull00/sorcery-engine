@@ -31,7 +31,7 @@ fn begin_transform(state: &mut GameState, transform: TransformLocation) {
     if old.is_avatar
         || old.marked_for_death
         || state.unit_cannot_be_modified(&old)
-        || form.def().card_type != CardType::Minion
+        || form.def().cast_type() != CardType::Minion
     {
         return;
     }

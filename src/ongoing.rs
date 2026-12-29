@@ -163,7 +163,7 @@ impl Selector {
 
     /// Candidate filtering only. Position, allegiance and changed types need a board.
     pub fn accepts_printed(self, card: CardId) -> bool {
-        let kind = card.def().card_type;
+        let kind = card.def().cast_type();
         (kind == CardType::Minion || (!self.minions && kind == CardType::Avatar))
             && self.subtype.is_none_or(|filter| {
                 filter.accepts(crate::generated_cards::MINION_TYPES[card.0 as usize])

@@ -430,7 +430,7 @@ pub(crate) fn apply_rule<const TRACE: bool, R: ScriptRegistry>(
             for _ in 0..deal_count {
                 let c = seat.take_spellbook_top().expect("deal limited to available spells");
                 let def = c.def();
-                if def.card_type == CardType::Minion
+                if def.cast_type() == CardType::Minion
                     && (def.keywords.has(Keywords::VOIDWALK)
                         || MINION_TYPES[c.0 as usize] & MONSTER_MINION_TYPE != 0)
                 {

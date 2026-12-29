@@ -803,7 +803,7 @@ fn choose_hand(state: &GameState, run: &mut Run, filter: HandFilter) -> Flow {
             let mut cards: Vec<CardId> = Vec::new();
             for &card in &state.players[usize::from(controller)].hand {
                 if card.is_knight_sir_or_dame()
-                    && card.def().card_type == crate::cards::CardType::Minion
+                    && card.def().cast_type() == crate::cards::CardType::Minion
                     && !cards.contains(&card)
                     && crate::casting::minion::summon_allowed(state, controller, card, dest, &terrain)
                 {
@@ -1466,6 +1466,9 @@ fn step_ops<const TRACE: bool, R: ScriptRegistry>(
             }
             let here = Loc { sq: run.ctx.sq, region: Region::Underwater };
             let Some(Action::ChooseCard { card: Some(card) }) = run.answer.take() else { return Flow::Done };
+            if card.def().cast_type() == crate::cards::CardType::Minion && run.cards.contains(&card) {
+                return Flow::Enter { card, dest: here };
+            }
             let seat = &mut state.players[usize::from(controller)];
             let Some(slot) = seat.hand.iter().position(|&held| held == card).filter(|_| run.cards.contains(&card))
             else {
