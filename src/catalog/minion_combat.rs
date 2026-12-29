@@ -45,11 +45,12 @@ pub(crate) fn is_lethal_against(state: &GameState, attacker: &Unit, defender: &U
         && state.treats_as_evil(defender, attacker.controller)
 }
 
+/// Like other power bonuses, this counts sides before Pied Piper of Hameln takes a minion.
 pub(crate) fn boudicca_site_attack_bonus(state: &GameState, attacker: &Unit) -> i16 {
     state
         .units
         .iter()
-        .filter(|u| u.id != attacker.id && u.controller == attacker.controller)
+        .filter(|u| u.id != attacker.id && u.before_conditional_control() == attacker.before_conditional_control())
         .filter_map(|u| match active_combat_rule(u) {
             Some(CombatRule::OtherAlliesSiteAttackBonus { bonus }) => Some(bonus),
             _ => None,

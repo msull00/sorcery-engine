@@ -45,7 +45,7 @@ impl<'a> BoardEvaluation<'a> {
             hellmouth |= crate::catalog::site_modifiers::hellmouth_area(state, site);
         }
         for unit in &state.units {
-            digging[usize::from(unit.controller)] |= crate::casting::minion::digging_area(state, unit);
+            digging[usize::from(unit.before_conditional_control())] |= crate::casting::minion::digging_area(state, unit);
             if let Some(delta) = crate::catalog::minion_combat::water_bonus_source(unit) {
                 let body = crate::catalog::minion_combat::water_body_mask(unit.sq, terrain);
                 water_grants.push((unit, body, delta));
