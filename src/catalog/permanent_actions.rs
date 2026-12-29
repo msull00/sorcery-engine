@@ -33,9 +33,9 @@ pub(crate) struct Effects {
     /// Koschei's Eggs holding a soul.
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
     souls: Vec<Soul>,
-    /// Minions and whether they were tapped when False Idol last looked.
+    /// Minions, whether they were tapped, and the False Idols near them, at the last look.
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
-    tapped: Vec<(u16, bool)>,
+    tapped: Vec<(u16, bool, SmallVec<[u16; 2]>)>,
     /// Entities the Undertaker Engine has already moved in this resolution.
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
     toggled: Vec<u16>,
@@ -494,33 +494,39 @@ pub(crate) fn after_action<const TRACE: bool>(state: &mut GameState, trace: &mut
         return;
     }
     let before = std::mem::take(&mut state.permanent_actions.tapped);
-    let now: Vec<(u16, bool)> = state
+    let wrap = state.edges_connected();
+    let now: Vec<(u16, bool, SmallVec<[u16; 2]>)> = state
         .units
         .iter()
         .filter(|unit| !unit.is_avatar)
-        .map(|unit| (unit.id, unit.tapped))
+        .map(|unit| {
+            let squares = geometry::occupied_squares(unit);
+            let idols = state
+                .artifacts
+                .iter()
+                .filter(|idol| {
+                    is_false_idol(idol.card)
+                        && idol.region == unit.region
+                        && nearby_mask(idol.sq, wrap) & squares != 0
+                })
+                .map(|idol| idol.id)
+                .collect();
+            (unit.id, unit.tapped, idols)
+        })
         .collect();
-    let wrap = state.edges_connected();
     let mut draws: SmallVec<[(PlayerId, usize); 4]> = SmallVec::new();
-    for &(id, tapped) in &now {
-        if !tapped || !before.contains(&(id, false)) {
-            continue;
-        }
-        let Some(unit) = state.unit_index(id).map(|slot| state.units[slot]) else {
+    for (id, tapped, _) in &now {
+        // A minion taps to pay for its move, so what counts is where it was before the action.
+        let Some((.., idols)) = before.iter().find(|(old, was_tapped, _)| *tapped && old == id && !was_tapped) else {
             continue;
         };
-        let squares = geometry::occupied_squares(&unit);
-        for idol in state
-            .artifacts
-            .iter()
-            .filter(|artifact| is_false_idol(artifact.card))
-        {
-            if nearby_mask(idol.sq, wrap) & squares != 0 {
-                TraceHit::record::<TRACE>(trace, idol.card, idol.controller, HookKind::Activate);
-                if let Some(Rule::OpponentDrawsOnNearbyTap { spells }) = idol.card.permanent_rule()
-                {
-                    draws.push((1 - unit.controller, spells));
-                }
+        let Some(unit) = state.unit_index(*id).map(|slot| state.units[slot]) else {
+            continue;
+        };
+        for idol in state.artifacts.iter().filter(|artifact| idols.contains(&artifact.id)) {
+            TraceHit::record::<TRACE>(trace, idol.card, idol.controller, HookKind::Activate);
+            if let Some(Rule::OpponentDrawsOnNearbyTap { spells }) = idol.card.permanent_rule() {
+                draws.push((1 - unit.controller, spells));
             }
         }
     }

@@ -771,6 +771,23 @@ fn false_idol_draws_the_tapping_minions_opponent_a_spell() {
 }
 
 #[test]
+fn false_idol_looks_where_the_minion_was_when_it_tapped_to_move() {
+    let mut state = realm(0);
+    put_artifact(&mut state, "False Idol", 0, 7, Region::Surface);
+    let leaving = put(&mut state, "Foot Soldier", 0, 8, Region::Surface);
+    let arriving = put(&mut state, "Foot Soldier", 0, 14, Region::Surface);
+    act(&mut state, 0, Action::EndTurn);
+    draw_if_asked(&mut state);
+    act(&mut state, 1, Action::EndTurn);
+    draw_if_asked(&mut state);
+    let theirs = spells_in_hand(&state, 1);
+    step(&mut state, 0, arriving, 13);
+    assert_eq!(spells_in_hand(&state, 1), theirs, "it tapped 2 columns away, then moved nearby");
+    step(&mut state, 0, leaving, 9);
+    assert_eq!(spells_in_hand(&state, 1), theirs + 1, "it tapped nearby, then left");
+}
+
+#[test]
 fn false_idol_ignores_minions_that_enter_tapped_and_draws_for_either_side() {
     let mut state = realm(0);
     put_artifact(&mut state, "False Idol", 1, 7, Region::Surface);
