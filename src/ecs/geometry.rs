@@ -699,7 +699,14 @@ pub(crate) fn units_share_location(state: &GameState, first: &Unit, second: &Uni
 pub(crate) fn rider_destination(
     rider: &Unit, carrier: &Unit, to: Loc, terrain: TerrainMasks,
 ) -> Loc {
-    let sq = translated_square(carrier.sq, to.sq, rider.sq);
+    // An expanding rider stretches from the part that its carrier holds.
+    let from = if expands(rider) {
+        let shared = occupied_squares(rider) & occupied_squares(carrier);
+        if shared & bit(carrier.sq) != 0 { carrier.sq } else { squares(shared).next().unwrap_or(rider.sq) }
+    } else {
+        rider.sq
+    };
+    let sq = translated_square(carrier.sq, to.sq, from);
     if rider.footprint.is_none() && carrier.footprint.is_none() {
         Loc { sq, region: to.region }
     } else {

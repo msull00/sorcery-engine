@@ -443,3 +443,34 @@ fn displace_waits_for_a_carried_avatars_vault_draw_and_transfers_once() {
     assert!(!s.has_pending_response());
     assert!(validate_world(View::new(&s)).is_ok());
 }
+
+// FAQ: "What happens when the Megamoeba gets carried? It occupied all the locations it was carried through."
+#[test]
+fn a_carried_megamoeba_occupies_every_location_it_is_carried_through() {
+    for silenced in [false, true] {
+        let (mut state, horse, _) = realm();
+        let horse_at = unit(&state, horse).sq;
+        let amoeba = summon_token_at(&mut state, "Megamoeba", 0, horse_at, Region::Surface).unwrap();
+        // It grows away and keeps a part under the Horse.
+        let away = if horse_at % 5 == 0 { horse_at + 1 } else { horse_at - 1 };
+        sorcery_engine::effects::move_unit_to(&mut state, amoeba, away, Region::Surface);
+        for index in 0..state.units.len() {
+            if state.units[index].carried_by == Some(horse) { state.units[index].carried_by = None; }
+        }
+        let slot = state.unit_index(amoeba).unwrap();
+        state.units[slot].carried_by = Some(horse);
+        state.units[slot].silenced = silenced;
+        validate_world(View::new(&state)).unwrap();
+        for to in [horse_at + 5, horse_at + 10] {
+            sorcery_engine::effects::move_unit_to(&mut state, horse, to, Region::Surface);
+            validate_world(View::new(&state)).unwrap();
+            let rider = unit(&state, amoeba);
+            assert!(sorcery_engine::ecs::geometry::occupies(&state, rider, surface(to)));
+            if !silenced {
+                assert_eq!((rider.sq, rider.carried_by), (to, Some(horse)));
+                assert!(sorcery_engine::ecs::geometry::occupies(&state, rider, surface(horse_at)));
+                assert!(sorcery_engine::ecs::geometry::occupies(&state, rider, surface(away)));
+            }
+        }
+    }
+}
