@@ -65,6 +65,20 @@ struct EndPayload {
     burrow_from: Option<(u16, CardId)>,
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
     attach_from: Option<u16>,
+    /// Red Rock of Ravannis while its controller picks between equally near steps.
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    pull: Option<Box<Pull>>,
+}
+
+#[derive(Clone, Debug)]
+#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+struct Pull {
+    rock: u16,
+    card: CardId,
+    controller: PlayerId,
+    /// The artifact whose step is being chosen.
+    item: u16,
+    chosen: Vec<(u16, u8)>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -103,6 +117,9 @@ impl EndTriggers {
         if let Some((_, card)) = self.0.payload().burrow_from {
             return self.0.offers(seat)?.contains(&Choice::Reply(reply)).then_some(card);
         }
+        if let Some(pull) = &self.0.payload().pull {
+            return self.0.offers(seat)?.contains(&Choice::Reply(reply)).then_some(pull.card);
+        }
         let id = match self.0.payload().aura? {
             AuraFollowUp::Step(id) | AuraFollowUp::Unvisited(id, _) | AuraFollowUp::ChooseVictim(id) => id,
             AuraFollowUp::Age(_) | AuraFollowUp::West(_) | AuraFollowUp::CheckDeath { .. } => return None,
@@ -129,6 +146,9 @@ impl EndTriggers {
             return burrow_on_dry_land(state, player, id);
         }
         if let Some(id) = self.0.payload().attach_from { return attachment_choices(state, id); }
+        if let Some(pull) = &self.0.payload().pull {
+            return next_pull(state, pull.rock, &pull.chosen).map(|(_, steps)| steps).unwrap_or_default();
+        }
         if let Some(id)=self.0.payload().banish_from {
             return site_banishment::choices(state,id);
         }
@@ -176,6 +196,7 @@ pub(crate) fn start<const TRACE: bool, R: ScriptRegistry>(
         banish_from: None,
         burrow_from: None,
         attach_from: None,
+        pull: None,
     };
     let active = state.active_player;
     for unit in &state.units {
@@ -340,7 +361,8 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     let choice = match action {
         Action::OrderEndTrigger { source_id } => Choice::End(source_id),
         Action::ChooseBearer { .. } | Action::ChooseSquare { .. } | Action::ChooseUnit { .. } => Choice::Reply(action),
-        Action::ChooseStep { .. } if pending.0.payload().burrow_from.is_some() => Choice::Reply(action),
+        Action::ChooseStep { .. } if pending.0.payload().burrow_from.is_some()
+            || pending.0.payload().pull.is_some() => Choice::Reply(action),
         Action::ChooseStep { dest } => Choice::AuraStep(dest),
         _ => return Err("invalid end-of-turn choice"),
     };
@@ -382,6 +404,20 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
                 pending.after_child::<TRACE,R>(state,registry,trace);
                 return Ok(());
             }
+        }
+        Choice::Reply(Action::ChooseStep { dest: Some(dest) }) if pending.0.payload().pull.is_some() => {
+            let mut pull = pending.0.payload_mut().pull.take().expect("validated pull");
+            pull.chosen.push((pull.item, dest.sq));
+            if let Some((item, steps)) = next_pull(state, pull.rock, &pull.chosen) {
+                pull.item = item;
+                pending.0.payload_mut().pull = Some(pull);
+                pending.0 = pending.0.ask(state, player, steps);
+                state.end_triggers = Some(pending);
+                return Ok(());
+            }
+            finish_pull::<TRACE, R>(state, pull.rock, pull.card, pull.controller, &pull.chosen, registry, trace);
+            pending.after_child::<TRACE, R>(state, registry, trace);
+            return Ok(());
         }
         Choice::Reply(Action::ChooseStep { dest }) => {
             let (id, _) = pending.0.payload_mut().burrow_from.take().expect("validated burrow");
@@ -507,6 +543,15 @@ pub(crate) fn advance<const TRACE: bool, R: ScriptRegistry>(
                 }
                 continue;
             }
+            if trigger.artifact && trigger.extra.is_none()
+                && let Some((item, steps)) = next_pull(state, trigger.source_id, &[]) {
+                pending.0.payload_mut().pull = Some(Box::new(Pull {
+                    rock: trigger.source_id, card: trigger.card, controller, item, chosen: Vec::new(),
+                }));
+                pending.0 = pending.0.ask(state, controller, steps);
+                state.end_triggers = Some(Box::new(pending));
+                return;
+            }
             if trigger.artifact && matches!(trigger.card.turn_event(),
                 Some(crate::generated_rule_permissions::TurnEvent::EndAttachIfAbandoned { .. })) {
                 let choices = attachment_choices(state, trigger.source_id);
@@ -606,6 +651,30 @@ impl EndTriggers {
     }
 }
 
+/// Red Rock of Ravannis, while its ability works.
+fn pulling_rock(state: &GameState, id: u16) -> Option<(crate::state::Artifact, crate::generated_rule_permissions::ArtifactPull)> {
+    let rock = state.artifacts.iter().find(|a| a.id == id).copied()?;
+    (!state.artifact_silenced_by_acid_rain(&rock)).then_some(())?;
+    Some((rock, rock.card.artifact_pull()?))
+}
+
+/// The next step its controller has to pick, and the artifact it is for.
+fn next_pull(state: &GameState, rock: u16, chosen: &[(u16, u8)]) -> Option<(u16, smallvec::SmallVec<[Choice; 4]>)> {
+    let (rock, rule) = pulling_rock(state, rock)?;
+    crate::hooks::permanents::artifact_end_of_turn::next_pull_choice(state, &rock, rule, chosen)
+}
+
+fn finish_pull<const TRACE: bool, R: ScriptRegistry>(
+    state: &mut GameState, rock: u16, card: CardId, controller: PlayerId, chosen: &[(u16, u8)],
+    registry: &R, trace: &mut Vec<TraceHit>,
+) {
+    let Some((rock, rule)) = pulling_rock(state, rock) else { return };
+    record::<TRACE>(trace, card, controller);
+    crate::hooks::permanents::artifact_end_of_turn::pull_artifacts::<TRACE, R>(
+        state, rock, rule, chosen, controller, registry, trace,
+    );
+}
+
 fn resolve<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     trigger: Trigger,
@@ -700,14 +769,8 @@ fn resolve<const TRACE: bool, R: ScriptRegistry>(
         if crate::catalog::permanent_actions::end_of_turn::<TRACE>(state, source_id, card, controller, trace) {
             return;
         }
-        if let Some(rule) = card.artifact_pull()
-            && let Some(artifact) = state.artifacts.iter().find(|a| a.id == source_id).copied()
-            && !state.artifact_silenced_by_acid_rain(&artifact)
-        {
-            record::<TRACE>(trace, card, controller);
-            crate::hooks::permanents::artifact_end_of_turn::pull_artifacts::<TRACE, R>(
-                state, artifact, rule, controller, registry, trace,
-            );
+        if card.artifact_pull().is_some() && pulling_rock(state, source_id).is_some() {
+            finish_pull::<TRACE, R>(state, source_id, card, controller, &[], registry, trace);
         } else if state.artifacts.iter().any(|a| a.id == source_id)
             && let Some(hook) = registry.artifact_end_of_every_turn(card)
         {

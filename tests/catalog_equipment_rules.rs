@@ -854,6 +854,30 @@ fn red_rock_pulls_equipment_once_and_respects_forced_movement_immunity() {
     }
 }
 
+// Codex, Move: "If there are multiple equally short paths, the controller chooses."
+#[test]
+fn red_rocks_controller_picks_between_equally_near_steps() {
+    let step = |sq| Action::ChooseStep { dest: Some(Loc { sq, region: Region::Surface }) };
+    for (carrier_to, loose_to) in [(1, 13), (5, 9), (5, 13)] {
+        let mut state = realm();
+        put_artifact(&mut state, "Red Rock of Ravannis", 1, 7, None);
+        let carrier = put(&mut state, "Bosk Troll", 0, 0, Region::Surface);
+        let sword = put_artifact(&mut state, "Sword and Shield", 0, 0, Some(carrier));
+        let whip = put_artifact(&mut state, "Bull Whip", 0, 0, Some(carrier));
+        let loose = put_artifact(&mut state, "Flaming Sword", 0, 14, None);
+        act(&mut state, 0, Action::EndTurn);
+        let reg = StaticScriptRegistry::build();
+        assert_eq!(expand_actions_with(&state, 1, &reg), vec![step(1), step(5)], "the Rock's controller picks for the bearer once");
+        act(&mut state, 1, step(carrier_to));
+        assert_eq!(expand_actions_with(&state, 1, &reg), vec![step(9), step(13)]);
+        act(&mut state, 1, step(loose_to));
+        let at = |id| state.artifacts.iter().find(|a| a.id == id).map(|a| (a.sq, a.carried_by)).unwrap();
+        assert_eq!(unit(&state, carrier).sq, carrier_to);
+        assert_eq!((at(sword), at(whip)), ((carrier_to, Some(carrier)), (carrier_to, Some(carrier))));
+        assert_eq!(at(loose), (loose_to, None));
+    }
+}
+
 #[test]
 fn red_rock_resolves_site_entry_and_cannot_pull_through_the_void() {
     let mut state = realm();

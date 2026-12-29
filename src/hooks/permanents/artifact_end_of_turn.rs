@@ -32,15 +32,14 @@ pub(crate) fn attach(state: &mut GameState, artifact_id: u16, unit_id: u16) {
     artifact.region = unit.region;
 }
 
-pub(crate) fn pull_artifacts<const TRACE: bool, R: ScriptRegistry>(
-    state: &mut GameState,
-    rock: Artifact,
-    rule: ArtifactPull,
-    controller: PlayerId,
-    registry: &R,
-    trace: &mut Vec<TraceHit>,
-) {
+/// The squares 1 step closer to the Rock that `item` can be pulled to. All are equally near it.
+fn pull_steps(state: &GameState, rock: &Artifact, rule: ArtifactPull, item: &Artifact) -> smallvec::SmallVec<[u8; 4]> {
     let ArtifactPull::StepTowardSource { include_bearer, same_region } = rule;
+    if item.sq == rock.sq || (same_region && item.region != rock.region)
+        || (!include_bearer && item.carried_by.is_some())
+    {
+        return smallvec::SmallVec::new();
+    }
     let terrain = state.terrain_masks();
     let (rx, ry) = xy_of(rock.sq);
     let distance = |sq| {
@@ -48,20 +47,53 @@ pub(crate) fn pull_artifacts<const TRACE: bool, R: ScriptRegistry>(
         let (dx, dy) = (x.abs_diff(rx), y.abs_diff(ry));
         if terrain.wrap { dx.min(GRID_W - dx) + dy.min(GRID_H - dy) } else { dx + dy }
     };
+    let candidates = adjacent_mask(item.sq, terrain.wrap) & terrain.locations(item.region);
+    geometry::squares(candidates).filter(|&sq| distance(sq) < distance(item.sq)).collect()
+}
+
+/// The first artifact carried with `item`. What 1 unit carries in a square is pulled together.
+fn pull_leader(state: &GameState, item: &Artifact) -> u16 {
+    let Some(bearer) = item.carried_by else { return item.id };
+    state.artifacts.iter()
+        .find(|other| other.carried_by == Some(bearer) && other.sq == item.sq)
+        .map_or(item.id, |other| other.id)
+}
+
+/// The next artifact with more than 1 equally near step, and those steps. The Rock's controller
+/// chooses, as with other movement along equally short paths (Codex, Move).
+pub(crate) fn next_pull_choice(
+    state: &GameState, rock: &Artifact, rule: ArtifactPull, chosen: &[(u16, u8)],
+) -> Option<(u16, smallvec::SmallVec<[crate::ecs::turn::Choice; 4]>)> {
+    state.artifacts.iter()
+        .filter(|item| pull_leader(state, item) == item.id && chosen.iter().all(|&(id, _)| id != item.id))
+        .find_map(|item| {
+            let steps = pull_steps(state, rock, rule, item);
+            (steps.len() > 1).then(|| (item.id, steps.into_iter().map(|sq| {
+                crate::ecs::turn::Choice::Reply(crate::engine::Action::ChooseStep { dest: Some(Loc { sq, region: item.region }) })
+            }).collect()))
+        })
+}
+
+pub(crate) fn pull_artifacts<const TRACE: bool, R: ScriptRegistry>(
+    state: &mut GameState,
+    rock: Artifact,
+    rule: ArtifactPull,
+    chosen: &[(u16, u8)],
+    controller: PlayerId,
+    registry: &R,
+    trace: &mut Vec<TraceHit>,
+) {
+    let terrain = state.terrain_masks();
 
     // Plan from the original locations. Several carried items pull their bearer
     // together, and a blocked bearer cannot prevent the artifacts from moving.
     let mut items = Vec::new();
     let mut destinations = [None; UNIT_CAPACITY];
     for (slot, item) in state.artifacts.iter().copied().enumerate() {
-        if item.sq == rock.sq || (same_region && item.region != rock.region)
-            || (!include_bearer && item.carried_by.is_some())
-        {
-            continue;
-        }
-        let candidates = adjacent_mask(item.sq, terrain.wrap) & terrain.locations(item.region);
-        let Some(sq) = geometry::squares(candidates).find(|&sq| distance(sq) < distance(item.sq))
-        else { continue };
+        let leader = pull_leader(state, &item);
+        let steps = pull_steps(state, &rock, rule, &item);
+        let picked = chosen.iter().find(|&&(id, sq)| id == leader && steps.contains(&sq)).map(|&(_, sq)| sq);
+        let Some(sq) = picked.or_else(|| steps.first().copied()) else { continue };
         items.push((slot, item, Loc { sq, region: item.region }));
         if let Some(index) = item.carried_by.and_then(|id| state.unit_index(id)) {
             let unit = &state.units[index];
