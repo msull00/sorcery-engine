@@ -652,6 +652,21 @@ fn stone_rain_repeats_damage_for_each_site_in_hand() {
     assert!(state.unit_index(troll).is_none());
 }
 
+// "Deal 1 damage to everything atop it, repeating for each site in your hand": each repeat is its own damage.
+#[test]
+fn stone_rain_breaks_a_ward_and_then_damages_the_minion() {
+    let mut state = realm("Stone Rain");
+    state.players[0].hand.push(card_by_name("Valley").unwrap());
+    state.players[0].hand.push(card_by_name("Pond").unwrap());
+    let troll = summon_token_at(&mut state, "Bosk Troll", 1, 1, Region::Surface).unwrap();
+    let index = state.unit_index(troll).unwrap();
+    state.units[index].ward = true;
+    cast(&mut state, Some(1), None);
+    let troll = state.units[state.unit_index(troll).unwrap()];
+    assert_eq!((troll.ward, troll.damage), (false, 2));
+    assert!(state.players[0].cemetery.contains(&card_by_name("Stone Rain").unwrap()));
+}
+
 #[test]
 fn teleport_moves_ally_to_surface_of_target_site() {
     let mut state = realm("Teleport");

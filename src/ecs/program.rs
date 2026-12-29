@@ -667,8 +667,16 @@ pub(crate) fn resolve_declared_damage<const TRACE: bool, R: ScriptRegistry>(
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) {
-    const IMPACT: [Instruction; 2] = native_group(NativeCast::DeclaredDamage);
-    let program = CastProgram::new(u32::from(ctx.source_card.0), &IMPACT);
+    const MOST_IMPACTS: usize = 64;
+    // Each impact settles its deaths before the next one looks for targets.
+    static IMPACTS: [Instruction; MOST_IMPACTS + 1] = {
+        let [impact, end] = native_group(NativeCast::DeclaredDamage);
+        let mut impacts = [impact; MOST_IMPACTS + 1];
+        impacts[MOST_IMPACTS] = end;
+        impacts
+    };
+    let count = (1 + crate::catalog::targeted_magic::damage_repeats(state, &ctx)).min(MOST_IMPACTS);
+    let program = CastProgram::new(u32::from(ctx.source_card.0), &IMPACTS[MOST_IMPACTS - count..]);
     let mut frame = ProgramFrame::start(state, program, ctx);
     frame.hold_payment(physical);
     frame.resume::<TRACE, R>(state, registry, trace);

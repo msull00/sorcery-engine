@@ -234,16 +234,8 @@ pub(crate) fn damage_hits(state: &GameState, ctx: &EffectCtx, rule: Rule) -> Are
                 hits.push((id, amount));
             }
         }
-        Rule::DamageSurface { base, per_site } => {
+        Rule::DamageSurface { base: amount, .. } => {
             if let Some(sq) = ctx.target_sq {
-                let sites_in_hand = state.players[usize::from(ctx.controller)]
-                    .hand
-                    .iter()
-                    .filter(|c| c.def().card_type == CardType::Site)
-                    .count();
-                let amount = base.saturating_add(
-                    per_site.saturating_mul(sites_in_hand.min(i16::MAX as usize) as i16),
-                );
                 let loc = Loc {
                     sq,
                     region: Region::Surface,
@@ -258,6 +250,19 @@ pub(crate) fn damage_hits(state: &GameState, ctx: &EffectCtx, rule: Rule) -> Are
         _ => {}
     }
     hits
+}
+
+/// Stone Rain deals its damage once, then again for each site in hand.
+pub(crate) fn damage_repeats(state: &GameState, ctx: &EffectCtx) -> usize {
+    let Some((_, Rule::DamageSurface { per_site, .. })) = ctx.source_card.targeted() else {
+        return 0;
+    };
+    let sites_in_hand = state.players[usize::from(ctx.controller)]
+        .hand
+        .iter()
+        .filter(|c| c.def().card_type == CardType::Site)
+        .count();
+    sites_in_hand * usize::from(per_site.unsigned_abs())
 }
 
 fn finish_with_draw<const TRACE: bool, R: ScriptRegistry>(
