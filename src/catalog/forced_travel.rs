@@ -180,8 +180,15 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     }
     match step {
         Step::Strike => {
-            crate::engine::strike_unit(state, shooter.id, victim.id);
-            check_state_based_with::<TRACE, R>(state, registry, trace);
+            let stretches = crate::engine::apply_strike(state, shooter.id, victim.id)
+                .map_or_else(Vec::new, |strike| strike.rack_triggers(state));
+            if stretches.is_empty() {
+                check_state_based_with::<TRACE, R>(state, registry, trace);
+            } else {
+                crate::catalog::rack::settle_then_start::<TRACE, R>(
+                    state, stretches, crate::catalog::rack::AfterStrike::Sequence, registry, trace,
+                );
+            }
         }
         Step::Fight => {
             let at = Loc { sq: shooter.sq, region: shooter.region };

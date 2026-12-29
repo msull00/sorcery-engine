@@ -684,3 +684,39 @@ fn sturmgeist_waits_for_the_redirect_receivers_prevention_before_resuming_magic(
     assert_eq!(state.players[0].cemetery.as_slice(), &[spell]);
     assert!(!state.has_pending_response());
 }
+
+#[test]
+fn grapple_shots_strike_stretches_the_avatar_it_dragged_the_ally_to() {
+    use sorcery_engine::grid::CardinalDirection;
+    let mut state = realm();
+    state.gain_mana(0, 5);
+    for (sq, name) in [(0, "Pond"), (1, "Pond"), (15, "Observatory"), (16, "Observatory"), (18, "Active Volcano"), (19, "Active Volcano")] {
+        state.sites[sq] = Some(Site::played(card(name), 0, sq as u8));
+    }
+    let victim = state.players[1].avatar_unit_id;
+    let victim_slot = state.unit_index(victim).unwrap();
+    state.units[victim_slot].sq = 7;
+    let ally = summon_token_at(&mut state, "Bosk Troll", 0, 5, Region::Surface).unwrap();
+    equip(&mut state, 0, ally, 5, "The Rack");
+    let life = state.units[victim_slot].life;
+    let power = state.unit_attack(&state.units[state.unit_index(ally).unwrap()]);
+    state.players[0].hand.push(card("Grapple Shot"));
+    let cast = expand_actions_with(&state, 0, &StaticScriptRegistry::build())
+        .into_iter()
+        .find(|action| matches!(action, Action::CastMagic { target_unit: Some(id), .. } if *id == ally))
+        .expect("Grapple Shot is offered on the ally");
+    act(&mut state, 0, cast);
+    act(&mut state, 0, Action::ChooseDirection { direction: CardinalDirection::East });
+
+    let mut declined = state.clone();
+    act(&mut declined, 0, Action::ChooseTarget { target_id: None });
+    assert_eq!(declined.units[victim_slot].life, life);
+    assert!(!declined.has_pending_response());
+
+    act(&mut state, 0, Action::ChooseTarget { target_id: Some(victim) });
+    assert_eq!(state.units[victim_slot].life, life - power);
+    act(&mut state, 0, Action::ChooseEntityAt { entity_id: victim, at: surface(12) });
+    assert_eq!(occupied_squares(&state.units[victim_slot]), bit(7) | bit(12));
+    assert_eq!(state.units[victim_slot].life, life - power - 2);
+    assert!(!state.has_pending_response());
+}
