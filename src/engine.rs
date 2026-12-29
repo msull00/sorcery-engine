@@ -1602,6 +1602,22 @@ fn strike_from_card(
     death_blows
 }
 
+/// Deal a declared strike's damage at once, after any required redirect such as Bruin's.
+fn land_strike(state: &mut GameState, strike: PreparedStrike) {
+    let hits = crate::damage::redirect::redirect_now(state, [strike.damage()]);
+    let hit = hits[0];
+    let target = state.unit_index(hit.recipient).expect("declared strike recipient");
+    let before = state.units[target].damage;
+    let death_blows = strike_from_card(state, strike, target);
+    if hit.redirected && state.unit_index(hit.recipient).is_some_and(|slot| state.units[slot].damage > before) {
+        strike.credit_recipient(state, hit.recipient);
+        if hit.draw_on_death {
+            state.kill_credit.record_redirect_death_draw(hit.recipient);
+        }
+    }
+    strike.finish(state, death_blows);
+}
+
 /// The strike's declared damage and the state needed to finish it after prevention.
 #[derive(Clone, Copy, Debug)]
 #[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
@@ -1750,9 +1766,7 @@ pub fn strike_unit(state: &mut GameState, source_id: u16, target_id: u16) {
 /// Resolve a strike that deals a fixed amount instead of the striker's power.
 pub(crate) fn strike_unit_for(state: &mut GameState, source_id: u16, target_id: u16, amount: i16) {
     let Some(strike) = PreparedStrike::begin_for(state, source_id, target_id, Some(amount)) else { return };
-    let target = state.unit_index(target_id).expect("declared strike recipient");
-    let death_blows = strike_from_card(state, strike, target);
-    strike.finish(state, death_blows);
+    land_strike(state, strike);
 }
 
 pub(crate) fn apply_strike(
@@ -1761,9 +1775,7 @@ pub(crate) fn apply_strike(
     target_id: u16,
 ) -> Option<PreparedStrike> {
     let strike = PreparedStrike::begin(state, source_id, target_id)?;
-    let target = state.unit_index(target_id).expect("declared strike recipient");
-    let death_blows = strike_from_card(state, strike, target);
-    strike.finish(state, death_blows);
+    land_strike(state, strike);
     Some(strike)
 }
 

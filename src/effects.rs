@@ -920,14 +920,7 @@ pub fn deal_damage_to_unit_id(state: &mut GameState, unit_id: u16, amount: i16) 
     if amount <= 0 || state.phase == Phase::Over {
         return;
     }
-    let Some(idx) = state.unit_index(unit_id) else {
-        return;
-    };
-    let amount = crate::damage::prevention::prepare_effect_contribution(
-        state, idx, None, amount, None,
-    ).reduced;
-    let death_blow = apply_unit_damage(state, idx, amount, false);
-    finish_death_blows(state, death_blow);
+    deal_damage_batch(state, None, None, [(unit_id, amount)]);
 }
 
 /// Resolve one damage event affecting multiple units, deciding the outcome after every hit.

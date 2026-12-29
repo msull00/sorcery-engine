@@ -441,3 +441,26 @@ fn gawain_draws_when_an_abilitys_redirected_damage_kills_him() {
     assert!(state.unit_index(gawain).is_none());
     assert_eq!(state.players[1].hand.as_slice(), &[card("Zap!")]);
 }
+
+#[test]
+fn bruin_takes_searing_truth_and_a_strike_made_by_an_ability() {
+    let registry = StaticScriptRegistry::build();
+    for disabled in [false, true] {
+        let mut state = realm();
+        let avatar = state.players[1].avatar_unit_id;
+        let bruin = summon(&mut state, "Bruin", 1, 8);
+        let slot = state.unit_index(bruin).unwrap();
+        state.units[slot].silenced = disabled;
+        let hurt = |state: &GameState| (20 - unit(state, avatar).life, unit(state, bruin).damage);
+
+        let mut truth = state.clone();
+        truth.players[1].spellbook.extend([card("Zap!"), card("Bosk Troll")]);
+        let spell = cast(&mut truth, "Searing Truth", None, Some(avatar));
+        act(&mut truth, &registry, 0, spell);
+        assert_eq!(hurt(&truth), if disabled { (2, 0) } else { (0, 2) }, "Searing Truth");
+
+        let striker = summon(&mut state, "Bosk Troll", 0, 6);
+        sorcery_engine::engine::strike_unit(&mut state, striker, avatar);
+        assert_eq!(hurt(&state), if disabled { (3, 0) } else { (0, 3) }, "a strike outside a fight");
+    }
+}
