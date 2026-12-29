@@ -40,6 +40,8 @@ enum ShotPattern {
     },
     /// An artifact its bearer throws as a piercing projectile. It lands where its flight ends.
     Throw { damage: i16, artifact: u16 },
+    /// Holy Water: banishes the minion it hits if it's Evil, and Wards it if not.
+    Purify,
     Drag(Drag),
     /// Ball Lightning: damage 4, 2, 1 with a new direction after each impact. `first` is where the
     /// ball began; allies and the caster are safe there until it has left (`left`). `bounced` is
@@ -241,6 +243,33 @@ pub(crate) fn queue_throw(
             origin: Loc { sq: bearer.sq, region: bearer.region },
             choose_origin: bearer.footprint.is_some(),
             pattern: ShotPattern::Throw { damage, artifact: artifact.id },
+            direction: Some(direction),
+            remaining: 1,
+            piercing: None,
+            kite_step: false,
+            prevention: None,
+        },
+    );
+}
+
+/// The caller resumes the flight with its registry.
+pub(crate) fn queue_purify(
+    state: &mut GameState,
+    player: PlayerId,
+    bearer: &Unit,
+    card: CardId,
+    direction: CardinalDirection,
+) {
+    install(
+        state,
+        ProjectileFlow {
+            player,
+            physical: None,
+            card,
+            caster: Some(bearer.id),
+            origin: Loc { sq: bearer.sq, region: bearer.region },
+            choose_origin: bearer.footprint.is_some(),
+            pattern: ShotPattern::Purify,
             direction: Some(direction),
             remaining: 1,
             piercing: None,
@@ -1027,6 +1056,16 @@ fn hit<const TRACE: bool, R: ScriptRegistry>(
                 return;
             }
         }
+    } else if pattern == ShotPattern::Purify {
+        if let Some(index) = state.unit_index(id).filter(|&index| !state.units[index].is_avatar) {
+            if state.treats_as_evil(&state.units[index], spell.player) {
+                if let Ok(uid) = id.try_into() {
+                    let _ = crate::ecs::lifecycle::banish_unit(state, uid, true);
+                }
+            } else {
+                state.grant_ward_at(index);
+            }
+        }
     } else if let ShotPattern::Drag(drag) = pattern {
         drag_hit::<TRACE, R>(state, spell, id, drag, registry, trace);
         return;
@@ -1163,7 +1202,7 @@ fn ability_source(state: &GameState) -> Option<crate::damage::prevention::UnitSo
     let flow = state.projectile.as_ref()?.payload();
     let element = match flow.pattern {
         ShotPattern::Ability { spell: false, element, .. } => element,
-        ShotPattern::Throw { .. } => None,
+        ShotPattern::Throw { .. } | ShotPattern::Purify => None,
         _ => return None,
     };
     Some(crate::damage::prevention::UnitSource::ability(flow.caster?, element))

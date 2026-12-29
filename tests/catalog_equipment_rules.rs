@@ -576,6 +576,34 @@ fn holy_water_throws_projectile_to_banish_evil_or_ward_non_evil() {
 }
 
 #[test]
+fn holy_water_hits_the_first_unit_and_the_thrower_picks_among_several() {
+    let throw = |state: &mut GameState, water: u16| {
+        act(state, 0, Action::ActivateAbility { source_id: water, ability: Activation::Aim(CardinalDirection::East) });
+    };
+    let mut state = realm();
+    let foot = put(&mut state, "Foot Soldier", 0, 5, Region::Surface);
+    let water = put_artifact(&mut state, "Holy Water", 0, 5, Some(foot));
+    let ally = put(&mut state, "Foot Soldier", 0, 7, Region::Surface);
+    let demon = put(&mut state, "Lesser Blood Demon", 1, 7, Region::Surface);
+
+    // An Avatar stops the projectile, and Holy Water does nothing to it.
+    let mut blocked = state.clone();
+    let slot = blocked.unit_index(blocked.players[1].avatar_unit_id).unwrap();
+    blocked.units[slot].sq = 6;
+    throw(&mut blocked, water);
+    assert!(!unit(&blocked, ally).ward && blocked.unit_index(demon).is_some());
+    assert!(!blocked.units[blocked.unit_index(blocked.players[1].avatar_unit_id).unwrap()].ward);
+
+    throw(&mut state, water);
+    let mut warded = state.clone();
+    act(&mut warded, 0, Action::ChooseProjectileHit { unit_id: ally });
+    assert!(unit(&warded, ally).ward && warded.unit_index(demon).is_some());
+    act(&mut state, 0, Action::ChooseProjectileHit { unit_id: demon });
+    assert!(!unit(&state, ally).ward && state.unit_index(demon).is_none());
+    assert!(state.players[1].banished.contains(&card("Lesser Blood Demon")));
+}
+
+#[test]
 fn love_potion_steals_enemy_minion_until_bearer_leaves_realm() {
     let mut state = realm();
     let foot = put(&mut state, "Foot Soldier", 0, 2, Region::Surface);

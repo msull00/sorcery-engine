@@ -823,8 +823,7 @@ pub(crate) fn activate_artifact_ability(
             let bi = state.unit_index(bearer_id).ok_or("missing bearer")?;
             state.units[bi].tapped = true;
             state.units[bi].interact();
-            let start_sq = state.units[bi].sq;
-            let region = state.units[bi].region;
+            let bearer = state.units[bi];
             remove_artifact_at(
                 state,
                 slot,
@@ -832,35 +831,7 @@ pub(crate) fn activate_artifact_ability(
                 ArtifactOrder::KeepOrder,
             )
             .map_err(|_| "failed to sacrifice Holy Water")?;
-            let mut cur = start_sq;
-            let wrap = state.edges_connected();
-            for _ in 0..5 {
-                let Some(next_sq) = dir.adjacent(cur, wrap) else {
-                    break;
-                };
-                if !wrap && next_sq == cur {
-                    break;
-                }
-                cur = next_sq;
-                if let Some(hit_id) = state
-                    .units
-                    .iter()
-                    .find(|u| !u.is_avatar && u.sq == cur && u.region == region)
-                    .map(|u| u.id)
-                {
-                    let is_evil = state
-                        .unit_index(hit_id)
-                        .is_some_and(|i| state.treats_as_evil(&state.units[i], player));
-                    if is_evil {
-                        if let Ok(uid) = hit_id.try_into() {
-                            let _ = crate::ecs::lifecycle::banish_unit(state, uid, true);
-                        }
-                    } else if let Some(hi) = state.unit_index(hit_id) {
-                        state.grant_ward_at(hi);
-                    }
-                    break;
-                }
-            }
+            crate::combat::projectile::queue_purify(state, player, &bearer, artifact.card, dir);
         }
         (Equipment::PiercingThrow { damage, .. }, Activation::Aim(dir)) => {
             let bearer_id = artifact.carried_by.ok_or("missing bearer")?;
