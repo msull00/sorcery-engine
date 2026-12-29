@@ -254,10 +254,7 @@ pub fn validate_world(view: View<'_>) -> Result<(), InvariantError> {
     for row in &state.units {
         CatalogId::try_from(row.physical_card())?;
         if let Some(cage) = row.cage()
-            && (row.is_avatar || row.carried_by.is_some() || !state.artifacts.iter().any(|artifact| {
-                artifact.id == cage && matches!(artifact.card.entry_choice(),Some(crate::generated_rule_permissions::EntryChoice::CageMinions{..}))
-                    && view.holds_artifact(row, (artifact.sq, artifact.region))
-            }))
+            && (row.is_avatar || row.carried_by.is_some() || !crate::catalog::cage::location(state, cage).is_some_and(|at| view.holds_artifact(row, at)))
         {
             return Err(InvariantError::CageLocation { unit: row.id, cage });
         }

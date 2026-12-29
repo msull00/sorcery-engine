@@ -43,6 +43,10 @@ pub(crate) fn form(state: &GameState, id: u16) -> Option<&Form> {
 }
 
 impl Form {
+    pub(crate) fn card(&self) -> crate::cards::CardId {
+        self.artifact.card
+    }
+
     pub(crate) fn power(&self) -> i16 {
         if self.control.is_some() {
             i16::from(self.artifact.card.def().cost.unwrap_or(0))
@@ -87,6 +91,7 @@ pub(crate) fn sync(state: &mut GameState) {
     if state.artifacts.is_empty() && state.animated_artifacts.is_empty() {
         return;
     }
+    crate::catalog::cage::follow_animated(state);
     let (area,powers) = factory_area(state);
     for i in (0..state.animated_artifacts.len()).rev() {
         let mut f = state.animated_artifacts[i];

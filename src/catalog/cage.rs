@@ -437,19 +437,39 @@ pub(crate) fn release(state: &mut GameState, cage: u16) {
     }
 }
 
+/// Where a Cage of Sidrak is, also while an effect makes it a minion.
+pub(crate) fn location(state: &GameState, cage: u16) -> Option<(u8, crate::grid::Region)> {
+    let is_cage = |card: crate::cards::CardId|
+        matches!(card.entry_choice(), Some(crate::generated_rule_permissions::EntryChoice::CageMinions { .. }));
+    if let Some(artifact) = state.artifacts.iter().find(|artifact| artifact.id == cage) {
+        return is_cage(artifact.card).then_some((artifact.sq, artifact.region));
+    }
+    crate::ecs::animation::form(state, cage).filter(|form| is_cage(form.card()))?;
+    let unit = &state.units[state.unit_index(cage)?];
+    Some((unit.sq, unit.region))
+}
+
+/// Bring the minions locked in a Cage that is a minion itself to where it has moved.
+pub(crate) fn follow_animated(state: &mut GameState) {
+    for index in 0..state.units.len() {
+        if let Some(cage) = state.units[index].cage()
+            && crate::ecs::animation::form(state, cage).is_some()
+            && let Some((sq, region)) = location(state, cage)
+            && !crate::ecs::geometry::holds_artifact(state, &state.units[index], (sq, region))
+        {
+            let prisoner = &mut state.units[index];
+            prisoner.sq = sq;
+            prisoner.region = region;
+        }
+    }
+}
+
 pub(crate) fn release_separated(state: &mut GameState, moved_cage: Option<u16>) {
     for index in 0..state.units.len() {
         let unit = state.units[index];
         if let Some(cage) = unit.cage()
             && moved_cage.is_none_or(|id| cage == id)
-            && !state.artifacts.iter().any(|artifact| {
-                artifact.id == cage
-                    && crate::ecs::geometry::holds_artifact(
-                        state,
-                        &unit,
-                        (artifact.sq, artifact.region),
-                    )
-            })
+            && !location(state, cage).is_some_and(|at| crate::ecs::geometry::holds_artifact(state, &unit, at))
         {
             state.units[index].cage_prison = None;
             state.units[index].cage_disabled = false;

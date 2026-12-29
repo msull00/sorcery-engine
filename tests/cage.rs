@@ -663,3 +663,42 @@ fn cage_silence_prevents_genesis_and_preserves_an_existing_lock() {
     assert_eq!(unit(&state, enemy).cage(), None);
     assert!(unit(&state, enemy).is_disabled());
 }
+
+// Infusion Factory: "Adjacent artifacts are Automatons with 2 power". Cage of Sidrak FAQ: "If the Cage moves, the
+// carried minions move with it."
+#[test]
+fn a_cage_that_infusion_factory_animates_keeps_its_prisoners() {
+    let mut state = realm();
+    let prisoner = minion(&mut state, "Foot Soldier", 1, surface(6));
+    let (cage, _) = cast_cage(&mut state);
+    assert_prisoner(&state, prisoner, cage, 6);
+    state.sites[7] = Some(Site::played(card("Infusion Factory"), 0, 7));
+    sorcery_engine::engine::check_state_based(&mut state);
+    assert!(state.unit_index(cage).is_some(), "the Cage is a minion");
+    validate_world(View::new(&state)).unwrap();
+    // Another minion moves, which checks the whole realm.
+    let other = minion(&mut state, "Foot Soldier", 0, surface(12));
+    let step = |state: &mut GameState, id: u16, to: u8| {
+        act(state, Action::MoveUnit { unit_id: id, dest: surface(to) });
+        let stop = Action::ChooseMoveAttack { attacker_id: id, target: None };
+        if expand_actions_with(state, 0, &StaticScriptRegistry::build()).contains(&stop) {
+            act(state, stop);
+        }
+        // The opponent's Avatar may intercept.
+        if state.has_pending_response() {
+            apply_action_with::<false, _>(state, 1, Action::Intercept { unit_id: None }, &StaticScriptRegistry::build(), &mut vec![]).unwrap();
+        }
+    };
+    step(&mut state, other, 17);
+    assert_prisoner(&state, prisoner, cage, 6);
+
+    // The Cage steps onto the Factory, to 2, and then to 1, where it's an artifact again.
+    for to in [7, 2, 1] {
+        let slot = state.unit_index(cage).unwrap();
+        state.units[slot].entered_turn = 1;
+        state.units[slot].tapped = false;
+        step(&mut state, cage, to);
+        assert_prisoner(&state, prisoner, cage, to);
+    }
+    assert!(state.unit_index(cage).is_none());
+}
