@@ -819,6 +819,20 @@ fn jormungand_is_cast_onto_every_outer_location_and_stays_put() {
 }
 
 #[test]
+fn jormungand_can_be_cast_when_the_corner_or_other_outer_squares_are_void() {
+    for voids in [&[0][..], &[0, 1, 2, 3]] {
+        let (mut state, cast) = jormungand_realm();
+        for &sq in voids {
+            state.sites[sq] = None;
+        }
+        assert!(actions(&state, 0).contains(&cast), "{voids:?}");
+        act(&mut state, 0, cast);
+        let id = jormungand_id(&state).expect("safe over a void");
+        assert_eq!(occupied_squares(&unit(&state, id)), ring());
+    }
+}
+
+#[test]
 fn jormungand_shares_a_location_with_units_on_the_ring_only_and_survives_void_squares() {
     let (mut state, cast) = jormungand_realm();
     state.sites[2] = Some(Site::played(card("The Void"), 0, 2));

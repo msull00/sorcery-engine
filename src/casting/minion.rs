@@ -25,10 +25,14 @@ pub(crate) fn effect_locations(
 ) -> [u32; 4] {
     let restrictions = summon_permissions(state, player, card, terrain);
     REGIONS.map(|region| {
-        let allowed = terrain.locations(region)
+        let footprint = crate::ecs::geometry::Footprint::for_entry(card);
+        // A body that covers its area safely may be anchored on a void square.
+        let safely = region == Region::Surface
+            && matches!(footprint, Some(crate::ecs::geometry::Footprint::OuterRing | crate::ecs::geometry::Footprint::EveryLocation));
+        let allowed = (terrain.locations(region) | if safely { terrain.void } else { 0 })
             & restrictions[region as usize]
             & !crate::catalog::artifacts_avatars::artifact_summon_bans(state, Some(player), card, region);
-        if crate::ecs::geometry::Footprint::for_entry(card).is_none() {
+        if footprint.is_none() {
             return allowed;
         }
         crate::ecs::geometry::squares(allowed)
