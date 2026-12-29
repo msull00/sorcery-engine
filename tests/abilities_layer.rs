@@ -940,6 +940,29 @@ fn vivien_has_each_casters_genesis_as_she_enters() {
     }
 }
 
+// FAQ: a printed Spellcaster on another minion gives it to her.
+#[test]
+fn vivien_casts_the_cards_that_morgana_and_runeling_give_her() {
+    for (caster, drawn) in [("Morgana le Fay", 3), ("Runeling", 1)] {
+        let mut state = realm();
+        state.gain_mana(0, 9);
+        let source = put(&mut state, caster, 0, 12, Region::Surface);
+        state.players[0].spellbook.clear();
+        state.players[0].spellbook.extend([card("Toolbox"); 5]);
+        let vivien = cast_minion(&mut state, 0, "Vivien the Enchantress", 7);
+        assert_eq!(state.players[0].spellbook.len(), 5 - drawn, "{caster}");
+        let hers = |state: &GameState| actions(state, 0).into_iter().find(|action| matches!(action,
+            Action::CastSpell { source: sorcery_engine::engine::CastSource::Private(_), caster_id, .. } if *caster_id == vivien));
+        let cast = hers(&state).expect("she can cast her own card");
+        // Without another Spellcaster she isn't one.
+        let mut alone = state.clone();
+        sorcery_engine::effects::banish_minion(&mut alone, source, false);
+        assert!(hers(&alone).is_none(), "{caster}");
+        act(&mut state, 0, cast);
+        assert_eq!(state.artifacts.iter().filter(|a| a.card == card("Toolbox")).count(), 1);
+    }
+}
+
 #[test]
 fn vivien_taps_to_play_or_draw_a_site_like_an_avatar() {
     let mut state = realm();

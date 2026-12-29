@@ -888,7 +888,13 @@ impl GameState {
                 && (crate::catalog::sites_auras::site_grants_spellcaster(self, unit)
                     || crate::catalog::artifacts_avatars::mix_grants_spellcaster(self, unit)
                     || crate::catalog::equipment_rules::bearer_grants_spellcaster(self, unit)));
+        // Vivien the Enchantress has a printed "Spellcaster" from another minion (her FAQ).
+        let borrowed = crate::abilities_layer::may_borrow(self, unit)
+            && crate::abilities_layer::granted(self, unit).into_iter().any(|card| {
+                card.def().keywords.has(Keywords::SPELLCASTER) && card.permits_spell(spell)
+            });
         (native && unit.card.permits_spell(spell))
+            || borrowed
             || (!self.unit_cannot_be_modified(unit)
                 && self.active_bearer_artifacts(unit).any(|artifact| {
                     artifact.card
