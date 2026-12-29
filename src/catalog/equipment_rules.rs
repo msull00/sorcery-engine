@@ -211,9 +211,8 @@ pub(crate) fn adjust_strike_damage(
             region: mask.region,
         };
         let mask_area = nearby_mask(mask.sq, wrap);
-        if geometry::overlaps_area(state, source, loc, mask_area)
-            || geometry::overlaps_area(state, target, loc, mask_area)
-        {
+        // FAQ, Mask of Mayhem: a strike occurs at the location of the unit being struck.
+        if geometry::overlaps_area(state, target, loc, mask_area) {
             amount = amount.saturating_mul(factor);
         }
     }
@@ -236,6 +235,12 @@ pub(crate) fn cap_strike_amount(state: &GameState, source: &Unit, mut amount: i1
         }
     }
     amount
+}
+
+/// Panpipes of Pnom and Golden Harp name no target, so they cover damage to sites too.
+pub(crate) fn site_strike_damage(state: &GameState, source: &Unit, amount: i16) -> i16 {
+    let least = crate::catalog::artifacts_avatars::panpipes_minimum_damage(state, source).unwrap_or(0);
+    cap_strike_amount(state, source, amount.max(least))
 }
 
 pub(crate) fn unit_must_attack_mask_of_mayhem(state: &GameState, unit: &Unit) -> bool {

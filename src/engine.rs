@@ -1632,6 +1632,7 @@ impl PreparedStrike {
         );
         if stacks > 0 {
             strike.damage = strike.damage.saturating_mul(1i16 << stacks.min(10));
+            strike.damage = crate::catalog::equipment_rules::cap_strike_amount(state, &state.units[source], strike.damage);
         }
         Some(strike)
     }
@@ -1646,6 +1647,9 @@ impl PreparedStrike {
         let lance_bonus = crate::catalog::lance::bonus(state, source_id);
         let damage = state.unit_attack(&unit) + lance_bonus
             + crate::combat::strike_modifiers::bonus_against_unit(state, &unit, &state.units[target]);
+        // Grim Guisarme, Mask of Mayhem and Golden Harp change every strike, not only those in a fight.
+        let damage = crate::catalog::artifacts_avatars::adjust_strike_damage(state, &unit, &state.units[target], damage);
+        let damage = crate::catalog::equipment_rules::adjust_strike_damage(state, &unit, &state.units[target], damage);
         let lethal = state.unit_keywords(&unit).has(Keywords::LETHAL);
         Some(Self {
             source_id,
@@ -1763,6 +1767,7 @@ pub(crate) fn strike_units_together(state: &mut GameState, source_id: u16, targe
     if stacks > 0 {
         for strike in &mut strikes {
             strike.damage = strike.damage.saturating_mul(1i16 << stacks.min(10));
+            strike.damage = crate::catalog::equipment_rules::cap_strike_amount(state, &state.units[source], strike.damage);
         }
     }
     // The bonus was sampled for every target, but only one strike breaks the Lance.

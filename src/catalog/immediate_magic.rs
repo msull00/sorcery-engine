@@ -345,7 +345,7 @@ pub(crate) fn apply_rule<const TRACE: bool, R: ScriptRegistry>(
                     && !unit.is_disabled()
                     && state.sites[usize::from(sq)].is_some_and(|s| !s.is_rubble)
                 {
-                    let power = state.unit_attack(&unit);
+                    let power = crate::catalog::equipment_rules::site_strike_damage(state, &unit, state.unit_attack(&unit));
                     if power > 0 {
                         damage_site(state, sq, power);
                     }
@@ -389,7 +389,7 @@ pub(crate) fn apply_rule<const TRACE: bool, R: ScriptRegistry>(
                     && unit.region != Region::Void
                     && state.sites[usize::from(unit.sq)].is_some_and(|s| !s.is_rubble)
                 {
-                    let power = state.unit_attack(&unit);
+                    let power = crate::catalog::equipment_rules::site_strike_damage(state, &unit, state.unit_attack(&unit));
                     if power > 0 {
                         damage_site(state, unit.sq, power);
                     }

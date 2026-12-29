@@ -374,6 +374,22 @@ fn panpipes_of_pnom_raises_nearby_unit_damage_to_two() {
     assert_eq!(unit(&state, target).damage, 2);
 }
 
+/// "Damage caused by nearby units is increased to 2." The text names no target, so a site counts.
+#[test]
+fn panpipes_of_pnom_raises_a_nearby_units_strike_on_a_site_to_two() {
+    for (pipes, power, lost) in [(None, "Foot Soldier", 1), (Some(7), "Foot Soldier", 2), (Some(4), "Foot Soldier", 1), (Some(7), "Amazon Warriors", 5)] {
+        let mut state = realm();
+        if let Some(sq) = pipes {
+            put_artifact(&mut state, "Panpipes of Pnom", 0, sq, None);
+        }
+        state.sites[7] = Some(Site::played(card("Valley"), 1, 7));
+        let attacker = put(&mut state, power, 0, 7, Region::Surface);
+        let life = state.avatar_of(1).unwrap().life;
+        act(&mut state, 0, Action::AttackSite { attacker_id: attacker, sq: 7 });
+        assert_eq!(life - state.avatar_of(1).unwrap().life, lost, "{pipes:?} {power}");
+    }
+}
+
 #[test]
 fn screaming_skull_untaps_bearer_when_attacking_and_killing_enemy() {
     let mut state = realm();

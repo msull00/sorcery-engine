@@ -1860,7 +1860,7 @@ fn strike_undefended_site<const TRACE: bool, R: ScriptRegistry>(
         let raw = state.unit_attack(attacker).saturating_add(
             crate::catalog::minion_combat::boudicca_site_attack_bonus(state, attacker),
         );
-        let power = crate::catalog::equipment_rules::cap_strike_amount(state, attacker, raw);
+        let power = crate::catalog::equipment_rules::site_strike_damage(state, attacker, raw);
         let victim = state.sites.get(usize::from(battle.at.sq)).and_then(|site| site.map(|site| site.controller));
         let life = |state: &GameState| victim.and_then(|player| state.avatar_of(player)).map(|avatar| avatar.life);
         let before = life(state);
@@ -2089,7 +2089,11 @@ impl PendingDamage {
                 credit_to: (amount.reduced > 0).then_some(hit.recipient),
             });
             if amount.reduced > 0 {
-                if let Some(player) = strike.healing_player {
+                // Each Gift of the Raven heals by itself (FAQ).
+                let gifts = state.immediate_magic.heal_on_strike.iter()
+                    .filter(|gift| gift.0 == strike.source_id)
+                    .map(|gift| gift.1);
+                for player in strike.healing_player.into_iter().chain(gifts) {
                     self.pass.healing.push(StrikeHealing {
                         recipient: hit.recipient, player, amount: amount.reduced,
                     });
@@ -2101,6 +2105,7 @@ impl PendingDamage {
             totals[slot].add(amount);
         }
         group.finish(state);
+        state.immediate_magic.heal_on_strike.retain(|gift| !self.strikes.iter().any(|strike| strike.source_id == gift.0));
         // Retain attack-before-retaliation offer order even though the
         // contributions were collected beginning with retaliation.
         let (retaliation, attack) = recipients.split_at(self.retaliation_count);
@@ -2153,6 +2158,31 @@ impl PendingDamage {
             }
         }
         advance_pass::<TRACE, R>(state, self.battle, self.pass, registry, trace);
+    }
+}
+
+/// Critical Strike. Strikes made together are all the "next strike" (Codex, Multiple Simultaneous Strikes).
+fn double_next_strikes(state: &mut GameState, strikes: &mut [IncomingStrike]) {
+    for player in 0..2 {
+        let stacks = state.immediate_magic.strike_doublings[player];
+        if stacks == 0 {
+            continue;
+        }
+        let mut struck = false;
+        for strike in strikes.iter_mut() {
+            let Some(source) = state.unit_index(strike.source_id)
+                .map(|slot| state.units[slot])
+                .filter(|unit| usize::from(unit.controller) == player)
+            else {
+                continue;
+            };
+            struck = true;
+            let doubled = strike.amount.saturating_mul(1i16 << stacks.min(10));
+            strike.amount = crate::catalog::equipment_rules::cap_strike_amount(state, &source, doubled);
+        }
+        if struck {
+            state.immediate_magic.strike_doublings[player] = 0;
+        }
     }
 }
 
@@ -2269,6 +2299,7 @@ fn resolve_pass<const TRACE: bool, R: ScriptRegistry>(
         }
         state.units[index].interact();
     }
+    double_next_strikes(state, &mut strikes);
     let pending = PendingDamage { battle, pass, strikes, retaliation_count };
     if crate::damage::redirect::has_replacements(state) {
         use crate::damage::redirect::{After, Redirect};

@@ -314,6 +314,42 @@ fn golden_harp_reduces_nearby_strike_damage_to_two() {
     assert_eq!(unit(&state, defender).damage, 2);
 }
 
+/// FAQ, Mask of Mayhem: "The strike occurs at the location of the unit being struck."
+#[test]
+fn mask_of_mayhem_doubles_a_ranged_strike_only_where_it_lands() {
+    for (mask, factor) in [(1, 1), (4, 2)] {
+        let mut state = realm();
+        // An Avatar at 2 shoots a defender at 3. The Mask is near only 1 of them.
+        let avatar = state.players[0].avatar_unit_id;
+        let index = state.unit_index(avatar).unwrap();
+        state.units[index].sq = 2;
+        put_artifact(&mut state, "Truesight Crossbow", 0, 2, Some(avatar));
+        let power = state.unit_attack(&state.units[index]);
+        let defender = put(&mut state, "Amazon Warriors", 1, 3, Region::Surface);
+        put_artifact(&mut state, "Mask of Mayhem", 0, mask, None);
+        act(&mut state, 0, Action::ShootRanged { unit_id: avatar, direction: CardinalDirection::East });
+        assert_eq!(unit(&state, defender).damage, power * factor, "mask at {mask}");
+    }
+}
+
+/// Every strike counts, not only one in a fight.
+#[test]
+fn grim_guisarme_and_golden_harp_change_a_ranged_strike() {
+    for (name, holder, damage) in [("Grim Guisarme", Some(true), 2), ("Grim Guisarme", Some(false), 2), ("Golden Harp", None, 2)] {
+        let mut state = realm();
+        let shooter = put(&mut state, "Sling Pixies", 0, 2, Region::Surface);
+        let defender = put(&mut state, "Amazon Warriors", 1, 3, Region::Surface);
+        if holder.is_none() {
+            let index = state.unit_index(shooter).unwrap();
+            state.units[index].power_mod = 3;
+        }
+        let bearer = holder.map(|shoots| if shoots { shooter } else { defender });
+        put_artifact(&mut state, name, 0, if holder == Some(false) { 3 } else { 2 }, bearer);
+        act(&mut state, 0, Action::ShootRanged { unit_id: shooter, direction: CardinalDirection::East });
+        assert_eq!(unit(&state, defender).damage, damage, "{name} {holder:?}");
+    }
+}
+
 #[test]
 fn mask_of_mayhem_doubles_nearby_strike_damage_and_forces_attacks() {
     let mut state = realm();

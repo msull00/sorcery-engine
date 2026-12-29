@@ -154,6 +154,35 @@ fn critical_strike_doubles_and_stacks_multiplicatively() {
 }
 
 #[test]
+fn critical_strike_doubles_a_strike_in_a_fight() {
+    let mut state = realm("Critical Strike");
+    let ally = summon_token_at(&mut state, "Foot Soldier", 0, 1, Region::Surface).unwrap();
+    let index = state.unit_index(ally).unwrap();
+    state.units[index].entered_turn = 0;
+    let enemy = spawn_minion(&mut state, "Sedge Crabs", 1, 1, Region::Surface);
+    cast(&mut state, None, None);
+    apply(&mut state, 0, Action::AttackUnit { attacker_id: ally, target_id: enemy }).unwrap();
+    assert_eq!(state.units[state.unit_index(enemy).unwrap()].damage, 2);
+}
+
+#[test]
+fn gift_of_the_raven_heals_from_a_strike_in_a_fight_once() {
+    let mut state = realm("Gift of the Raven");
+    let ally = spawn_minion(&mut state, "Bosk Troll", 0, 1, Region::Surface);
+    let index = state.unit_index(ally).unwrap();
+    state.units[index].entered_turn = 0;
+    let enemy = spawn_minion(&mut state, "Sedge Crabs", 1, 1, Region::Surface);
+    let avatar = state.unit_index(state.players[0].avatar_unit_id).unwrap();
+    state.units[avatar].life = 10;
+    cast(&mut state, None, Some(ally));
+    apply(&mut state, 0, Action::AttackUnit { attacker_id: ally, target_id: enemy }).unwrap();
+    assert_eq!(state.avatar_of(0).unwrap().life, 13);
+    let other = spawn_minion(&mut state, "Sedge Crabs", 1, 1, Region::Surface);
+    sorcery_engine::engine::strike_unit(&mut state, ally, other);
+    assert_eq!(state.avatar_of(0).unwrap().life, 13);
+}
+
+#[test]
 fn desecrate_strikes_site_and_transforms_into_desecrated_ground() {
     let mut state = realm("Desecrate");
     state.players[0]

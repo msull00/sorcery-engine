@@ -1388,7 +1388,9 @@ pub(crate) fn apply_hook_instruction<const TRACE: bool>(
         }
         EffectOp::DamageSite { amount, at } => {
             let sq = resolve_loc(state, ctx, at, selected);
-            damage_site_from(state, sq, amount, Some(ctx));
+            let least = ctx.source_unit.and_then(|id| state.unit_index(id))
+                .and_then(|index| crate::catalog::artifacts_avatars::panpipes_minimum_damage(state, &state.units[index]));
+            damage_site_from(state, sq, if amount > 0 { amount.max(least.unwrap_or(0)) } else { amount }, Some(ctx));
             if amount > 0 && ctx.source_card.def().cast_type() == CardType::Minion
                 && state.sites.get(usize::from(sq)).is_some_and(|site| {
                     site.is_some_and(|site| !site.is_rubble)
