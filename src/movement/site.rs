@@ -231,13 +231,13 @@ pub(crate) fn shift_occupants(
         .iter()
         .enumerate()
         .fold(0, |mask, (index, unit)| {
-            mask | (u64::from(unit.footprint.is_some() && !crate::ecs::geometry::expands(unit)) << index)
+            mask | (u64::from(!crate::ecs::geometry::rides_site(unit)) << index)
         });
     // Oversized units keep their footprint, including anything they carry.
     let live = (1u64 << state.units.len()) - 1;
     let anchored = state.realm.with_riders(oversized, live);
     for (index, unit) in state.units.iter_mut().enumerate() {
-        if crate::ecs::geometry::expands(unit)
+        if crate::ecs::geometry::rides_site(unit)
             && let Some(crate::ecs::geometry::Footprint::Expanding { above, below }) = &mut unit.footprint
         {
             *above = shifted(*above);
@@ -281,7 +281,7 @@ pub(crate) fn shift_occupants(
             if carrier.footprint.is_none() {
                 state.realm.artifacts[index].sq = carrier.sq;
                 state.artifacts[index].region = carrier.region;
-            } else if crate::ecs::geometry::expands(carrier) {
+            } else if crate::ecs::geometry::rides_site(carrier) {
                 let sq = destinations[usize::from(artifact.sq)].filter(|_| artifact.region != Region::Void).unwrap_or(artifact.sq);
                 state.realm.artifacts[index].sq = sq;
                 state.artifacts[index].region = crate::ecs::geometry::part_region(state, artifact.region, sq);

@@ -551,13 +551,33 @@ fn polar_shift_leaves_an_oversized_unit_and_its_artifact_over_the_new_void() {
         cast(&mut state, None, None);
         choose(&mut state, direction(CardinalDirection::South));
         assert!(state.sites[usize::from(void)].is_none());
-if name == "Mountain Giant" {
+        if name == "Mountain Giant" {
             // "Whether in whole or in part" (rulebook, The Void), a minion there is banished, with what it carries.
             assert!(state.unit_index(giant).is_none() && state.artifacts.is_empty());
             continue;
         }
         let hook = state.artifacts.iter().find(|artifact| artifact.card == card_by_name("Meat Hook").unwrap()).unwrap();
         assert_eq!((hook.sq, hook.region), (void, Region::Void), "{name}");
+    }
+}
+
+// Codex, Oversized Units: they "occupy multiple locations". Megamoeba on 1 square has normal size, also while it's disabled,
+// so it moves with its site. Its FAQ says the same.
+#[test]
+fn polar_shift_moves_a_disabled_megamoeba_with_its_site() {
+    for (disabled, silenced) in [(true, false), (false, true), (false, false)] {
+        let mut state = realm("Polar Shift");
+        state.sites[2] = None;
+        let amoeba = spawn(&mut state, "Megamoeba", 0, 7);
+        sorcery_engine::effects::conjure_artifact_for(&mut state, "Meat Hook", 0, 7, Region::Surface, Some(amoeba));
+        let slot = state.unit_index(amoeba).unwrap();
+        state.units[slot].disabled = disabled;
+        state.units[slot].silenced = silenced;
+        cast(&mut state, None, None);
+        choose(&mut state, direction(CardinalDirection::South));
+        assert_eq!(sq_of_unit(&state, amoeba), 2);
+        let hook = state.artifacts[0];
+        assert_eq!((hook.sq, hook.region, hook.carried_by), (2, Region::Surface, Some(amoeba)));
     }
 }
 

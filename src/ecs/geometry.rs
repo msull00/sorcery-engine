@@ -640,6 +640,14 @@ pub(crate) fn expands(unit: &Unit) -> bool {
     matches!(unit.footprint, Some(Footprint::Expanding { .. })) && !unit.silenced && !unit.is_disabled()
 }
 
+/// Whether the unit moves as one of normal size when its site moves: Megamoeba, unless it can't extend and already
+/// occupies several locations.
+pub(crate) fn rides_site(unit: &Unit) -> bool {
+    let Some(Footprint::Expanding { above, below }) = unit.footprint else { return unit.footprint.is_none() };
+    let beyond = if matches!(unit.region, Region::Surface | Region::Void) { below } else { above };
+    expands(unit) || ((above | below) & !bit(unit.sq) == 0 && beyond & bit(unit.sq) == 0)
+}
+
 pub(crate) fn retain_location(unit: &mut Unit, dest: Loc) {
     let Some(Footprint::Expanding { mut above, mut below }) = unit.footprint else { return };
     if expands(unit) {
