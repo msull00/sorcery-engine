@@ -1,4 +1,4 @@
-//! Activate a card in hand to replace an ally on the battlefield.
+//! Activate a card in hand to replace a minion on the battlefield.
 //! Selection and commit use the same eligibility and price calculation.
 
 use super::minion_entry::MinionEntryRule;
@@ -52,7 +52,9 @@ impl Transform {
     }
 
     fn price(self, state: &GameState, player: PlayerId, unit: &Unit) -> Option<u8> {
-        if unit.controller != player || state.unit_cannot_be_modified(unit) {
+        // Bearserker says "a Mortal or Bear". The other cards say "allied" or "ally".
+        let any_controller = matches!(self, Self::MortalOrBear { .. });
+        if (unit.controller != player && !any_controller) || state.unit_cannot_be_modified(unit) {
             return None;
         }
         match self {
@@ -117,7 +119,7 @@ pub(crate) fn activate<const TRACE: bool>(
             hook_kind: HookKind::Activate,
         });
     }
-    crate::ecs::identity::transform_minion(state, player, source_id, card);
+    crate::ecs::identity::transform_from_zone(state, player, source_id, card);
     if matches!(form, Transform::MortalOrBear { untap: true, .. }) {
         crate::effects::untap_unit(state, source_id);
     }

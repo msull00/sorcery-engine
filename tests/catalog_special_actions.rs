@@ -365,10 +365,10 @@ fn bearserker_transforms_an_untapped_mortal_or_bear_for_the_cost_difference() {
     unit_mut(&mut state, tapped).tapped = true;
     let enemy = put(&mut state, "Penitent Knight", 1, 13, Region::Surface);
     let offered = actions(&state, 0);
-    for id in [townsfolk, knight, bears, tapped] {
+    for id in [townsfolk, knight, bears, tapped, enemy] {
         assert!(offered.contains(&bearserker_action(id, 0)), "{id} is a Mortal or Bear");
     }
-    for id in [worm, enemy, avatar(&state, 0)] {
+    for id in [worm, avatar(&state, 0), avatar(&state, 1)] {
         assert!(!offered.contains(&bearserker_action(id, 0)), "{id} is not a legal target");
     }
     unit_mut(&mut state, townsfolk).damage = 1;
@@ -380,6 +380,19 @@ fn bearserker_transforms_an_untapped_mortal_or_bear_for_the_cost_difference() {
     assert_eq!(changed.damage, 1, "it is the same game object");
     assert!(state.players[0].hand.is_empty());
     assert_eq!(state.units.iter().filter(|u| u.card == card("Bearserker")).count(), 1);
+}
+
+#[test]
+fn bearserker_transforms_an_enemy_mortal_which_stays_the_enemys() {
+    let mut state = realm();
+    state.players[0].hand.push(card("Bearserker"));
+    let enemy = put(&mut state, "Penitent Knight", 1, 13, Region::Surface);
+    act(&mut state, 0, bearserker_action(enemy, 0));
+    let changed = unit(&state, enemy);
+    assert_eq!(changed.card, card("Bearserker"));
+    assert_eq!(changed.controller, 1, "a transform doesn't change control");
+    assert_eq!(changed.owner, 0, "the card came from player 0's hand");
+    assert_eq!(state.players[1].banished, vec![card("Penitent Knight")]);
 }
 
 #[test]
