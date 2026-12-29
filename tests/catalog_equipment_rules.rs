@@ -1187,6 +1187,7 @@ fn waveshaper_floods_site_near_water_body_and_taps_non_submerged() {
     state.sites[0] = Some(Site::played(card("Stream"), 0, 0));
     let p0_avatar = state.players[0].avatar_unit_id;
     let enemy = put(&mut state, "Foot Soldier", 1, 1, Region::Surface);
+    let oversized = put(&mut state, "Mountain Giant", 1, 0, Region::Surface);
 
     act(
         &mut state,
@@ -1197,6 +1198,7 @@ fn waveshaper_floods_site_near_water_body_and_taps_non_submerged() {
         },
     );
     assert!(unit(&state, enemy).tapped);
+    assert!(unit(&state, oversized).tapped, "part of it is there");
 }
 
 #[test]

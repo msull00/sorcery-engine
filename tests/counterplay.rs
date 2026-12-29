@@ -1538,6 +1538,14 @@ fn elder_ruins_offers_the_sacrifice_as_a_site_ability() {
 }
 
 #[test]
+fn elder_ruins_accepts_an_oversized_minion_that_is_partly_there() {
+    let mut state = elder_ruins_realm();
+    let giant = minion(&mut state, "Mountain Giant", 0, 2);
+    let activate = Action::ActivateSite { sq: 3, target: SiteTarget::Offering(giant) };
+    assert!(expand_actions_without_hooks(&state, 0).contains(&activate));
+}
+
+#[test]
 fn elder_ruins_sacrifices_through_ward_and_delays_the_offerings_cemetery_move() {
     let mut state = elder_ruins_realm();
     let pigs = card_by_name("Muddy Pigs").unwrap();

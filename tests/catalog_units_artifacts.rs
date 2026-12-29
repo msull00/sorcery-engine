@@ -225,7 +225,9 @@ fn wraetannis_titan_strikes_each_enemy_here_on_genesis() {
     let e2 = put(&mut state, "Foot Soldier", 1, 1, Region::Surface);
     let ally = put(&mut state, "Foot Soldier", 0, 1, Region::Surface);
 
+    let oversized = put(&mut state, "Mountain Giant", 1, 0, Region::Surface);
     cast_with_native_genesis(&mut state, 0, "Wraetannis Titan", 1, Region::Surface);
+    assert_eq!(unit(&state, oversized).damage, 6, "part of it is there");
     assert!(state.unit_index(e1).is_none());
     assert!(state.unit_index(e2).is_none());
     assert!(state.unit_index(ally).is_some());

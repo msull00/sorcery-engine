@@ -112,7 +112,8 @@ pub(crate) fn apply_rule(state: &mut GameState, ctx: &EffectCtx, rule: UnitGenes
                 .units
                 .iter()
                 .filter(|u| {
-                    u.controller != ctx.controller && u.sq == ctx.sq && u.region == ctx.region
+                    u.controller != ctx.controller
+                        && crate::ecs::geometry::occupies(state, u, Loc { sq: ctx.sq, region: ctx.region })
                 })
                 .map(|u| u.id)
                 .collect();

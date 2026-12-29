@@ -642,7 +642,7 @@ fn elder_ruins_offering(state: &GameState, unit: &Unit, player: PlayerId, sq: u8
         && !unit.marked_for_death
         && !state.unit_ignores_site_abilities(unit)
         && unit.controller == player
-        && unit.sq == sq
+        && crate::ecs::geometry::occupied_squares(unit) & crate::grid::bit(sq) != 0
         && unit.region != Region::Void
 }
 

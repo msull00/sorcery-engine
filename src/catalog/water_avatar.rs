@@ -118,8 +118,7 @@ pub(crate) fn activate<const TRACE: bool, R: ScriptRegistry>(
         for index in 0..state.units.len() {
             let unit = state.units[index];
             if !unit.is_avatar
-                && unit.sq == sq
-                && unit.region == Region::Surface
+                && crate::ecs::geometry::occupies(state, &unit, crate::grid::Loc { sq, region: Region::Surface })
                 && (unit.is_disabled() || !state.unit_keywords(&unit).has(Keywords::SUBMERGE))
             {
                 state.units[index].tapped = true;
