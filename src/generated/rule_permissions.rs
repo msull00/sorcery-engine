@@ -3477,7 +3477,6 @@ impl crate::cards::CardId {
     pub(crate) fn replaceable_as_rubble(self) -> bool { matches!(self.0, 790) }
     pub(crate) fn eligible_for_skeleton_sacrifice(self) -> bool { matches!(self.0, 887) }
     pub(crate) fn eligible_for_damion_protection(self) -> bool { matches!(self.0, 386) }
-    pub(crate) fn uses_artifact_cast_for_automaton(self) -> bool { matches!(self.0, 480) }
     pub(crate) fn erupts_at_turn_start(self) -> bool { matches!(self.0, 1137) }
     pub(crate) fn grants_evil_occupancy_life_loss(self) -> bool { matches!(self.0, 239) }
     pub(crate) fn submerges_minions_at_turn_end(self) -> bool { matches!(self.0, 984) }

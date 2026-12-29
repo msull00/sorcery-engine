@@ -268,11 +268,16 @@ fn wendigo_costs_the_full_price_when_nothing_is_sacrificed() {
 // ---------------------------------------------------------------------------
 
 fn colossus_at(state: &GameState, sq: u8) -> Option<Action> {
-    offered(state, 0).into_iter().find(|action| matches!(*action, Action::CastArtifact { hand_idx: 0, sq: at, region: Region::Surface } if at == sq))
+    summon_at(state, sq)
 }
 
+/// The Colossus is an Automaton, so it enters as a minion.
 fn colossus_in_realm(state: &GameState) -> bool {
-    state.artifacts.iter().any(|artifact| artifact.card == card("I Am Colossus!"))
+    assert!(state.artifacts.iter().all(|artifact| artifact.card != card("I Am Colossus!")));
+    minion_on(state, "I Am Colossus!").is_some_and(|id| {
+        let unit = &state.units[state.unit_index(id).unwrap()];
+        unit.controller == 0 && unit.card.def().attack == Some(10)
+    })
 }
 
 #[test]
@@ -318,16 +323,13 @@ fn colossus_banishes_from_realm_hand_and_cemetery_and_costs_one_less_for_each() 
 
 #[test]
 fn colossus_tracks_a_spellcaster_after_an_earlier_minion_leaves() {
-    use sorcery_engine::engine::{CastSource, CastTarget};
-
     let mut state = realm(&["I Am Colossus!"]);
     set_mana(&mut state, 9);
     let frog = spawn(&mut state, "Frog", 0, 0);
     let caster = spawn(&mut state, "Apprentice Wizard", 0, 0);
     let original_slot = state.unit_index(caster).unwrap();
     let cast = offered(&state, 0).into_iter().find(|a| matches!(a,
-        Action::CastSpell { source: CastSource::Hand(0), caster_id,
-            target: CastTarget::Artifact(_) } if *caster_id == caster)).unwrap();
+        Action::CastMinionWithCaster { hand_idx: 0, caster_id, .. } if *caster_id == caster)).unwrap();
     choose(&mut state, 0, cast);
     choose(&mut state, 0, Action::ChooseUnit { unit_id: frog });
     assert!(colossus_in_realm(&state));

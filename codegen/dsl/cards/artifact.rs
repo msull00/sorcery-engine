@@ -283,7 +283,6 @@ printings! { Artifact;
     },
     /// You may banish minions under your control, or from your hand or cemetery, to help cast the Colossus. It costs (1) less to cast for each.
     IAmColossus {
-        printed => PrintedRule::AutomatonArtifactCost;
         payments.clauses(&["Cast/0"]) => Offer {
             zones: &[Realm, Hand, Cemetery],
             select: Minion,

@@ -294,12 +294,8 @@ pub struct CardDef {
 
 impl CardDef {
     /// Automatons are artifacts that are minions. They are cast and enter as minions.
-    /// I Am Colossus! keeps its existing artifact cast until its cost tests move to the minion path.
     pub fn cast_type(&self) -> CardType {
-        if self.card_type == CardType::Artifact
-            && self.keywords.has(Keywords::AUTOMATON)
-            && !CardId(self.id).uses_artifact_cast_for_automaton()
-        {
+        if self.card_type == CardType::Artifact && self.keywords.has(Keywords::AUTOMATON) {
             CardType::Minion
         } else {
             self.card_type

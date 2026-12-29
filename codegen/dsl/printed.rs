@@ -39,7 +39,6 @@ policies! {
         EruptAtTurnStart => "erupts_at_turn_start",
         EvilOccupancyLifeLoss => "grants_evil_occupancy_life_loss",
         SubmergeAtTurnEnd => "submerges_minions_at_turn_end",
-        AutomatonArtifactCost => "uses_artifact_cast_for_automaton",
     }
     SimpleGenesis { BreakWards, Scorch, ProtectNearby }
     AuraFieldRule {

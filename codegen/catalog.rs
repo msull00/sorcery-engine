@@ -1154,7 +1154,7 @@ impl PrintedRules {
         let policy = match self.permission?.op {
             EvilOccupancyLifeLoss => SiteEndOfTurn::OccupiedLifeLoss(1),
             SubmergeAtTurnEnd => SiteEndOfTurn::SubmergeByTotalPower(5),
-            EruptAtTurnStart | AutomatonArtifactCost => return None,
+            EruptAtTurnStart => return None,
         };
         matches_clause(card, &Explicit(&["EndOfTurn/0"]), key, clause).then_some(policy)
     }
