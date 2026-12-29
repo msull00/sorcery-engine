@@ -83,7 +83,11 @@ impl Return {
         if let Self::HealOnDamage { player, target, minimum, heal } = *self
             && recipient == target
             && amount >= minimum
-            && (source.def().card_type != CardType::Site || !state.avatar_protected_from_site(player))
+            && !match source.def().card_type {
+                CardType::Site => state.avatar_protected_from_site(player),
+                CardType::Artifact => state.avatar_protected_from_non_unit(player),
+                _ => false,
+            }
         {
             crate::effects::gain_avatar_life(state, player, heal);
         }

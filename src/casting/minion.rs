@@ -100,7 +100,9 @@ pub(crate) fn granted_burrowing(
     grants: Option<(bool, [u32; 2])>,
 ) -> bool {
     if unit.is_avatar { return false; }
-    if grants.map_or_else(|| all_minions_burrow(state), |(global, _)| global) {
+    if grants.map_or_else(|| all_minions_burrow(state), |(global, _)| global)
+        && !state.unit_ignores_site_abilities(unit)
+    {
         return true;
     }
     state.sites[unit.sq as usize].is_some() && match grants {

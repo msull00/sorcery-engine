@@ -8,7 +8,7 @@ use crate::ecs::lifecycle::{
     ArtifactDestination, ArtifactOrder, NewEntity, SpawnPlan, remove_artifact_at,
 };
 use crate::effects::{
-    EffectCtx, deal_damage_from_effect, gain_avatar_life, kill_unit_id, lose_avatar_life,
+    EffectCtx, deal_damage_from_effect, kill_unit_id, lose_avatar_life,
     summon_token,
 };
 use crate::engine::{Action, Activation, LaunchCost, PowerGain};
@@ -834,7 +834,7 @@ pub(crate) fn activate_artifact_ability(
             let amount = power.max(0);
             match gain {
                 PowerGain::Mana => state.gain_mana(player, amount as u8),
-                PowerGain::Life => gain_avatar_life(state, player, amount),
+                PowerGain::Life => crate::effects::gain_life_from_artifact(state, player, amount),
             }
         }
         (Equipment::StoreSacrifice, Activation::StorePower { unit_id }) => {

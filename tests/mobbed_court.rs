@@ -212,3 +212,20 @@ fn mobbed_court_reacts_to_a_unique_cast_by_river_of_flame() {
     assert_eq!(losses(&trace), [1]);
     assert_eq!(state.avatar_of(0).unwrap().life, 18);
 }
+
+#[test]
+fn an_avatar_bearing_key_to_the_city_loses_no_life_to_mobbed_court() {
+    let registry = StaticScriptRegistry::build();
+    for (key, life) in [(false, 19), (true, 20)] {
+        let mut state = realm();
+        let avatar = state.players[0].avatar_unit_id;
+        if key {
+            artifact(&mut state, "Key to the City", Some(avatar));
+        }
+        court(&mut state, 8, 1, 2);
+        state.players[0].hand.push(card("Earthquake"));
+        let action = spell(&state);
+        act(&mut state, 0, action, &registry);
+        assert_eq!(state.avatar_of(0).unwrap().life, life);
+    }
+}

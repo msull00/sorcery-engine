@@ -2,7 +2,7 @@
 
 use crate::cards::CardId;
 use crate::ecs::site_genesis::Occurrence;
-use crate::effects::{HookKind, TraceHit, gain_avatar_life, lose_avatar_life};
+use crate::effects::{HookKind, TraceHit, gain_life_from_artifact, lose_life_to_artifact};
 use crate::grid::{Loc, nearby_mask};
 use crate::state::{Artifact, GameState, PlayerId, Site, Unit};
 
@@ -44,7 +44,7 @@ pub(crate) fn resolve_upkeep<const TRACE: bool>(
     if let Some(crate::generated_rule_permissions::SiteUpkeep::LoseLifeGainMana { loss, mana }) =
         grant.site_upkeep()
     {
-        lose_avatar_life(state, player, loss);
+        lose_life_to_artifact(state, player, loss);
         crate::catalog::site_modifiers::gain_site_mana(state, &site, player, mana);
     }
 }
@@ -76,10 +76,10 @@ impl Liability {
                     && site.controller == state.active_player
                 {
                     let unspent = state.available_mana(site.controller).min(i16::MAX as u16);
-                    lose_avatar_life(state, site.controller, (unspent as i16).saturating_mul(loss_per_mana));
+                    lose_life_to_artifact(state, site.controller, (unspent as i16).saturating_mul(loss_per_mana));
                 }
             }
-            Self::ControllerLoss {life} => lose_avatar_life(state, controller, life),
+            Self::ControllerLoss {life} => lose_life_to_artifact(state, controller, life),
         }
     }
 }
@@ -138,9 +138,9 @@ impl ArtifactDeath {
             return;
         };
         if rule.heal_controller {
-            gain_avatar_life(state, self.controller, rule.amount);
+            gain_life_from_artifact(state, self.controller, rule.amount);
         } else {
-            lose_avatar_life(state, 1 - self.controller, rule.amount);
+            lose_life_to_artifact(state, 1 - self.controller, rule.amount);
         }
         if TRACE {
             trace.push(TraceHit {
@@ -170,9 +170,9 @@ impl Egg {
             return;
         };
         if self.life_delta > 0 {
-            gain_avatar_life(state, site.controller, self.life_delta);
+            gain_life_from_artifact(state, site.controller, self.life_delta);
         } else if self.life_delta < 0 {
-            lose_avatar_life(state, site.controller, self.life_delta.saturating_neg());
+            lose_life_to_artifact(state, site.controller, self.life_delta.saturating_neg());
         }
     }
 }

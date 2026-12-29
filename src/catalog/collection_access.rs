@@ -3,7 +3,7 @@
 use crate::cards::{CardId, CardType, Rarity};
 use crate::ecs::access::{AccessPayload, AccessPrompt};
 use crate::ecs::lifecycle::{ArtifactDestination, ArtifactOrder, remove_artifact_at};
-use crate::effects::{HookKind, NoopRegistry, TraceHit, gain_avatar_life, lose_avatar_life};
+use crate::effects::{HookKind, NoopRegistry, TraceHit, gain_life_from_artifact, lose_avatar_life, lose_life_to_artifact};
 use crate::engine::{Action, CastSource, DeckChoice, Activation};
 use crate::grid::Loc;
 use crate::casting::permanent::PrivateSpell;
@@ -222,8 +222,8 @@ fn flames_stopped<const TRACE: bool>(state: &mut GameState, flames: &[u16], trac
             });
         }
         if let Some(crate::generated_rule_permissions::CollectionAccessRule::NewSiteDrain {heal,loss})=card.collection_access(){
-            gain_avatar_life(state, controller, heal);
-            lose_avatar_life(state, 1 - controller, loss);
+            gain_life_from_artifact(state, controller, heal);
+            lose_life_to_artifact(state, 1 - controller, loss);
         }
     }
 }

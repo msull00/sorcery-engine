@@ -270,7 +270,13 @@ impl EffectCtx {
     }
 
     pub(crate) fn avatar_is_protected(&self, state: &GameState, player: PlayerId) -> bool {
-        state.avatar_protected_from_non_unit(player) && self.is_non_unit_source(state)
+        if self.is_non_unit_source(state) {
+            state.avatar_protected_from_non_unit(player)
+                || (self.source_card.def().card_type == CardType::Site
+                    && state.avatar_protected_from_site(player))
+        } else {
+            false
+        }
     }
 }
 
@@ -739,6 +745,27 @@ pub(crate) fn lose_avatar_life(state: &mut GameState, player: PlayerId, amount: 
             enter_deaths_door(state, player);
         }
         crate::catalog::minion_conditions::on_avatar_life_lost(state, player);
+    }
+}
+
+/// Life loss from a site's ability. A protected Avatar ignores it.
+pub(crate) fn lose_life_to_site(state: &mut GameState, player: PlayerId, amount: i16) {
+    if !state.avatar_protected_from_site(player) {
+        lose_avatar_life(state, player, amount);
+    }
+}
+
+/// Life loss from an artifact's ability. A protected Avatar ignores it.
+pub(crate) fn lose_life_to_artifact(state: &mut GameState, player: PlayerId, amount: i16) {
+    if !state.avatar_protected_from_non_unit(player) {
+        lose_avatar_life(state, player, amount);
+    }
+}
+
+/// Life gained from an artifact's ability. A protected Avatar ignores it.
+pub(crate) fn gain_life_from_artifact(state: &mut GameState, player: PlayerId, amount: i16) {
+    if !state.avatar_protected_from_non_unit(player) {
+        gain_avatar_life(state, player, amount);
     }
 }
 

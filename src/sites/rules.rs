@@ -1,6 +1,6 @@
 use crate::cards::{CardId, Element, Rarity};
 use crate::generated_rule_permissions::WallRule;
-use crate::effects::{HookKind, TraceHit, lose_avatar_life, summon_token};
+use crate::effects::{HookKind, TraceHit, lose_avatar_life, lose_life_to_site, summon_token};
 use crate::grid::{
     Border, CardinalDirection, GRID_H, NUM_SQUARES, Region, adjacent_mask, bit, nearby_mask, sq_of,
     xy_of,
@@ -442,7 +442,7 @@ pub(crate) fn after_site_played<const TRACE: bool>(
                 & nearby_mask(site.sq, state.edges_connected());
             if affected != 0 {
                 record::<TRACE>(trace, site, HookKind::SiteModified);
-                lose_avatar_life(state, placed.controller, affected.count_ones() as i16);
+                lose_life_to_site(state, placed.controller, affected.count_ones() as i16);
             }
         }
         if silenced_after & bit(site.sq) != 0 {
@@ -453,7 +453,7 @@ pub(crate) fn after_site_played<const TRACE: bool>(
                 if nearby_mask(site.sq, state.edges_connected()) & bit(placed.sq) != 0 =>
             {
                 record::<TRACE>(trace, site, HookKind::SitePlayed);
-                lose_avatar_life(state, placed.controller, 2);
+                lose_life_to_site(state, placed.controller, 2);
             }
             Some(SiteBoardRule::SummonOnAdjacentSitePlayed(token))
                 if adjacent_mask(site.sq, state.edges_connected()) & bit(placed.sq) != 0 =>
@@ -520,7 +520,7 @@ pub(crate) fn resolve_vindictive<const TRACE: bool>(
 ) {
     for &(site, count) in reactions {
         record::<TRACE>(trace, site, hook);
-        if !state.avatar_protected_from_non_unit(actor) {
+        if !state.avatar_protected_from_site(actor) {
             lose_avatar_life(state, actor, count * loss);
         }
     }

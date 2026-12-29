@@ -723,7 +723,8 @@ impl GameState {
     /// Protection applies to effects on this unit. Sites still count it and affect its player.
     pub(crate) fn unit_ignores_site_abilities(&self, unit: &Unit) -> bool {
         use crate::generated_rule_permissions::EquipmentRule;
-        crate::catalog::permanent_actions::ignores_sites(unit)
+        self.unit_protected_from_non_unit(unit)
+            || crate::catalog::permanent_actions::ignores_sites(unit)
             || self.bears_active(unit, |c| c.equipment_rule() == Some(EquipmentRule::BearerIgnoresSites))
             || crate::catalog::minion_conditions::allies_protect_from_sites(self, unit)
     }
@@ -1101,7 +1102,7 @@ impl GameState {
 
     pub(crate) fn avatar_protected_from_site(&self, player: PlayerId) -> bool {
         self.avatar_of(player).is_some_and(|avatar| {
-            self.unit_protected_from_non_unit(avatar) || self.unit_ignores_site_abilities(avatar)
+            self.unit_ignores_site_abilities(avatar)
         })
     }
 

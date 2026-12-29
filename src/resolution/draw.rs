@@ -503,7 +503,7 @@ fn advance<const TRACE: bool>(
             let choices = match trigger.source.draw_effect().expect("queued draw effect") {
                 DrawEffect::NearbyLifeLoss {per_draw} => {
                     let loss = state.drawn_this_turn[trigger.drawer as usize].saturating_mul(per_draw).min(i16::MAX as u16);
-                    crate::effects::lose_avatar_life(state, trigger.drawer, loss as i16);
+                    crate::effects::lose_life_to_artifact(state, trigger.drawer, loss as i16);
                     continue;
                 }
                 DrawEffect::TapStrongest {untapped_only} => strongest(state, trigger.drawer,untapped_only),

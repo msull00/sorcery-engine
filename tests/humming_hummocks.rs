@@ -1,12 +1,12 @@
 use sorcery_engine::actions::expand_actions_with;
-use sorcery_engine::cards::{CardId, card_by_name};
+use sorcery_engine::cards::{CardId, Keywords, card_by_name};
 use sorcery_engine::ecs::{query::View, world::UnitId};
 use sorcery_engine::effects::{HookKind, summon_token_at};
 use sorcery_engine::engine::{
     Action, DeckChoice, DeckSpec, apply_action_with, create_game_in_format,
 };
 use sorcery_engine::grid::Region;
-use sorcery_engine::state::{GameFormat, GameState, Phase, Site};
+use sorcery_engine::state::{Artifact, GameFormat, GameState, Phase, Site};
 use sorcery_engine::StaticScriptRegistry;
 
 fn card(name: &str) -> CardId {
@@ -249,4 +249,50 @@ fn protection_blocks_beneficial_magic_and_site_life_loss_while_the_avatar_is_nea
     assert!(outside.avatar_of(0).unwrap().life < 15);
     act(&mut state, &registry, play);
     assert_eq!(state.avatar_of(0).unwrap().life, 15);
+}
+
+#[test]
+fn a_protected_avatar_ignores_life_loss_from_artifacts() {
+    let registry = StaticScriptRegistry::build();
+    let mut state = realm();
+    let bearer = summon_token_at(&mut state, "Bosk Troll", 0, 3, Region::Surface).unwrap();
+    let avatar_slot = state.unit_index(state.players[0].avatar_unit_id).unwrap();
+    establish_protection(&mut state, &registry);
+    state.artifacts.push(Artifact {
+        id: 900,
+        card: card("Blade of Thorns"),
+        owner: 0,
+        controller: 0,
+        sq: 3,
+        region: Region::Surface,
+        carried_by: Some(bearer),
+        tapped: false,
+        facing: 0,
+    });
+
+    let life_after = |avatar_sq: u8| {
+        let mut state = state.clone();
+        state.units[avatar_slot].sq = avatar_sq;
+        let before = state.avatar_of(0).unwrap().life;
+        act(&mut state, &registry, Action::EndTurn);
+        before - state.avatar_of(0).unwrap().life
+    };
+    assert_eq!(life_after(15), 2);
+    assert_eq!(life_after(5), 0);
+}
+
+#[test]
+fn a_protected_minion_ignores_burrowing_from_a_site() {
+    let registry = StaticScriptRegistry::build();
+    let mut state = realm();
+    let near = summon_token_at(&mut state, "Bosk Troll", 0, 7, Region::Surface).unwrap();
+    let far = summon_token_at(&mut state, "Bosk Troll", 0, 15, Region::Surface).unwrap();
+    state.sites[17] = Some(Site::played(card("Kingdom of Agartha"), 0, 17));
+    let burrows = |state: &GameState, id| {
+        state.unit_keywords(&state.units[state.unit_index(id).unwrap()]).has(Keywords::BURROWING)
+    };
+    assert!(burrows(&state, near) && burrows(&state, far));
+    establish_protection(&mut state, &registry);
+    assert!(!burrows(&state, near));
+    assert!(burrows(&state, far));
 }

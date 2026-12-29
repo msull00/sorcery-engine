@@ -181,7 +181,7 @@ impl MobbedCourt {
         }
         #[cfg(feature = "ecs-replay")]
         crate::ecs::snapshot::cast_route(site.card, "Native", "MobbedCourt::resolve");
-        crate::effects::lose_avatar_life(state, player, i16::from(self.loss));
+        crate::effects::lose_life_to_site(state, player, i16::from(self.loss));
     }
 }
 
@@ -787,7 +787,7 @@ fn resolve_thumb_screws<const TRACE: bool>(
     }
     #[cfg(feature = "ecs-replay")]
     crate::ecs::snapshot::cast_route(card, "Native", "resolve_thumb_screws");
-    crate::effects::lose_avatar_life(state, victim, amount);
+    crate::effects::lose_life_to_artifact(state, victim, amount);
 }
 
 fn fenvale_sites<'a>(
