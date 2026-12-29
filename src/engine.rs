@@ -426,6 +426,7 @@ fn resume_effects<const TRACE: bool, R: ScriptRegistry>(
     crate::casting::permanent::buried_magic::resume::<TRACE, R>(state, registry, trace);
     crate::movement::shot::resume::<TRACE, R>(state, registry, trace);
     crate::movement::pursuit::resume::<TRACE, R>(state, registry, trace);
+    crate::catalog::zone_choices::resume_pull::<TRACE, R>(state, registry, trace);
     crate::summon::resolve_cast_effects::<TRACE,R>(state,registry,trace);
     crate::revelation::observe(state);
 }

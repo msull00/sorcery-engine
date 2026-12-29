@@ -472,3 +472,44 @@ fn dark_alley_hides_a_minion_that_walks_in_before_the_token_it_leaves() {
     let skeletons: Vec<bool> = state.units.iter().filter(|u| u.card == card("Skeleton") && u.sq == 1).map(|u| u.stealth).collect();
     assert_eq!(skeletons, [false]);
 }
+
+// Codex, New Events Interrupt The Storyline: the pull triggers the Shark, so its fight comes before Riptide's draw.
+#[test]
+fn giant_shark_answers_a_riptide_before_the_draw() {
+    let mut state = realm();
+    all_elements(&mut state);
+    let shark = put(&mut state, "Giant Shark", 1, 9, Region::Surface);
+    let pulled = put(&mut state, "Foot Soldier", 1, 7, Region::Surface);
+    state.players[0].hand = vec![card("Riptide")];
+    let caster_id = state.players[0].avatar_unit_id;
+    act(&mut state, 0, Action::CastMagic { hand_idx: 0, caster_id, target_sq: Some(8), target_unit: None });
+    act(&mut state, 0, Action::ChooseGenesisTarget { id: Some(pulled), at: None });
+    assert!(state.unit_index(pulled).is_none(), "the fight is over");
+    assert_eq!(unit(&state, shark).sq, 8);
+    assert!(!state.players[0].cemetery.contains(&card("Riptide")), "the draw is still to come");
+    act(&mut state, 0, Action::DrawChoice { deck: DeckChoice::Spellbook });
+    assert!(state.players[0].cemetery.contains(&card("Riptide")));
+    assert_eq!(state.players[0].hand.len(), 1);
+}
+
+// With 2 shortest routes, the Shark's controller chooses one before the draw too.
+#[test]
+fn giant_shark_chooses_its_route_before_riptide_draws() {
+    let mut state = realm();
+    for sq in [1, 2, 6, 7] {
+        site(&mut state, "Pond", sq);
+    }
+    let shark = put(&mut state, "Giant Shark", 1, 1, Region::Surface);
+    let pulled = put(&mut state, "Foot Soldier", 1, 12, Region::Surface);
+    state.players[0].hand = vec![card("Riptide")];
+    let caster_id = state.players[0].avatar_unit_id;
+    act(&mut state, 0, Action::CastMagic { hand_idx: 0, caster_id, target_sq: Some(7), target_unit: None });
+    act(&mut state, 0, Action::ChooseGenesisTarget { id: Some(pulled), at: None });
+    assert_eq!(state.action_player(), 1);
+    let route = actions(&state, 1).into_iter().find(|a| matches!(a, Action::Pursue { .. })).expect("a choice of routes");
+    act(&mut state, 1, route);
+    assert_eq!(unit(&state, shark).sq, 7);
+    assert!(state.unit_index(pulled).is_none());
+    act(&mut state, 0, Action::DrawChoice { deck: DeckChoice::Spellbook });
+    assert!(state.players[0].cemetery.contains(&card("Riptide")));
+}

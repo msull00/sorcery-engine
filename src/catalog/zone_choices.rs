@@ -53,6 +53,9 @@ pub(crate) struct Effects {
     /// The open prompt belongs to a start-of-turn trigger, whose caller settles afterwards.
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
     turn_start: bool,
+    /// Riptide's draw, held until the pulled unit has been hunted.
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    draw_after_pursuit: Option<EffectCtx>,
 }
 
 /// An effect that acts on a minion at the start of its caster's next turn.
@@ -585,6 +588,7 @@ fn finish<const TRACE: bool, R: ScriptRegistry>(state: &mut GameState, registry:
 pub(crate) fn cancel(state: &mut GameState) {
     state.zone_choices.turn_start = false;
     state.zone_choices.starts.clear();
+    state.zone_choices.draw_after_pursuit = None;
     state.zone_choices.prompt = None;
     release_paid(state);
 }
@@ -596,8 +600,25 @@ pub(crate) fn draw_after_pull<const TRACE: bool, R: ScriptRegistry>(
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) {
-    if !open(state, ctx, Step::ChooseDraw) {
+    if crate::movement::pursuit::waiting(state) {
+        // Whatever hunts the pulled unit interrupts the rest of the spell.
+        state.zone_choices.draw_after_pursuit = Some(ctx);
+    } else if !open(state, ctx, Step::ChooseDraw) {
         finish::<TRACE, R>(state, registry, trace);
+    }
+}
+
+/// Riptide: go on to the draw once every pursuit has ended.
+pub(crate) fn resume_pull<const TRACE: bool, R: ScriptRegistry>(
+    state: &mut GameState,
+    registry: &R,
+    trace: &mut Vec<TraceHit>,
+) {
+    if state.phase == Phase::Over || state.pursuit.is_some() || state.death_flow.is_some() || state.has_pending_response() {
+        return;
+    }
+    if let Some(ctx) = state.zone_choices.draw_after_pursuit.take() {
+        draw_after_pull::<TRACE, R>(state, ctx, registry, trace);
     }
 }
 
