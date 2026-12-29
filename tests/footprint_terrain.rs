@@ -229,3 +229,31 @@ fn floodplain_checks_the_entire_buried_footprint_before_the_water_expires() {
         assert_eq!(item.region, Region::Underground);
     }
 }
+
+// The Empyrean's text asks for a "nearby Angel or Ward". Kingdom of Agartha asks for its controller's affinity while
+// the engine works out the terrain, so finding the Ward can't need the terrain.
+#[test]
+fn an_oversized_ward_near_the_empyrean_counts_for_kingdom_of_agartha() {
+    let deck = || DeckSpec { avatar: card("Sorcerer"), atlas: vec![], spellbook: vec![], collection: vec![] };
+    let mut state = create_game_in_format([deck(), deck()], 1, 0, GameFormat::Constructed);
+    state.phase = Phase::Main;
+    for sq in 0..20 {
+        state.sites[sq] = Some(Site::played(card("Spire"), 0, sq as u8));
+    }
+    for (sq, name) in [(0, "Kingdom of Agartha"), (1, "Valley"), (2, "Valley"), (8, "The Empyrean")] {
+        state.sites[sq] = Some(Site::played(card(name), 0, sq as u8));
+    }
+    let giant = summon_token_at(&mut state, "Mountain Giant", 0, 12, Region::Surface).unwrap();
+    let slot = state.unit_index(giant).unwrap();
+    let earth = state.thresholds_of(0).earth;
+    state.units[slot].ward = true;
+    assert_eq!(state.thresholds_of(0).earth, earth + 1);
+    assert_eq!(state.terrain_masks().all_minions_burrow, earth + 1 >= 3);
+    // Only parts in the void are near The Empyrean.
+    for sq in [2, 3, 4, 7, 9, 12, 13, 14] {
+        state.sites[sq] = None;
+    }
+    let without = state.thresholds_of(0);
+    state.units[slot].ward = false;
+    assert_eq!(state.thresholds_of(0).air, without.air);
+}

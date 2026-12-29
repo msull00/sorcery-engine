@@ -413,8 +413,12 @@ fn empyrean_active(state: &GameState, site: &Site) -> bool {
     let has_angel_or_warded_unit = state.units.iter().any(|unit| {
         unit.controller == site.controller
             && (unit.ward || state.belongs_to(unit, ANGEL_MINION_TYPE))
-            && geometry::locations(state, unit)
-                .any(|at| at.region != Region::Void && near & bit(at.sq) != 0)
+            // `geometry::locations` needs the terrain, and the terrain can need this site's affinity.
+            && if unit.footprint.is_none() {
+                unit.region != Region::Void && near & bit(unit.sq) != 0
+            } else {
+                geometry::squares(near & geometry::occupied_squares(unit)).any(|sq| state.sites[usize::from(sq)].is_some())
+            }
     });
     if has_angel_or_warded_unit {
         return true;
