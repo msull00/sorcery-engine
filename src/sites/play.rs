@@ -111,7 +111,10 @@ fn overflow_sites(
         {
             continue;
         }
-        let mut open = edge_safe_squares(state, *card, squares);
+        let mut open = state.avatar_of(player).map_or_else(
+            || edge_safe_squares(state, *card, squares),
+            |avatar| hand_site_squares(state, player, avatar, *card, squares),
+        );
         let special = state.avatar_of(player)
             .zip(u8::try_from(hand_idx).ok())
             .filter(|(avatar, _)| !avatar.card.plays_only_from_atlas());

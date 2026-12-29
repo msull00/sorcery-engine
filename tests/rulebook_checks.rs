@@ -513,3 +513,51 @@ fn giant_shark_chooses_its_route_before_riptide_draws() {
     act(&mut state, 0, Action::DrawChoice { deck: DeckChoice::Spellbook });
     assert!(state.players[0].cemetery.contains(&card("Riptide")));
 }
+
+// Landmass and Overflow let you play a site, and the site's own text says where it may go.
+#[test]
+fn landmass_plays_sites_where_their_own_text_allows() {
+    use sorcery_engine::engine::Placement;
+    for name in ["Cornerstone", "Mirage", "Heirloom Lost"] {
+        let mut state = realm();
+        all_elements(&mut state);
+        for sq in [15, 14, 13] {
+            state.sites[sq] = None;
+        }
+        // An Elite or Unique site of the opponent's.
+        site(&mut state, "Dark Tower", 18);
+        site(&mut state, "The Colour Out of Space", 17);
+        let elite = |s: &Site| matches!(s.card.def().rarity, sorcery_engine::cards::Rarity::Elite | sorcery_engine::cards::Rarity::Unique);
+        let water = card(name).def().is_water_site;
+        state.players[0].atlas.clear();
+        state.players[0].atlas.push(card(name));
+        state.players[0].hand = vec![card(if water { "Overflow" } else { "Landmass" })];
+        let caster_id = state.players[0].avatar_unit_id;
+        act(&mut state, 0, Action::CastMagic { hand_idx: 0, caster_id, target_sq: None, target_unit: None });
+        let offered: Vec<u8> = actions(&state, 0).into_iter().filter_map(|a| match a {
+            Action::ChoosePlacement { placement: Some(Placement::Hand { sq, .. }) } => Some(sq),
+            _ => None,
+        }).collect();
+        // Square 15 is an empty corner that touches none of player 0's sites.
+        let expected = |sq: u8| match name {
+            "Cornerstone" => sq == 15,
+            "Mirage" => sq < 10,
+            _ => state.sites[usize::from(sq)].as_ref().is_some_and(elite),
+        };
+        let want: Vec<u8> = (0..20).filter(|&sq| expected(sq)).collect();
+        assert!(!want.is_empty() && want.iter().all(|sq| offered.contains(sq)), "{name}: {offered:?} should include {want:?}");
+        let sq = want[0];
+        let before = state.sites[usize::from(sq)];
+        act(&mut state, 0, Action::ChoosePlacement { placement: Some(Placement::Hand { hand_idx: 0, sq }) });
+        assert_eq!(state.sites[usize::from(sq)].unwrap().card, card(name));
+        match name {
+            "Mirage" => assert_eq!(state.players[0].hand, [before.unwrap().card]),
+            "Heirloom Lost" => {
+                let old = before.unwrap();
+                assert_eq!(state.sites[usize::from(sq)].unwrap().controller, old.controller);
+                assert!(state.players[usize::from(old.owner)].banished.contains(&old.card));
+            }
+            _ => {}
+        }
+    }
+}
