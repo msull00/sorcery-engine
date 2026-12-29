@@ -608,6 +608,24 @@ fn trial_by_water_submerges_minion_nearby_ally() {
     );
 }
 
+// Codex, Burrowing or Submerging Oversized Units: the effect "will fail unless the oversized unit occupies only one
+// type of site".
+#[test]
+fn trial_by_water_fails_on_an_oversized_minion_partly_on_land() {
+    for (land, region) in [(true, Region::Surface), (false, Region::Underwater)] {
+        let mut state = realm("Trial by Water");
+        if !land {
+            for sq in [6, 7] {
+                state.sites[sq] = Some(Site::played(card_by_name("Pond").unwrap(), 0, sq as u8));
+            }
+        }
+        let giant = spawn_minion(&mut state, "Mountain Giant", 1, 1, Region::Surface);
+        cast(&mut state, None, Some(giant));
+        assert!(state.units.iter().all(|unit| unit.id != giant || unit.region == region), "land {land}");
+        assert!(land == state.unit_index(giant).is_some(), "it drowns only when it submerges");
+    }
+}
+
 #[test]
 fn exchanging_zero_life_arrives_once_and_protects_against_an_immediate_death_blow() {
     use sorcery_engine::effects::deal_damage_to_unit_id;

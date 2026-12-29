@@ -519,18 +519,10 @@ pub(crate) fn apply_rule<const TRACE: bool, R: ScriptRegistry>(
             }
         }
         ImmediateMagicRule::SubmergeTargetMinion => {
+            // As with Drown, it fails unless every site that an oversized unit occupies is water.
             if let Some((_, idx)) = unblocked_target(state, &ctx) {
-                let sq = state.units[idx].sq;
-                if let Ok(square) = Square::try_from(sq)
-                    && let Ok(plan) = plan_unit_relocation(
-                        state,
-                        idx,
-                        Location { square, region: Region::Underwater },
-                        Relocation::Forced,
-                    )
-                {
-                    plan.commit();
-                }
+                let id = state.units[idx].id;
+                crate::movement::subsurface::sink_unit::<TRACE>(state, ctx.controller, id, trace);
             }
         }
         ImmediateMagicRule::ExchangeLifeTotals => {
