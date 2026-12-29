@@ -508,6 +508,39 @@ pub(crate) fn rotated_teleport_anchor(
     .then_some(anchor)
 }
 
+/// The anchor that puts a part of `unit` in `void` after 1 step in a single direction. The other parts move with it.
+/// None if no part is next to that void, or another part can't go that way.
+pub(crate) fn pulled_into_void(state: &GameState, unit: &Unit, void: u8) -> Option<Loc> {
+    let terrain = state.terrain_masks();
+    if unit.footprint.is_none() || expands(unit) {
+        return Some(Loc { sq: void, region: Region::Void });
+    }
+    let origin = Loc { sq: unit.sq, region: unit.region };
+    let occupied = occupied_squares(unit);
+    let bans = if state.meets_entry_limit(unit) { terrain.three_power_entry_bans & !occupied } else { 0 };
+    let airborne = state.unit_keywords(unit).has(Keywords::AIRBORNE);
+    let can_go = |sq: u8| part_squares(unit.sq, unit.footprint).all(|from| {
+        let to = translated_square(unit.sq, sq, from);
+        if to == void {
+            return true;
+        }
+        let part = at_anchor(unit, portion_location(from, origin, terrain));
+        let region = portion_location(to, origin, terrain).region;
+        bans & bit(to) == 0
+            && crate::movement::blocked_border_moves(state, &part, region, terrain) & bit(to) == 0
+            && (region != Region::Surface
+                || !crate::catalog::site_triggers::surface_entry_blocked(state, &part, to, true, || airborne))
+    });
+    squares(occupied & crate::grid::adjacent_area(void, terrain.wrap))
+        .filter(|&part| part != void)
+        .map(|part| translated_square(part, void, unit.sq))
+        .find(|&sq| sq != unit.sq
+            && fits(sq, unit.footprint, terrain.wrap)
+            && square_mask(unit.footprint, sq).count_ones() == occupied.count_ones()
+            && can_go(sq))
+        .map(|sq| portion_location(sq, origin, terrain))
+}
+
 /// The selected physical portion lands at a teleport's destination. A change
 /// of region by that portion permits the rest of the unit to change regions.
 pub(crate) fn teleport_footprint_to(

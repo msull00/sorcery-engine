@@ -463,18 +463,12 @@ pub(crate) fn apply_rule<const TRACE: bool, R: ScriptRegistry>(
                 && let Some(idx) = state.unit_index(id)
                 && !unit_ward_blocks(&mut state.units[idx], ctx.controller)
             {
-                let dest_region = if state.sites[usize::from(dest_sq)].is_none() {
-                    Region::Void
-                } else {
-                    Region::Underwater
-                };
-                if let Ok(square) = Square::try_from(dest_sq)
-                    && let Ok(plan) = plan_unit_relocation(
-                        state,
-                        idx,
-                        Location { square, region: dest_region },
-                        Relocation::Forced,
-                    )
+                if state.sites[usize::from(dest_sq)].is_some() {
+                    crate::movement::subsurface::sink_unit::<TRACE>(state, ctx.controller, id, trace);
+                } else if !crate::movement::protected_from_forced_move(state, ctx.controller, &state.units[idx])
+                    && let Some(to) = geometry::pulled_into_void(state, &state.units[idx], dest_sq)
+                    && let Ok(to) = Location::try_from(to)
+                    && let Ok(plan) = plan_unit_relocation(state, idx, to, Relocation::Forced)
                 {
                     plan.commit();
                 }

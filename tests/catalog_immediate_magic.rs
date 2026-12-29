@@ -335,6 +335,50 @@ fn into_the_abyss_submerges_or_pulls_into_adjacent_void() {
     assert_eq!(state2.units[idx].region, Region::Void);
 }
 
+// Codex, Oversized Units: "all parts of it move that direction. If any part of it cannot move in the chosen direction,
+// then it cannot move in that direction at all."
+#[test]
+fn into_the_abyss_pulls_an_oversized_minion_1_step_or_not_at_all() {
+    // The Giant covers 5, 6, 10 and 11. The void on 12 is next to 11, so all of it moves east.
+    for (name, at, void, lands) in [("Mountain Giant", 5, 12, 6), ("Jormungand", 0, 6, 0)] {
+        let mut state = realm("Into the Abyss");
+        state.sites[void] = None;
+        let victim = spawn_minion(&mut state, name, 1, at, Region::Surface);
+        let index = state.unit_index(victim).unwrap();
+        let before = state.units[index];
+        state.players[0].hand.truncate(1);
+        let caster_id = state.players[0].avatar_unit_id;
+        let action = Action::CastMagic { hand_idx: 0, caster_id, target_sq: Some(void as u8), target_unit: Some(victim) };
+        assert!(expand_actions_without_hooks(&state, 0).contains(&action));
+        apply(&mut state, 0, action).unwrap();
+        match state.unit_index(victim) {
+            Some(index) => assert_eq!((state.units[index].sq, state.units[index].region), (lands, before.region)),
+            // A Giant that's partly in the void doesn't survive there.
+            None => assert_eq!(name, "Mountain Giant"),
+        }
+    }
+}
+
+// The Giant covers 5, 6, 10 and 11, and has more than 3 power.
+#[test]
+fn into_the_abyss_does_not_pull_an_oversized_minion_where_a_part_cannot_go() {
+    for (void, sites) in [(12usize, &[(7usize, "Gnome Hollows")][..]), (15, &[(10, "Great Wall"), (11, "Great Wall")])] {
+        for blocked in [true, false] {
+            let mut state = realm("Into the Abyss");
+            state.sites[void] = None;
+            if blocked {
+                for &(sq, name) in sites {
+                    state.sites[sq] = Some(Site::played(card_by_name(name).unwrap(), 0, sq as u8));
+                }
+            }
+            let giant = spawn_minion(&mut state, "Mountain Giant", 1, 5, Region::Surface);
+            cast(&mut state, Some(void as u8), Some(giant));
+            let stays = state.unit_index(giant).is_some_and(|index| state.units[index].sq == 5);
+            assert_eq!(stays, blocked, "void {void}");
+        }
+    }
+}
+
 #[test]
 fn kiss_of_judas_prevents_defense_and_draws_when_attacked() {
     let mut state = realm("Kiss of Judas");
