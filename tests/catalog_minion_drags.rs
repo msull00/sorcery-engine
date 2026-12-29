@@ -680,6 +680,19 @@ fn sneak_thief_taps_to_steal_a_carried_artifact_and_stays_stealthed() {
     assert!(abilities(&state, 0, thief).is_empty(), "tapped");
 }
 
+// Codex, Carrying Artifacts: an artifact "must share at least one location with the unit that's carrying it".
+#[test]
+fn sneak_thief_takes_an_artifact_from_another_part_of_an_oversized_unit() {
+    let mut state = realm();
+    let giant = put(&mut state, "Mountain Giant", 1, 6, Region::Surface);
+    let thief = put(&mut state, "Sneak Thief", 0, 7, Region::Surface);
+    sorcery_engine::effects::conjure_artifact_for(&mut state, "Meat Hook", 1, 11, Region::Surface, Some(giant));
+    let steal = abilities(&state, 0, thief);
+    choose(&mut state, steal[0]);
+    let hook = &state.artifacts[0];
+    assert_eq!((hook.sq, hook.carried_by), (7, Some(thief)));
+}
+
 #[test]
 fn sneak_thief_needs_another_unit_here_that_carries_something() {
     let (state, thief, victim, _) = thief_realm();

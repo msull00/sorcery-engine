@@ -1123,7 +1123,10 @@ pub(crate) fn activate_ability<const TRACE: bool, R: ScriptRegistry>(
             if state.units[carrier].controller != player && consume_ward(&mut state.units[carrier]) {
                 return Ok(());
             }
-            state.artifacts[slot].carried_by = Some(source_id);
+            // An oversized unit can hold it at another of its locations. The thief takes it to its own.
+            let item = &mut state.realm.artifacts[slot];
+            item.carried_by = Some(source_id);
+            (item.sq, item.region) = (unit.sq, unit.region);
             state.refresh_ongoing_effects();
         }
         Activation::ThrowUnit { unit_id: ally, sq } => {
