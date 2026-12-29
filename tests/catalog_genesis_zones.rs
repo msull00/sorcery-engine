@@ -345,6 +345,31 @@ fn settlers_pull_a_row_apart_for_rift_valley() {
     }
 }
 
+// Owner ruling, December 29, 2026: the gap must be adjacent, and the unit moves there. Its own site
+// may slide with it, but not to 2 squares from the gap.
+#[test]
+fn a_rift_that_slides_the_settlers_2_squares_from_the_gap_is_not_offered() {
+    use sorcery_engine::engine::RiftDirection::{East, West};
+    let mut state = realm();
+    for sq in 5..10 {
+        state.sites[sq] = Some(Site::played(card("Ghost Town"), 0, sq as u8));
+    }
+    void(&mut state, 9);
+    atlas_top(&mut state, 0, "Rift Valley");
+    let id = settlers_at(&mut state, 7);
+    let offered = actions(&state, 0);
+    let play = |sq, direction| Action::ActivateAbility {
+        source_id: id,
+        ability: Activation::PlayAtlasInRift { sq, direction, copy_from: None },
+    };
+    assert!(offered.contains(&play(7, East)), "their own site slides and the gap is beside them");
+    assert!(offered.contains(&play(8, East)), "their site stays");
+    assert!(!offered.contains(&play(6, East)), "they would slide to 8, 2 squares from the gap");
+    assert!(!offered.contains(&play(6, West)), "no void on that side");
+    act(&mut state, 0, play(7, East));
+    assert_eq!(unit(&state, id).sq, 7);
+}
+
 #[test]
 fn settlers_lose_the_ability_after_using_it() {
     let mut state = realm();

@@ -187,17 +187,17 @@ fn atlas_plays(state: &GameState, player: PlayerId, at: u8, voids: bool) -> Vec<
     out
 }
 
-/// Seams next to `at` where the top site of the atlas can go: a Rift Valley, or a Mirror Realm
+/// Seams next to `unit` where the top site of the atlas can go: a Rift Valley, or a Mirror Realm
 /// that copies one.
-fn atlas_rifts(state: &GameState, player: PlayerId, at: u8) -> Vec<Activation> {
-    let area = adjacent_area(at, state.edges_connected());
+fn atlas_rifts(state: &GameState, player: PlayerId, unit: &Unit) -> Vec<Activation> {
+    let area = adjacent_area(unit.sq, state.edges_connected());
     match state.players[usize::from(player)].atlas.last() {
-        Some(&top) if is_mirror(top) => crate::sites::play::mirror_shifts_in(state, area)
+        Some(&top) if is_mirror(top) => crate::sites::play::mirror_shifts_in(state, area, Some(*unit))
             .flat_map(|(sq, direction, sources)| geometry::squares(sources).map(move |source| {
                 Activation::PlayAtlasInRift { sq, direction, copy_from: Some(source) }
             }))
             .collect(),
-        Some(top) if top.placement() == Some(SitePlacement::OpenRift) => crate::catalog::rift::legal_shifts(state, area)
+        Some(top) if top.placement() == Some(SitePlacement::OpenRift) => crate::catalog::rift::legal_shifts(state, area, Some(*unit))
             .map(|(sq, direction)| Activation::PlayAtlasInRift { sq, direction, copy_from: None })
             .collect(),
         _ => Vec::new(),
@@ -923,7 +923,7 @@ fn settlers_public_ready(state: &GameState, player: PlayerId, unit: &Unit) -> bo
             None => true,
         };
         open && !crate::catalog::site_modifiers::salt_the_earth_blocks_site_play(state, sq)
-    }) || crate::catalog::rift::legal_shifts(state, area).next().is_some()
+    }) || crate::catalog::rift::legal_shifts(state, area, Some(*unit)).next().is_some()
 }
 
 fn settlers_plays(state: &GameState, player: PlayerId, unit: &Unit) -> Vec<Activation> {
@@ -940,7 +940,7 @@ fn settlers_plays(state: &GameState, player: PlayerId, unit: &Unit) -> Vec<Activ
             _ => {}
         }
     }
-    out.extend(atlas_rifts(state, player, unit.sq));
+    out.extend(atlas_rifts(state, player, unit));
     out
 }
 

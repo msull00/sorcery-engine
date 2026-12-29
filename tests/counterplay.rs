@@ -2534,6 +2534,34 @@ fn pathfinder_can_copy_rift_valley_via_a_shift_and_follows_after_the_copy_enters
     assert_eq!(state.avatar_of(0).unwrap().sq, 3);
 }
 
+// Owner ruling, December 29, 2026: the gap must be adjacent to Pathfinder after his own site slides.
+#[test]
+fn pathfinder_cannot_open_a_rift_that_slides_him_2_squares_away() {
+    use sorcery_engine::engine::RiftDirection;
+
+    let mut state = realm("Begone!");
+    let rift = card_by_name("Rift Valley").unwrap();
+    let avatar = state.unit_index(state.avatar_of(0).unwrap().id).unwrap();
+    state.units[avatar].card = card_by_name("Pathfinder").unwrap();
+    let home = state.units[avatar].sq;
+    for sq in 0..5 {
+        state.sites[sq] = Some(Site::played(card_by_name("Valley").unwrap(), 0, sq as u8));
+    }
+    state.sites[4] = None;
+    state.players[0].atlas.push(rift);
+    let play = |sq| Action::PullApart {
+        source: PullApartSource::Site { hand_idx: None, copy_from: None },
+        sq, direction: RiftDirection::East,
+    };
+    assert_eq!(home, 2);
+    let offered = expand_actions_without_hooks(&state, 0);
+    assert!(offered.contains(&play(2)) && offered.contains(&play(3)));
+    assert!(!offered.contains(&play(1)));
+    assert!(apply(&mut state, play(1)).is_err());
+    apply(&mut state, play(2)).unwrap();
+    assert_eq!(state.avatar_of(0).unwrap().sq, 2);
+}
+
 #[test]
 fn rift_copy_checks_nearby_after_the_sites_shift_and_can_fizzle_on_an_empty_opening() {
     use sorcery_engine::engine::RiftDirection;

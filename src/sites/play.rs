@@ -531,7 +531,7 @@ pub(crate) fn offer_rift_plays(
 ) {
     let range = rift_range(state, player, avatar, hand_idx.is_none());
     out.extend(
-        legal_shifts(state, range).map(|(sq, direction)| Action::PullApart {
+        legal_shifts(state, range, hand_idx.is_none().then_some(*avatar)).map(|(sq, direction)| Action::PullApart {
             source: PullApartSource::Site { hand_idx, copy_from: None },
             sq,
             direction,
@@ -559,7 +559,8 @@ pub(crate) fn play_in_rift<const TRACE: bool, R: ScriptRegistry>(
     let card = site_to_play(state, player, hand_idx)
         .filter(|card| card.placement() == Some(SitePlacement::OpenRift))
         .ok_or("Rift Valley unavailable")?;
-    let shift = RiftShift::plan(state, sq, direction).ok_or("illegal Rift Valley shift")?;
+    let shift = RiftShift::plan(state, sq, direction).filter(|shift| !from_atlas || shift.opens_beside(state, &avatar, sq))
+        .ok_or("illegal Rift Valley shift")?;
     commit_site_play::<TRACE, R>(
         state,
         &avatar,
@@ -653,20 +654,21 @@ fn mirror_shifts<'a>(
     avatar: &Unit,
     from_atlas: bool,
 ) -> impl Iterator<Item = (u8, RiftDirection, u32)> + 'a {
-    mirror_shifts_in(state, rift_range(state, player, avatar, from_atlas))
+    mirror_shifts_in(state, rift_range(state, player, avatar, from_atlas), from_atlas.then_some(*avatar))
 }
 
 /// Seams within `range` where a Mirror Realm can go as a copy of a nearby Rift Valley.
 pub(crate) fn mirror_shifts_in(
     state: &GameState,
     range: u32,
+    mover: Option<Unit>,
 ) -> impl Iterator<Item = (u8, RiftDirection, u32)> + '_ {
     let has_rift = state
         .sites
         .iter()
         .flatten()
         .any(|site| site.card.placement() == Some(SitePlacement::OpenRift));
-    legal_shifts(state, if has_rift { range } else { 0 }).filter_map(move |(sq, direction)| {
+    legal_shifts(state, if has_rift { range } else { 0 }, mover).filter_map(move |(sq, direction)| {
         let shift = RiftShift::plan(state, sq, direction)?;
         let sources = mirror_rift_sources(state, sq, &shift);
         (sources != 0).then_some((sq, direction, sources))
@@ -759,7 +761,9 @@ pub(crate) fn play_mirror<const TRACE: bool, R: ScriptRegistry>(
         if rift_range(state, player, &avatar, from_atlas) & bit(sq) == 0 {
             return Err("illegal Mirror Realm seam");
         }
-        Some(RiftShift::plan(state, sq, direction).ok_or("illegal Mirror Realm shift")?)
+        Some(RiftShift::plan(state, sq, direction)
+            .filter(|shift| !from_atlas || shift.opens_beside(state, &avatar, sq))
+            .ok_or("illegal Mirror Realm shift")?)
     } else {
         None
     };
@@ -1087,7 +1091,7 @@ fn can_reveal_unplayable_top(
             .last()
             .is_some_and(|card| card.placement() == Some(SitePlacement::OpenRift))
             || !avatar.card.plays_only_from_atlas()
-            || legal_shifts(state, pathfinder_range(state, player, avatar))
+            || legal_shifts(state, pathfinder_range(state, player, avatar), Some(*avatar))
                 .next()
                 .is_none())
 }

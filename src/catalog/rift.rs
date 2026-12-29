@@ -2,7 +2,7 @@ use crate::cards::Thresholds;
 use crate::ecs::geometry;
 use crate::effects::{EffectCtx, HookKind, ScriptRegistry, TraceHit};
 use crate::engine::{Action, PullApartSource};
-use crate::grid::{ALL_SQUARES_MASK, NUM_SQUARES, Loc, Region, bit, nearby_mask};
+use crate::grid::{ALL_SQUARES_MASK, NUM_SQUARES, Loc, Region, adjacent_area, bit, nearby_mask};
 use crate::stackvec::StackVec;
 use crate::state::{GameState, Phase, PlayerId, Site, Unit};
 
@@ -43,6 +43,17 @@ impl RiftShift {
         self.sites.iter().find(|(from, _, _)| *from == sq).map_or(sq, |(_, to, _)| *to)
     }
 
+    /// "Play it to an adjacent void, then move there": the gap at `sq` must still be next to the
+    /// unit after its own site has slid.
+    pub(crate) fn opens_beside(&self, state: &GameState, unit: &Unit, sq: u8) -> bool {
+        let at = if unit.region != Region::Void && geometry::rides_site(unit) {
+            self.destination_of(unit.sq)
+        } else {
+            unit.sq
+        };
+        adjacent_area(at, state.edges_connected()) & bit(sq) != 0
+    }
+
     pub(crate) fn apply<const TRACE: bool>(
         self,
         state: &mut GameState,
@@ -75,15 +86,19 @@ impl RiftShift {
     }
 }
 
+/// Seams in `allowed` squares, and next to `mover` when the player of the site moves there.
 pub(crate) fn legal_shifts(
     state: &GameState,
     allowed: u32,
+    mover: Option<Unit>,
 ) -> impl Iterator<Item = (u8, RiftDirection)> + '_ {
     (0..NUM_SQUARES as u8)
         .filter(move |&sq| allowed & bit(sq) != 0 && state.sites[sq as usize].is_some())
         .flat_map(move |sq| {
             RiftDirection::ALL.into_iter().filter_map(move |direction| {
-                RiftShift::plan(state, sq, direction).map(|_| (sq, direction))
+                RiftShift::plan(state, sq, direction)
+                    .filter(|shift| mover.is_none_or(|unit| shift.opens_beside(state, &unit, sq)))
+                    .map(|_| (sq, direction))
             })
         })
 }
@@ -98,7 +113,7 @@ fn rift_quote(state: &GameState, avatar: &Unit) -> Option<(u16,i16)> {
 
 pub(crate) fn offer_activation(state: &GameState, avatar: &Unit, out: &mut Vec<Action>) {
     if rift_quote(state, avatar).is_some() {
-        out.extend(legal_shifts(state, ALL_SQUARES_MASK).map(|(sq, direction)| {
+        out.extend(legal_shifts(state, ALL_SQUARES_MASK, None).map(|(sq, direction)| {
             Action::PullApart { source: PullApartSource::Avatar, sq, direction }
         }));
     }
