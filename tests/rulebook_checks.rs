@@ -1088,3 +1088,30 @@ fn a_minion_that_rolls_on_still_meets_the_site_it_entered() {
         }
     }
 }
+
+// Codex, Simultaneous Triggers: the aura's controller orders its triggers. The first one returns the Curse to
+// hand, so they choose which minion it submerges.
+#[test]
+fn mariners_curse_controller_picks_which_entrant_it_submerges() {
+    let mut start = realm();
+    all_elements(&mut start);
+    for sq in [2, 6] {
+        site(&mut start, "Pond", sq);
+    }
+    enemy_curse(&mut start, 1);
+    start.gain_mana(0, 20);
+    start.players[0].hand = vec![card("Master Necromancer")];
+    act(&mut start, 0, Action::CastMinion { hand_idx: 0, sq: 7, region: Region::Surface });
+    let offers = actions(&start, 1);
+    assert_eq!(offers.len(), 2, "{offers:?}");
+    for (sq, other) in [(2, 6), (6, 2)] {
+        let mut state = start.clone();
+        let first = offers.iter().find(|a| matches!(a, Action::OrderSummonSite { sq: at, .. } if *at == sq)).unwrap();
+        act(&mut state, 1, *first);
+        settle_entry(&mut state);
+        let skeleton = |sq| state.units.iter().any(|u| u.card == card("Skeleton") && u.sq == sq);
+        assert!(!skeleton(sq), "submerged, and it can't live there");
+        assert!(skeleton(other));
+        assert_eq!(state.players[1].hand, [card("Mariner's Curse")]);
+    }
+}
