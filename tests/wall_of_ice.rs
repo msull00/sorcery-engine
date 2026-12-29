@@ -217,3 +217,24 @@ fn wall_can_span_a_connected_perimeter_and_preserves_its_footprint() {
     state.magellan_wrap = true;
     reject(&state, move_to(unit, 1), &registry);
 }
+
+// Megamoeba "moves by extending a single pseudopod from any part of itself." The part on 5 can't cross the wall, so the
+// one on 11 makes the step, and the artifact on 5 stays.
+#[test]
+fn a_pseudopod_does_not_take_an_artifact_through_a_wall() {
+    for walled in [true, false] {
+        let mut state = realm(&["Wall of Ice"]);
+        let amoeba = summon_token_at(&mut state, "Megamoeba", 0, 11, Region::Surface).unwrap();
+        let slot = state.unit_index(amoeba).unwrap();
+        state.units[slot].entered_turn = 1;
+        for sq in [10, 5] {
+            sorcery_engine::effects::move_unit_to(&mut state, amoeba, sq, Region::Surface);
+        }
+        sorcery_engine::effects::conjure_artifact_for(&mut state, "Bull Whip", 0, 5, Region::Surface, Some(amoeba));
+        if walled {
+            apply_action_with::<false, _>(&mut state, 0, wall(5, CardinalDirection::East), &StaticScriptRegistry::build(), &mut vec![]).unwrap();
+        }
+        apply_action_with::<false, _>(&mut state, 0, move_to(amoeba, 6), &StaticScriptRegistry::build(), &mut vec![]).unwrap();
+        assert_eq!(state.artifacts[0].sq, if walled { 5 } else { 6 });
+    }
+}

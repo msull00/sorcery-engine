@@ -404,7 +404,7 @@ pub(crate) fn part_region(state: &GameState, level: Region, sq: u8) -> Region {
 }
 
 /// The part of an expanding unit that a pseudopod to `to` started from. The anchor goes first when more than 1 part
-/// can reach. A teleport has no such part, so it leaves from the anchor.
+/// can reach. A part that can take the step comes before one that's only close, since a wall can be between them.
 pub(crate) fn pseudopod_start(state: &GameState, unit: &Unit, to: Loc) -> Loc {
     let anchor = Loc { sq: unit.sq, region: unit.region };
     if !expands(unit) {
@@ -418,7 +418,13 @@ pub(crate) fn pseudopod_start(state: &GameState, unit: &Unit, to: Loc) -> Loc {
         crate::grid::adjacent_area(to.sq, wrap)
     };
     let reaches = |at: &Loc| if above(at.region) == above(to.region) { at.sq != to.sq && near & bit(at.sq) != 0 } else { at.sq == to.sq };
-    if reaches(&anchor) { anchor } else { locations(state, unit).find(reaches).unwrap_or(anchor) }
+    let terrain = state.terrain_masks();
+    let steps = |at: &Loc| {
+        let part = Unit { footprint: None, ..at_anchor(unit, *at) };
+        state.movement_masks(&part, terrain, 1)[to.region as usize] & bit(to.sq) != 0
+    };
+    let parts = || std::iter::once(anchor).chain(locations(state, unit));
+    parts().filter(reaches).find(steps).or_else(|| parts().find(reaches)).unwrap_or(anchor)
 }
 
 pub(crate) fn translated_square(from: u8, to: u8, item: u8) -> u8 {
