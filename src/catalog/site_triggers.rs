@@ -1504,9 +1504,10 @@ pub(crate) fn on_site_damaged(state: &mut GameState, sq: u8, amount: i16) -> boo
     if !matches!(
         site.card.site_modifier(),
         Some(crate::sites::rules::SiteModifier::ThresholdBonusMana {
+            element,
             drawback: crate::sites::rules::SiteDrawback::RedirectDamageToUnit,
             ..
-        })
+        }) if state.thresholds_of(site.controller).requires(element)
     ) {
         return false;
     }

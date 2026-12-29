@@ -469,9 +469,10 @@ pub(crate) fn on_site_damaged(state: &mut GameState, sq: u8) -> bool {
         matches!(
             site.card.site_modifier(),
             Some(crate::sites::rules::SiteModifier::ThresholdBonusMana {
+                element,
                 drawback: crate::sites::rules::SiteDrawback::DestroyWhenDamaged,
                 ..
-            })
+            }) if state.thresholds_of(site.controller).requires(element)
         ) && site_active(state, &site)
     }) {
         let mut trace = Vec::new();

@@ -1361,3 +1361,34 @@ fn sow_the_earth_leaves_nothing_pending_after_any_site() {
     }
     assert!(stuck.is_empty(), "{} stuck: {stuck:?}", stuck.len());
 }
+
+/// Player 1's Brown Bears strike `city`, which player 0 controls beside only `sites`.
+fn struck_city(city: &str, sites: &str) -> GameState {
+    let mut state = realm();
+    let registry = StaticScriptRegistry::build();
+    for sq in 0..10u8 {
+        state.sites[sq as usize] = Some(Site::played(card(sites), 0, sq));
+    }
+    state.sites[3] = Some(Site::played(card(city), 0, 3));
+    state.active_player = 1;
+    let attacker = summon_token_at(&mut state, "Brown Bears", 1, 3, Region::Surface).unwrap();
+    let index = state.unit_index(attacker).unwrap();
+    state.units[index].entered_turn = 1;
+    state.units[index].tapped = false;
+    act(&mut state, &registry, 1, Action::AttackSite { attacker_id: attacker, sq: 3 });
+    state
+}
+
+#[test]
+fn city_of_glass_needs_air_to_be_destroyed_when_damaged() {
+    assert!(struck_city("City of Glass", "Spire").sites[3].unwrap().is_rubble);
+    let state = struck_city("City of Glass", "Valley");
+    assert!(!state.sites[3].unwrap().is_rubble);
+    assert!(state.avatar_of(0).unwrap().life < 20);
+}
+
+#[test]
+fn city_of_souls_needs_earth_to_redirect_its_damage() {
+    assert_eq!(struck_city("City of Souls", "Valley").avatar_of(0).unwrap().life, 20);
+    assert!(struck_city("City of Souls", "Spire").avatar_of(0).unwrap().life < 20);
+}
