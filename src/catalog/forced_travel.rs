@@ -428,13 +428,22 @@ impl AfterMove {
     ) {
         match self {
             Self::DamageAndHeal { ctx,damage,heal } => {
-                let (Some(source), Some(target)) = (live(state, ctx.source_unit), live(state, ctx.target_unit)) else {
+                if state.phase == Phase::Over {
                     return;
-                };
-                if geometry::units_share_location(state, &source, &target) {
-                    crate::effects::deal_damage_from_effect(state, &ctx, [(target.id, damage)]);
-                    crate::effects::gain_avatar_life(state, ctx.controller, heal);
                 }
+                // The rest of the ability resolves after whatever its step set off, even if the source or the
+                // target died to it. A target that's gone took the step and died where it arrived.
+                if let Some(target) = live(state, ctx.target_unit) {
+                    let arrived = match live(state, ctx.source_unit) {
+                        Some(source) => geometry::units_share_location(state, &source, &target),
+                        None => outcome.arrived(state).contains(&target.id),
+                    };
+                    if !arrived {
+                        return;
+                    }
+                    crate::effects::deal_damage_from_effect(state, &ctx, [(target.id, damage)]);
+                }
+                crate::effects::gain_avatar_life(state, ctx.controller, heal);
             }
             Self::StrikeOnArrival { ctx, strike } => {
                 let (Some(source), Some(target)) = (live(state, ctx.source_unit), live(state, ctx.target_unit)) else {
