@@ -16,6 +16,9 @@ pub(crate) struct Terraform {
     first_side: PlayerId,
     column: usize,
     next_row: usize,
+    /// Sow the Earth's void, while a Mirror Realm on its way there waits for a site to copy.
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
+    sowing: bool,
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
     copy_choice: Option<PromptFrame<u8, Action>>,
 }
@@ -60,6 +63,7 @@ pub(crate) fn start<const TRACE: bool, R: ScriptRegistry>(
         },
         column: xy_of(ctx.sq).0,
         next_row: 0,
+        sowing: false,
         copy_choice: None,
     }));
     resume::<TRACE, R>(state, registry, trace);
@@ -68,6 +72,64 @@ pub(crate) fn start<const TRACE: bool, R: ScriptRegistry>(
 fn can_play_at(state: &GameState, card: CardId, sq: u8) -> bool {
     card.def().card_type == CardType::Site
         && crate::sites::play::preserves_void(state, card, sq)
+}
+
+/// Plays the top site of the atlas to the void Sow the Earth was conjured to.
+/// A Mirror Realm copies a nearby site, chosen by its player when there are several.
+pub(crate) fn sow<const TRACE: bool, R: ScriptRegistry>(
+    state: &mut GameState,
+    player: PlayerId,
+    sq: u8,
+    registry: &R,
+    trace: &mut Vec<TraceHit>,
+) {
+    let Some(&top) = state.players[usize::from(player)].atlas.last() else {
+        return;
+    };
+    if !crate::sites::play::preserves_void(state, top, sq) {
+        return;
+    }
+    let mut copy = None;
+    if crate::sites::play::is_mirror(top) {
+        let choices: SmallVec<[Action; 4]> =
+            candidates(state, sq).map(|source_sq| Action::ChooseSquare { sq: Some(source_sq) }).collect();
+        if choices.len() > 1 && state.terraform.is_none() {
+            state.terraform = Some(Box::new(Terraform {
+                spell: None,
+                first_side: player,
+                column: xy_of(sq).0,
+                next_row: GRID_H,
+                sowing: true,
+                copy_choice: Some(PromptFrame::open(state, player, sq, choices)),
+            }));
+            return;
+        }
+        copy = candidates(state, sq).next().and_then(|source| state.sites[usize::from(source)]);
+    }
+    play_sown::<TRACE, R>(state, sq, player, copy, registry, trace);
+}
+
+fn play_sown<const TRACE: bool, R: ScriptRegistry>(
+    state: &mut GameState,
+    sq: u8,
+    player: PlayerId,
+    copy: Option<Site>,
+    registry: &R,
+    trace: &mut Vec<TraceHit>,
+) {
+    let Some((card, _)) = state.players[usize::from(player)].take_atlas_top() else {
+        return;
+    };
+    let site = match copy {
+        Some(copy) => crate::sites::play::mirror_copy(card, player, sq, copy),
+        None => Site::played(card, player, sq),
+    };
+    if TRACE && copy.is_some() {
+        trace.push(TraceHit { card: site.card, controller: player, hook_kind: HookKind::SiteCopy });
+    }
+    crate::sites::play::install_site::<TRACE, R>(state, site, true, registry, trace);
+    crate::catalog::equipment_rules::on_card_played_for_throne(state, player, card);
+    crate::sites::play::finish_site_play::<TRACE, R>(state, registry, trace);
 }
 
 fn candidates(state: &GameState, sq: u8) -> impl Iterator<Item = u8> + '_ {
@@ -190,7 +252,8 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
         .expect("pending Mirror Realm choice");
     let sq = choice.continuation();
     if !choice.choices(player).contains(&action)
-        || !state.sites[usize::from(sq)].is_some_and(|site| site.controller == player)
+        || (!effect.sowing && !state.sites[usize::from(sq)].is_some_and(|site| site.controller == player))
+        || (effect.sowing && state.sites[usize::from(sq)].is_some())
         || !state.players[usize::from(player)]
             .atlas
             .last()
@@ -209,6 +272,11 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
         .accept(player, &action)
         .expect("validated Mirror Realm source");
     choice.finish();
+    if effect.sowing {
+        // Its Genesis may start another choice, and nothing of Sow the Earth is left to do.
+        play_sown::<TRACE, R>(state, sq, player, Some(copy), registry, trace);
+        return Ok(());
+    }
     replace::<TRACE, R>(state, sq, player, Some(copy), registry, trace);
     state.terraform = Some(effect);
     Ok(())

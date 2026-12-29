@@ -1649,15 +1649,7 @@ pub(crate) fn finish_aura<const TRACE: bool, R: ScriptRegistry>(
         return;
     }
     if card.terrain_rule() == Some(crate::generated_rule_permissions::TerrainRule::PlayAtlasTopAndDoubleIncome) {
-        if let Some(&top) = state.players[usize::from(player)].atlas.last()
-            && crate::sites::play::preserves_void(state, top, anchor_sq)
-            && let Some((site_card, _)) = state.players[usize::from(player)].take_atlas_top()
-        {
-            let site = crate::state::Site::played(site_card, player, anchor_sq);
-            crate::sites::play::install_site::<TRACE, R>(state, site, true, registry, trace);
-            crate::catalog::equipment_rules::on_card_played_for_throne(state, player, site_card);
-            crate::sites::play::finish_site_play::<TRACE, R>(state, registry, trace);
-        }
+        crate::catalog::terraform::sow::<TRACE, R>(state, player, anchor_sq, registry, trace);
         return;
     }
     if card.water_aura_rule() == Some(crate::sites::rules::WaterAuraRule::AtlanteanFate) {

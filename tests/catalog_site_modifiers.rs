@@ -1283,6 +1283,43 @@ fn a_site_played_by_sow_the_earth_finishes_its_genesis() {
     }
 }
 
+// Mirror Realm "enters the realm as a copy of another nearby site", also when Sow the Earth plays it.
+#[test]
+fn a_mirror_realm_played_by_sow_the_earth_copies_a_nearby_site() {
+    let registry = StaticScriptRegistry::build();
+    for sources in [vec![], vec![2], vec![2, 6]] {
+        let mut state = realm();
+        for sq in 0..20 {
+            // Only the squares near 7 are void, so nothing else can be copied.
+            let near = [1, 2, 3, 6, 7, 8, 11, 12, 13].contains(&sq);
+            state.sites[sq] = (!near).then(|| Site::played(card("Valley"), 0, sq as u8));
+        }
+        for &sq in &sources {
+            let name = if sq == 2 { "Common Village" } else { "Red Desert" };
+            state.sites[sq as usize] = Some(Site::played(card(name), 1, sq));
+        }
+        state.players[0].atlas.push(card("Mirror Realm"));
+        state.gain_mana(0, 9);
+        state.players[0].hand = vec![card("Sow the Earth")];
+        act(&mut state, &registry, 0, Action::CastAura { hand_idx: 0, anchor_sq: 7 });
+        if sources.len() > 1 {
+            let offered = sorcery_engine::actions::expand_actions_with(&state, 0, &registry);
+            assert_eq!(offered, [6, 2].map(|sq| Action::ChooseSquare { sq: Some(sq) }).into_iter().rev().collect::<Vec<_>>());
+            act(&mut state, &registry, 0, Action::ChooseSquare { sq: Some(2) });
+        }
+        if !sources.is_empty() {
+            // The copy's Genesis happens too.
+            act(&mut state, &registry, 0, Action::ChooseSiteGenesisToken { source_sq: 7, region: Some(Region::Surface) });
+            assert!(state.units.iter().any(|u| u.card == card("Foot Soldier") && u.sq == 7));
+        }
+        assert!(!state.has_pending_response());
+        let played = state.sites[7].expect("the site is played");
+        let expected = if sources.is_empty() { "Mirror Realm" } else { "Common Village" };
+        assert_eq!((played.card, played.controller), (card(expected), 0));
+        assert!(!state.players[0].atlas.contains(&card("Mirror Realm")));
+    }
+}
+
 // "Genesis → Gain (1)" and other Genesis abilities without a choice leave nothing pending either.
 #[test]
 fn sow_the_earth_leaves_nothing_pending_after_any_site() {
