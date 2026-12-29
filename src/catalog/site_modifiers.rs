@@ -396,7 +396,15 @@ pub(crate) fn resolve_site_genesis<const TRACE: bool, R: ScriptRegistry>(
         Some(crate::sites::rules::SiteModifierGenesis::MarkNearbyUntilNextTurn { effect }) => {
             record(trace);
             let near = nearby_mask(site.sq, wrap);
+            let reactions = if effect == NearbySiteEffect::SilenceSites {
+                crate::sites::rules::silence_reactions(state, controller, near)
+            } else {
+                Default::default()
+            };
             state.site_modifiers.grant(site, controller, near, AreaEffect::Nearby(effect));
+            crate::sites::rules::resolve_vindictive::<TRACE>(
+                state, controller, &reactions, 1, HookKind::SiteModified, trace,
+            );
             true
         }
         Some(crate::sites::rules::SiteModifierGenesis::MarkNearbyDamageBonusThisTurn { bonus }) => {

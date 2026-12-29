@@ -421,8 +421,12 @@ fn resolve<const TRACE: bool, R: ScriptRegistry>(
                 && let Some(site) = state.sites[usize::from(sq)]
                 && !crate::catalog::targeted_magic::site_ward_blocks(state, ctx.controller, sq)
             {
+                let reactions = crate::sites::rules::silence_reactions(state, ctx.controller, bit(sq));
                 state.minion_entry.sinterfee.push(SiteBinding { source, site: site.into() });
                 state.refresh_ongoing_effects();
+                crate::sites::rules::resolve_vindictive::<TRACE>(
+                    state, ctx.controller, &reactions, 1, HookKind::SiteModified, trace,
+                );
             }
         }
         Step::ReturnEvilMinion => {

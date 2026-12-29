@@ -671,6 +671,18 @@ fn site_silence_follows_an_exchanged_site_but_not_an_identical_replay() {
 }
 
 #[test]
+fn vindictive_nation_charges_for_a_site_sinterfee_silences() {
+    for (target, charged) in [(5u8, 1), (6, 0)] {
+        let mut state = realm();
+        state.sites[5] = Some(Site::played(card("Vindictive Nation"), 1, 5));
+        let life = state.avatar_of(0).unwrap().life;
+        cast_minion(&mut state, 0, "Sinterfee", 6);
+        act(&mut state, 0, Action::ChooseSquare { sq: Some(target) });
+        assert_eq!(life - state.avatar_of(0).unwrap().life, charged);
+    }
+}
+
+#[test]
 fn silencing_a_site_consumes_only_hostile_ward() {
     for owner in [0, 1] {
         let mut state = realm();

@@ -799,6 +799,56 @@ fn vindictive_nation_charges_one_life_for_flooding_a_nearby_allied_site_and_noth
     }
 }
 
+/// FAQ, Vindictive Nation: "the act of silencing literally triggers Vindictive Nation's ability".
+#[test]
+fn vindictive_nation_charges_for_a_site_acid_rain_silences() {
+    let registry = StaticScriptRegistry::build();
+    // Acid Rain covers squares 7, 8, 12 and 13.
+    for (sites, already, charged) in [
+        (&[(8u8, "Vindictive Nation", 1u8)][..], None, 1),
+        (&[(6, "Vindictive Nation", 1), (7, "Valley", 1)], None, 1),
+        (&[(6, "Vindictive Nation", 1), (7, "Valley", 0)], None, 0),
+        (&[(6, "Vindictive Nation", 1), (7, "Valley", 1)], Some(7), 0),
+        (&[(0, "Vindictive Nation", 1), (7, "Valley", 1)], None, 0),
+    ] {
+        let mut state = realm();
+        for sq in [6usize, 7, 8, 12, 13] {
+            state.sites[sq] = None;
+        }
+        for sq in 0..5u8 {
+            state.sites[usize::from(sq)] = Some(Site::played(card("Pond"), 0, sq));
+        }
+        for &(sq, name, owner) in sites {
+            state.sites[usize::from(sq)] = Some(Site::played(card(name), owner, sq));
+        }
+        if let Some(sq) = already {
+            state.sites[sq as usize].as_mut().unwrap().silenced = true;
+        }
+        state.players[0].hand.clear();
+        state.players[0].hand.push(card("Acid Rain"));
+        let life = state.avatar_of(0).unwrap().life;
+        let cast = expand_actions_with(&state, 0, &registry).into_iter()
+            .find(|action| matches!(action, Action::CastAura { anchor_sq: 7, .. }))
+            .expect("Acid Rain can be cast");
+        act(&mut state, &registry, 0, cast);
+        assert_eq!(life - state.avatar_of(0).unwrap().life, charged, "{sites:?} {already:?}");
+    }
+}
+
+#[test]
+fn vindictive_nation_charges_for_the_sites_leadworks_silences() {
+    let registry = StaticScriptRegistry::build();
+    let mut state = realm();
+    state.sites[8] = Some(Site::played(card("Vindictive Nation"), 1, 8));
+    state.sites[7] = Some(Site::played(card("Valley"), 1, 7));
+    let life = state.avatar_of(0).unwrap().life;
+    state.sites[2] = Some(Site::played(card("Valley"), 0, 2));
+    state.units[0].sq = 2;
+    play_site(&mut state, &registry, "Leadworks", 3);
+    assert!(state.site_is_silenced(7) && state.site_is_silenced(8));
+    assert_eq!(life - state.avatar_of(0).unwrap().life, 2);
+}
+
 fn kill(state: &mut GameState, id: u16) {
     sorcery_engine::effects::deal_damage_to_unit_id(state, id, 20);
     check_state_based(state);

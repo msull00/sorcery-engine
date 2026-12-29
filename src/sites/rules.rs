@@ -499,6 +499,17 @@ pub(crate) fn vindictive_reactions(
     reactions
 }
 
+/// FAQ, Vindictive Nation: a site that becomes silenced is modified. Call this before the silence starts.
+pub(crate) fn silence_reactions(state: &GameState, actor: PlayerId, squares: u32) -> StackVec<(Site, i16), NUM_SQUARES> {
+    let changed = state
+        .sites
+        .iter()
+        .flatten()
+        .filter(|site| squares & bit(site.sq) != 0 && !site.card.immutable_site())
+        .fold(0, |sites, site| sites | bit(site.sq));
+    vindictive_reactions(state, actor, changed & !state.site_silence_mask())
+}
+
 pub(crate) fn resolve_vindictive<const TRACE: bool>(
     state: &mut GameState,
     actor: PlayerId,

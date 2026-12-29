@@ -1617,6 +1617,8 @@ pub(crate) fn aura_entry_reactions(
     if let Some(rule) = card.water_aura_rule() {
         let changed = crate::sites::rules::water_aura_sites_for_rule(state, mask, rule, entered_at);
         crate::sites::rules::vindictive_reactions(state, player, changed)
+    } else if matches!(card.area_silence(), Some(crate::generated_rule_permissions::AreaSilence::Affected { sites: true, .. })) {
+        crate::sites::rules::silence_reactions(state, player, mask)
     } else {
         StackVec::new()
     }
