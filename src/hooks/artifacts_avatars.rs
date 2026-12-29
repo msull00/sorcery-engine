@@ -11,7 +11,7 @@ fn sparkmage_choices(
     unit: &Unit,
     add: &mut dyn FnMut(Option<u8>, Option<u16>),
 ) {
-    if unit.tapped || unit.is_disabled() {
+    if !super::can_tap_for_ability(state, unit) {
         return;
     }
     let Some(AvatarAction::TapRandomDamageByAirCast{diagonal,..})=unit.card.avatar_action() else{return};

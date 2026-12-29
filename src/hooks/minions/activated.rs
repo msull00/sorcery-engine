@@ -112,7 +112,7 @@ pub(crate) fn choices_for(
         UnitActivated::TapDragAdjacent { may_strike } => special::drag_choices(state,unit,may_strike,&mut add),
         UnitActivated::LureAdjacentEnemy { .. } => special::lure_choices(state,unit,&mut add),
         UnitActivated::FireSitesAreFireballsThisTurn => {
-            if !unit.tapped && !unit.is_disabled() {
+            if crate::hooks::can_tap_for_ability(state, unit) {
                 add(None, None);
             }
         }

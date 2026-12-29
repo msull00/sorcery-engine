@@ -949,6 +949,19 @@ fn vivien_taps_to_play_or_draw_a_site_like_an_avatar() {
     unit_mut(&mut fresh, vivien).entered_turn = fresh.turn;
     assert!(!actions(&fresh, 0).iter().any(|action| matches!(action,
         Action::ActivateAbility { source_id, .. } if *source_id == vivien)), "summoning sickness stops tap abilities");
+    for name in ["Sparkmage", "Avatar of Fire"] {
+        for (entered, offered) in [(true, false), (false, true)] {
+            let mut state = realm();
+            let av = avatar(&state, 0);
+            unit_mut(&mut state, av).card = card(name);
+            unit_mut(&mut state, av).tapped = true;
+            let vivien = put(&mut state, "Vivien the Enchantress", 0, 1, Region::Surface);
+            unit_mut(&mut state, vivien).entered_turn = if entered { state.turn } else { 0 };
+            let found = actions(&state, 0).iter().any(|action| matches!(action,
+                Action::ActivateAbility { source_id, ability: Activation::Printed { slot: 0, .. } } if *source_id == vivien));
+            assert_eq!(found, offered, "{name}, entered this turn: {entered}");
+        }
+    }
 }
 
 fn avatar_unit_tapped(state: &GameState) -> bool {
