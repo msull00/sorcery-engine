@@ -452,12 +452,9 @@ fn answer_engine(state: &mut GameState, player: PlayerId, sq: u8, choice: Option
         .iter()
         .position(|artifact| artifact.id == id)
     {
-        let artifact = &mut state.artifacts[slot];
-        artifact.region = if artifact.region == Region::Surface {
-            Region::Underground
-        } else {
-            Region::Surface
-        };
+        let artifact = state.artifacts[slot];
+        let region = if artifact.region == Region::Surface { Region::Underground } else { Region::Surface };
+        crate::ecs::relocate::place_artifact(state, slot, Loc { sq: artifact.sq, region }, None);
         state.refresh_ongoing_effects();
     }
     state.permanent_actions.toggled.push(id);

@@ -786,3 +786,21 @@ fn a_displaced_animated_cage_brings_its_prisoners() {
     assert_prisoner(&state, prisoner, cage, 12);
     validate_world(View::new(&state)).unwrap();
 }
+
+// FAQ: "If the Cage moves, the carried minions move with it." Undertaker Engine can burrow the Cage.
+#[test]
+fn a_cage_that_undertaker_engine_burrows_brings_its_prisoners() {
+    let mut state = realm();
+    let prisoner = minion(&mut state, "Foot Soldier", 0, surface(12));
+    let engine = minion(&mut state, "Foot Soldier", 0, surface(6));
+    let slot = state.unit_index(engine).unwrap();
+    state.units[slot].card = card("Undertaker Engine");
+    let (cage, _) = cast_cage(&mut state);
+    assert_prisoner(&state, prisoner, cage, 6);
+    act(&mut state, Action::EndTurn);
+    act(&mut state, Action::ChooseEntity { entity_id: Some(cage) });
+    let buried = state.artifacts.iter().find(|artifact| artifact.id == cage).unwrap();
+    let held = unit(&state, prisoner);
+    assert_eq!((buried.sq, buried.region), (6, Region::Underground));
+    assert_eq!((held.sq, held.region, held.cage()), (6, Region::Underground, Some(cage)));
+}

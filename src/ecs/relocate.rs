@@ -943,6 +943,15 @@ pub(crate) fn teleport_artifact(
     Some((before, prisoners))
 }
 
+/// Put an artifact at `to` with a new bearer, or none. A Cage of Sidrak takes its prisoners along.
+pub(crate) fn place_artifact(world: &mut GameState, slot: usize, to: Loc, bearer: Option<u16>) {
+    let before = world.artifacts[slot];
+    let artifact = &mut world.artifacts[slot];
+    artifact.carried_by = bearer;
+    (artifact.sq, artifact.region) = (to.sq, to.region);
+    relocate_cage_prisoners(world, &before, to, &mut ForcedMoves::new());
+}
+
 /// Transport the prisoners together when the Cage itself has moved.
 pub(crate) fn relocate_cage_prisoners(
     world: &mut GameState,

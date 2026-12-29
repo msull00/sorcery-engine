@@ -1374,8 +1374,10 @@ fn step_ops<const TRACE: bool, R: ScriptRegistry>(
                     return Flow::Again;
                 }
                 crate::effects::burrow_minion(state, controller, id);
-            } else if let Some(artifact) = state.artifacts.iter_mut().find(|a| a.id == id) {
-                artifact.region = crate::grid::Region::Underground;
+            } else if let Some(slot) = state.artifacts.iter().position(|a| a.id == id) {
+                let artifact = state.artifacts[slot];
+                let to = Loc { sq: artifact.sq, region: crate::grid::Region::Underground };
+                crate::ecs::relocate::place_artifact(state, slot, to, artifact.carried_by);
             }
             Flow::Again
         }

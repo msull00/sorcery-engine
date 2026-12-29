@@ -1645,9 +1645,10 @@ pub(crate) fn on_strike(state: &mut GameState, source: u16, target: u16) {
     for id in others {
         crate::effects::burrow_minion(state, knight.controller, id);
     }
-    for artifact in state.artifacts.iter_mut() {
+    for slot in 0..state.artifacts.len() {
+        let artifact = state.artifacts[slot];
         if artifact.sq == at && artifact.region == Region::Surface && artifact.carried_by.is_none() {
-            artifact.region = Region::Underground;
+            crate::ecs::relocate::place_artifact(state, slot, Loc { sq: at, region: Region::Underground }, None);
         }
     }
     state.refresh_ongoing_effects();
