@@ -450,7 +450,7 @@ pub(crate) fn smoldering_hollow_bonus(state: &GameState, unit_id: u16) -> i16 {
 }
 
 /// Returns `true` if `Mortal Soil` prevented the site damage.
-pub(crate) fn on_site_damaged(state: &mut GameState, sq: u8) -> bool {
+pub(crate) fn on_site_damaged(state: &mut GameState, sq: u8, dealer: PlayerId) -> bool {
     let square = bit(sq);
     if let Some(aura_idx) = state.auras.iter().position(|aura| {
         aura.card.terrain_rule() == Some(TerrainRule::BanishDeadMinionToPreventSiteDamage)
@@ -476,8 +476,7 @@ pub(crate) fn on_site_damaged(state: &mut GameState, sq: u8) -> bool {
         ) && site_active(state, &site)
     }) {
         let mut trace = Vec::new();
-        let owner = state.sites[usize::from(sq)].unwrap().controller;
-        destroy_site::<false>(state, sq, owner, &mut trace);
+        destroy_site::<false>(state, sq, dealer, &mut trace);
     }
     false
 }

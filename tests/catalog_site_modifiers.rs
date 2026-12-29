@@ -1364,6 +1364,10 @@ fn sow_the_earth_leaves_nothing_pending_after_any_site() {
 
 /// Player 1's Brown Bears strike `city`, which player 0 controls beside only `sites`.
 fn struck_city(city: &str, sites: &str) -> GameState {
+    struck_city_after(city, sites, |_| {})
+}
+
+fn struck_city_after(city: &str, sites: &str, prepare: impl Fn(&mut GameState)) -> GameState {
     let mut state = realm();
     let registry = StaticScriptRegistry::build();
     for sq in 0..10u8 {
@@ -1375,6 +1379,7 @@ fn struck_city(city: &str, sites: &str) -> GameState {
     let index = state.unit_index(attacker).unwrap();
     state.units[index].entered_turn = 1;
     state.units[index].tapped = false;
+    prepare(&mut state);
     act(&mut state, &registry, 1, Action::AttackSite { attacker_id: attacker, sq: 3 });
     state
 }
@@ -1391,4 +1396,24 @@ fn city_of_glass_needs_air_to_be_destroyed_when_damaged() {
 fn city_of_souls_needs_earth_to_redirect_its_damage() {
     assert_eq!(struck_city("City of Souls", "Valley").avatar_of(0).unwrap().life, 20);
     assert!(struck_city("City of Souls", "Spire").avatar_of(0).unwrap().life < 20);
+}
+
+#[test]
+fn whoever_damages_city_of_glass_is_responsible_for_its_destruction() {
+    let oak = |player| {
+        struck_city_after("City of Glass", "Spire", |state| {
+            let id = summon_token_at(state, "Order of the Sacred Oak", player, 8, Region::Surface).unwrap();
+            let index = state.unit_index(id).unwrap();
+            state.units[index].tapped = true;
+        })
+    };
+    // "Your opponent can't destroy nearby sites" stops the enemy's strike only.
+    assert!(!oak(0).sites[3].unwrap().is_rubble);
+    assert!(oak(1).sites[3].unwrap().is_rubble);
+
+    let state = struck_city_after("City of Glass", "Spire", |state| {
+        state.sites[2] = Some(Site::played(card("Vindictive Nation"), 0, 2));
+    });
+    assert!(state.sites[3].unwrap().is_rubble);
+    assert_eq!(state.avatar_of(1).unwrap().life, 13);
 }

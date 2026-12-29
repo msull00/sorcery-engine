@@ -1857,6 +1857,7 @@ fn strike_undefended_site<const TRACE: bool, R: ScriptRegistry>(
 ) {
     if battle.target_stays && let Some(index) = battle.attacker.and_then(|id| state.unit_index(id)) {
         let attacker = &state.units[index];
+        let dealer = attacker.controller;
         let raw = state.unit_attack(attacker).saturating_add(
             crate::catalog::minion_combat::boudicca_site_attack_bonus(state, attacker),
         );
@@ -1865,7 +1866,7 @@ fn strike_undefended_site<const TRACE: bool, R: ScriptRegistry>(
         let life = |state: &GameState| victim.and_then(|player| state.avatar_of(player)).map(|avatar| avatar.life);
         let before = life(state);
         let ward = TRACE.then(|| state.sites[battle.at.sq as usize]).flatten().filter(|site| site.ward);
-        damage_site(state, battle.at.sq, power);
+        damage_site(state, battle.at.sq, power, dealer);
         if let Some(site) = ward && power > 0
             && state.sites[battle.at.sq as usize].is_some_and(|s| !s.ward)
         {

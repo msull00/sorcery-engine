@@ -769,11 +769,12 @@ pub(crate) fn gain_life_from_artifact(state: &mut GameState, player: PlayerId, a
     }
 }
 
-pub(crate) fn damage_site(state: &mut GameState, sq: u8, amount: i16) {
-    damage_site_from(state, sq, amount, None);
+/// `dealer` controls the source of the damage, so answers for a site it destroys.
+pub(crate) fn damage_site(state: &mut GameState, sq: u8, amount: i16, dealer: PlayerId) {
+    damage_site_from(state, sq, amount, dealer, None);
 }
 
-fn damage_site_from(state: &mut GameState, sq: u8, amount: i16, source: Option<&EffectCtx>) {
+fn damage_site_from(state: &mut GameState, sq: u8, amount: i16, dealer: PlayerId, source: Option<&EffectCtx>) {
     if amount <= 0 || state.phase == Phase::Over {
         return;
     }
@@ -783,7 +784,7 @@ fn damage_site_from(state: &mut GameState, sq: u8, amount: i16, source: Option<&
     };
     if site.ward {
         site.ward = false;
-    } else if crate::catalog::site_modifiers::on_site_damaged(state, sq)
+    } else if crate::catalog::site_modifiers::on_site_damaged(state, sq, dealer)
         || crate::catalog::site_triggers::on_site_damaged(state, sq, amount)
     {
     } else {
@@ -1426,7 +1427,7 @@ pub(crate) fn apply_hook_instruction<const TRACE: bool>(
             let sq = resolve_loc(state, ctx, at, selected);
             let least = ctx.source_unit.and_then(|id| state.unit_index(id))
                 .and_then(|index| crate::catalog::artifacts_avatars::panpipes_minimum_damage(state, &state.units[index]));
-            damage_site_from(state, sq, if amount > 0 { amount.max(least.unwrap_or(0)) } else { amount }, Some(ctx));
+            damage_site_from(state, sq, if amount > 0 { amount.max(least.unwrap_or(0)) } else { amount }, ctx.controller, Some(ctx));
             if amount > 0 && ctx.source_card.def().cast_type() == CardType::Minion
                 && state.sites.get(usize::from(sq)).is_some_and(|site| {
                     site.is_some_and(|site| !site.is_rubble)

@@ -34,16 +34,16 @@ impl Allocation {
     ) {
         // Collect every source before the first damage packet. State-based
         // processing waits until the whole effect has finished.
-        let sites: SmallVec<[u8; 8]> = state
+        let sites: SmallVec<[(u8, PlayerId); 8]> = state
             .units
             .iter()
             .filter(|u| !u.is_avatar && u.region == Region::Surface)
-            .map(|u| u.sq)
+            .map(|u| (u.sq, u.controller))
             .collect();
         // Ward replaces the simultaneous batch, even when several
         // minions hit the same site. Other replacements see each packet.
         let mut protected = 0;
-        for sq in sites {
+        for (sq, dealer) in sites {
             let square = crate::grid::bit(sq);
             if protected & square != 0 {
                 continue;
@@ -51,7 +51,7 @@ impl Allocation {
             if state.sites[usize::from(sq)].is_some_and(|site| site.ward) {
                 protected |= square;
             }
-            crate::effects::damage_site(state, sq, amount);
+            crate::effects::damage_site(state, sq, amount, dealer);
         }
         let mut remaining = Ids::new();
         for seat in [state.active_player, 1 - state.active_player] {
