@@ -18,14 +18,6 @@ pub(crate) fn conditional_keywords(_state: &GameState, unit: &Unit, kw: &mut Key
     }
 }
 
-pub(crate) fn unit_silenced_by_minion(state: &GameState, target: &Unit) -> bool {
-    !target.is_avatar
-        && state.units.iter().any(|source| {
-            source.id != target.id
-                && matches!(source.active_minion_rule(), Some(MinionRule::SilenceOtherMinions { nearby }) if geometry::in_proximity(state, source, target, nearby))
-        })
-}
-
 pub(crate) fn cannot_be_destroyed(unit: &Unit) -> bool {
     !unit.is_disabled()
         && unit.card.minion_passive()

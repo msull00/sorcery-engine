@@ -632,6 +632,95 @@ fn sister_stefania_wards_off_the_first_damage() {
 }
 
 #[test]
+fn the_older_of_2_silencers_silences_the_newer_one() {
+    for older_name in ["Sister Stefánia", "Sisters of Silence"] {
+        for newer_name in ["Sister Stefánia", "Sisters of Silence"] {
+            let mut state = realm();
+            let older = put(&mut state, older_name, 0, 6, Region::Surface);
+            let ward = unit(&state, older).ward;
+            assert_eq!(ward, older_name == "Sister Stefánia");
+            let newer = cast_minion(&mut state, 0, newer_name, 7);
+            settle(&mut state);
+            assert!(!unit(&state, older).silenced, "{older_name} then {newer_name}");
+            assert!(unit(&state, newer).silenced, "{older_name} then {newer_name}");
+            // A minion summoned silenced doesn't get its Ward.
+            assert!(unit(&state, older).ward == ward && !unit(&state, newer).ward);
+            // Without the older one, the newer one silences again.
+            let slot = state.unit_index(older).unwrap();
+            state.remove_unit(slot);
+            let soldier = put(&mut state, "Foot Soldier", 1, 7, Region::Surface);
+            settle(&mut state);
+            assert!(!unit(&state, newer).silenced && unit(&state, soldier).silenced);
+        }
+    }
+}
+
+#[test]
+fn a_silencer_atop_silent_hills_silences_nothing() {
+    for name in ["Sister Stefánia", "Sisters of Silence"] {
+        let mut state = realm();
+        let silencer = put(&mut state, name, 0, 6, Region::Surface);
+        let bear = put(&mut state, "Wild Boars", 1, 12, Region::Surface);
+        assert!(unit(&state, bear).silenced);
+        // Silent Hills at 1 reaches 6 and not 12.
+        state.sites[1] = None;
+        state.players[0].hand = vec![card("Silent Hills")];
+        act(&mut state, 0, Action::AvatarPlaySite { hand_idx: 0, sq: 1 });
+        settle(&mut state);
+        assert!(unit(&state, silencer).silenced, "{name}");
+        assert!(!unit(&state, bear).silenced, "{name}");
+    }
+}
+
+#[test]
+fn a_disabled_silencer_silences_nothing() {
+    for name in ["Sister Stefánia", "Sisters of Silence"] {
+        for cause in ["Babbling Brook", "Man-made Ice Age"] {
+            for silencer_first in [true, false] {
+                let label = format!("{name}, {cause}, silencer first: {silencer_first}");
+                let mut state = realm();
+                let bear = put(&mut state, "Wild Boars", 1, 12, Region::Surface);
+                let early = silencer_first.then(|| put(&mut state, name, 0, 6, Region::Surface));
+                assert_eq!(unit(&state, bear).silenced, silencer_first, "{label}");
+                state.players[0].hand = vec![card(cause)];
+                // Both reach 6 and not 12.
+                if cause == "Babbling Brook" {
+                    state.sites[1] = None;
+                    act(&mut state, 0, Action::AvatarPlaySite { hand_idx: 0, sq: 1 });
+                } else {
+                    act(&mut state, 0, Action::CastAura { hand_idx: 0, anchor_sq: 0 });
+                }
+                let silencer = early.unwrap_or_else(|| put(&mut state, name, 0, 6, Region::Surface));
+                settle(&mut state);
+                assert!(unit(&state, silencer).is_disabled(), "{label}");
+                assert!(!unit(&state, bear).silenced, "{label}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_silencer_and_a_minion_that_disables_at_rest_apply_oldest_first() {
+    for name in ["Sister Stefánia", "Sisters of Silence"] {
+        for rival in ["Hillock Basilisk", "Stone-gaze Gorgons"] {
+            for silencer_first in [true, false] {
+                let label = format!("{name}, {rival}, silencer first: {silencer_first}");
+                let mut state = realm();
+                let bear = put(&mut state, "Wild Boars", 1, 12, Region::Surface);
+                let early = silencer_first.then(|| put(&mut state, name, 0, 6, Region::Surface));
+                let disabler = put(&mut state, rival, 1, 6, Region::Surface);
+                let silencer = early.unwrap_or_else(|| put(&mut state, name, 0, 6, Region::Surface));
+                // Any finished action puts both at rest.
+                act(&mut state, 0, Action::AvatarDrawSite);
+                assert_eq!(unit(&state, disabler).silenced, silencer_first, "{label}");
+                assert_eq!(unit(&state, silencer).is_disabled(), !silencer_first, "{label}");
+                assert_eq!(unit(&state, bear).silenced, silencer_first, "{label}");
+            }
+        }
+    }
+}
+
+#[test]
 fn tawny_is_a_spellcaster_that_cannot_defend() {
     let mut state = realm();
     let tawny = put(&mut state, "Tawny", 0, 7, Region::Surface);

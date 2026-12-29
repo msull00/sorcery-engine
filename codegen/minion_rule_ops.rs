@@ -14,7 +14,6 @@ pub enum MinionRule {
     CastMinionsHere,
     AttackSubsurfaceNearby,
     WrapVerticalShots,
-    SilenceOtherMinions { nearby: bool },
     BlockAlliedEntry,
     PreventNearbyAttacks { minions: bool, locations: bool },
     DamageOnDeparture { amount: i16 },

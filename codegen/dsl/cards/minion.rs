@@ -2186,7 +2186,7 @@ printings! { Minion;
     /// Other nearby minions are silenced.
     SisterStefánia {
         keywords [Ward];
-        minion_rule => SilenceOtherMinions { nearby: true };
+        layers => SilenceOthersByTimestamp;
     },
     /// Spellcaster
     ///

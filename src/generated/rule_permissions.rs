@@ -670,7 +670,6 @@ pub enum MinionRule {
     CastMinionsHere,
     AttackSubsurfaceNearby,
     WrapVerticalShots,
-    SilenceOtherMinions { nearby: bool },
     BlockAlliedEntry,
     PreventNearbyAttacks { minions: bool, locations: bool },
     DamageOnDeparture { amount: i16 },
@@ -689,7 +688,6 @@ impl crate::cards::CardId { pub(crate) fn minion_rule(self)->Option<MinionRule> 
     720 => Some(MinionRule::WrapMovement { horizontal: false, allies_here: false }), // Polar Bears
     721 => Some(MinionRule::WrapMovement { horizontal: false, allies_here: true }), // Polar Explorers
     738 => Some(MinionRule::AttackSubsurfaceNearby), // Putrid Presence
-    883 => Some(MinionRule::SilenceOtherMinions { nearby: true }), // Sister Stefánia
     919 => Some(MinionRule::GainDeadMinionPower), // Squirming Mass
     1019 => Some(MinionRule::BlockAlliedEntry), // Undesirables
     1068 => Some(MinionRule::PreventNearbyAttacks { minions: true, locations: true }), // White Hart

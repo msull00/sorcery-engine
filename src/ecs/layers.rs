@@ -429,7 +429,7 @@ impl GameState {
             if unit.card.requires_adjacent_spellcaster() {
                 bound.push(index);
             }
-            removal |= unit.card.silences_by_timestamp() || matches!(unit.card.minion_rule(),Some(crate::generated_rule_permissions::MinionRule::SilenceOtherMinions { .. }));
+            removal |= unit.card.silences_by_timestamp();
         }
         if removal
             || self.auras.iter().any(|aura| aura.card.silences_area())
@@ -529,11 +529,17 @@ impl GameState {
             }
         }
         sources.sort_unstable_by_key(|&(timestamp, _)| timestamp);
+        // Nothing a minion or aura does can stop a site's silence, so it lands
+        // before any silencer it reaches applies (Codex: Ongoing Effects).
+        self.silence_units(crate::catalog::site_modifiers::unit_silenced_by_site);
         for (_, source) in sources {
             match source {
                 SilenceSource::Sisters(index) => {
                     let source = self.units[index];
-                    if !source.silenced && !self.root_spider_disables(&source, None) {
+                    if !source.silenced
+                        && !self.root_spider_disables(&source, None)
+                        && !self.disabled_before(&source)
+                    {
                         self.silence_units(|state, target| {
                             source.id != target.id && geometry::in_proximity(state, &source, target, true)
                         });
@@ -548,6 +554,7 @@ impl GameState {
                             unit.silenced
                                 || unit.independently_disabled()
                                 || self.root_spider_disables(unit, Some(aura.id))
+                                || self.disabled_before(unit)
                         }
                     {
                         continue;
@@ -564,8 +571,39 @@ impl GameState {
                 }
             }
         }
-        self.silence_units(crate::catalog::site_modifiers::unit_silenced_by_site);
-        self.silence_units(crate::catalog::minion_restrictions::unit_silenced_by_minion);
+    }
+
+    /// Whether something already disables this silencer when its own effect
+    /// would apply: anything no silencer can stop, or an older minion that
+    /// disables minions at rest. Reads the board, never the previous pass.
+    fn disabled_before(&self, silencer: &Unit) -> bool {
+        if silencer.suppress_disables {
+            return false;
+        }
+        let outside = self.units.iter().enumerate().fold(0u64, |mask, (slot, unit)| {
+            let stopped = self.disabled_from_outside(unit) || self.root_spider_disables(unit, None);
+            mask | u64::from(stopped) << slot
+        });
+        let disabled = outside | crate::resting::disabled_slots(self, outside, Some(silencer.passive_order()));
+        self.unit_index(silencer.id).is_some_and(|slot| disabled & (1 << slot) != 0)
+    }
+
+    /// Disables that don't come from a rest watcher, a Root Spider or the
+    /// unit's own keywords.
+    fn disabled_from_outside(&self, unit: &Unit) -> bool {
+        !unit.is_avatar
+            && (crate::catalog::sites_auras::aura_disables_unit(self, unit)
+                || (crate::catalog::site_modifiers::unit_disabled_by_site(self, unit)
+                    && !self.unit_ignores_site_abilities(unit))
+                || crate::catalog::artifacts_avatars::artifact_disables_unit(self, unit)
+                || crate::catalog::equipment_rules::artifact_disables_unit(self, unit)
+                || crate::catalog::minion_conditions::hollow_one_disabled(self, unit)
+                || crate::catalog::minion_genesis::minion_disables_unit(self, unit)
+                || crate::catalog::minion_turn_choices::minion_disables_unit(self, unit)
+                || crate::catalog::special_actions::carried_enemy_disabled(self, unit)
+                || crate::catalog::minion_flights::carried_disabled(self, unit))
+            && !self.unit_cannot_be_modified(unit)
+            && !crate::catalog::artifacts_avatars::cannot_be_disabled(unit)
     }
 
     fn root_spider_disables(&self, source: &Unit, before: Option<u16>) -> bool {
@@ -958,27 +996,16 @@ impl GameState {
                 let in_disabled_location = !unit.is_avatar
                     && (terrain.is_some_and(|terrain| bound_disabled(unit, terrain))
                         || (unit.region == Region::Surface
-                            && spider_squares & geometry::occupied_squares(unit) != 0)
-                        || crate::catalog::sites_auras::aura_disables_unit(self, unit)
-                        || (crate::catalog::site_modifiers::unit_disabled_by_site(self, unit)
-                            && !self.unit_ignores_site_abilities(unit))
-                        || crate::catalog::artifacts_avatars::artifact_disables_unit(self, unit)
-                        || crate::catalog::equipment_rules::artifact_disables_unit(self, unit)
-                        || crate::catalog::minion_conditions::hollow_one_disabled(self, unit)
-                        || crate::catalog::minion_genesis::minion_disables_unit(self, unit)
-                        || crate::catalog::minion_turn_choices::minion_disables_unit(self, unit)
-                        || crate::catalog::special_actions::carried_enemy_disabled(self, unit)
-                        || crate::catalog::minion_flights::carried_disabled(self, unit));
-                if in_disabled_location
+                            && spider_squares & geometry::occupied_squares(unit) != 0))
                     && !self.unit_cannot_be_modified(unit)
-                    && !crate::catalog::artifacts_avatars::cannot_be_disabled(unit)
-                {
+                    && !crate::catalog::artifacts_avatars::cannot_be_disabled(unit);
+                if in_disabled_location || self.disabled_from_outside(unit) {
                     mask | (1 << index)
                 } else {
                     mask
                 }
             });
-        disabled |= crate::resting::disabled_slots(self, disabled);
+        disabled |= crate::resting::disabled_slots(self, disabled, None);
         // Ignore the previous derived flag, but respect independent disables.
         for &index in bound {
             let spirit = &self.units[index];

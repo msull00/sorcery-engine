@@ -1354,7 +1354,7 @@ impl CardId {
     pub(crate) fn locks_bearer_modifiers(self) -> bool { matches!(self.0, 947) }
     pub(crate) fn silences_bearer(self) -> bool { matches!(self.0, 573 | 947) }
     pub(crate) fn controls_bearer_site(self) -> bool { matches!(self.0, 535) }
-    pub(crate) fn silences_by_timestamp(self) -> bool { matches!(self.0, 885) }
+    pub(crate) fn silences_by_timestamp(self) -> bool { matches!(self.0, 883 | 885) }
     pub(crate) fn requires_adjacent_spellcaster(self) -> bool { matches!(self.0, 135) }
     pub(crate) fn protects_from_magic(self) -> bool { matches!(self.0, 25) }
     pub(crate) fn removes_evil(self) -> bool { matches!(self.0, 797) }

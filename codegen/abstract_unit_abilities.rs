@@ -831,13 +831,6 @@ pub(super) fn rules(t: &mut Vec<Term>, rule: crate::catalog::minion_rule::ops::M
                 .when("vertical projectiles wrap north and south edges")
                 .until(Lifetime::Continuous),
         ),
-        SilenceOtherMinions { nearby } => t.push(
-            write(Each, R::Abilities, Clear)
-                .at(if nearby { Scope::Nearby } else { Scope::Here })
-                .when("other minions")
-                .until(Lifetime::Continuous)
-                .layer(Layer::Ability),
-        ),
         BlockAlliedEntry => t.extend([R::Movement, R::Location].map(|resource| {
             write(Ally, resource, Prevent)
                 .at(Scope::Here)

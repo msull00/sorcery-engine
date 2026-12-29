@@ -66,8 +66,10 @@ fn watchers(s: &GameState) -> SmallVec<[Watcher; 4]> {
 /// Codex, Minions Disabled While "At Rest": when 2 of these minions apply to one another, the one
 /// that is not at rest wins, and keeps winning for as long as the other is at rest. If both are at
 /// rest, the older one wins. The loser's ability never applies.
-pub(crate) fn disabled_slots(s: &GameState, already: u64) -> u64 {
-    let all = watchers(s);
+/// `before` leaves out the abilities of minions with that timestamp or a later one.
+pub(crate) fn disabled_slots(s: &GameState, already: u64, before: Option<u16>) -> u64 {
+    let mut all = watchers(s);
+    all.retain(|w| before.is_none_or(|order| s.units[w.slot].passive_order() < order));
     let hits = |w: &Watcher, slot: usize| {
         let u = &s.units[slot];
         slot != w.slot
