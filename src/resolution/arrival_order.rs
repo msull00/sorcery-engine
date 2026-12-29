@@ -157,6 +157,12 @@ pub(crate) fn capture<R: ScriptRegistry>(
                 count += 1;
                 site_trigger = true;
                 needs_site_settlement |= damage;
+            } else if crate::catalog::site_modifiers::acts_on_entry(site, unit) {
+                // These act in their turn, but need no window of their own unless the entry path,
+                // which visits only an anchor, would miss them.
+                order.push(Trigger::Site { unit_id, source, region: at.region, granted: None });
+                count += 1;
+                site_trigger |= at.sq != unit.sq;
             }
         }
     }

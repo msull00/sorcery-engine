@@ -577,3 +577,62 @@ fn ruler_of_thul_strengthens_allies_on_rubble() {
     check_state_based(&mut state);
     assert_eq!(power(&state, ally), power(&state, inland) + 1);
 }
+
+/// Answer every order prompt with its first offer.
+fn settle_orders(state: &mut GameState) {
+    for _ in 0..20 {
+        let player = state.action_player();
+        let Some(order) = actions(state, player).into_iter()
+            .find(|a| matches!(a, Action::OrderSummonSite { .. } | Action::OrderGenesis { .. })) else { return };
+        act(state, player, order);
+    }
+}
+
+// Minions summoned together each meet the site they enter, whatever the other sites do.
+#[test]
+fn dark_alley_and_old_mortimers_den_act_when_another_site_hurts_an_entrant() {
+    for name in ["Old Mortimer's Den", "Dark Alley"] {
+        let mut state = realm();
+        for sq in [11, 13] {
+            site(&mut state, "Observatory", sq);
+        }
+        for (sq, element) in [(3, "Observatory"), (4, "Observatory"), (5, "Pond"), (9, "Pond"), (10, "Active Volcano")] {
+            site(&mut state, element, sq);
+        }
+        state.sites[2] = Some(Site::played(card("Briar Patch"), 1, 2));
+        site(&mut state, name, 6);
+        state.players[0].hand = vec![card("Master Necromancer")];
+        act(&mut state, 0, Action::CastMinion { hand_idx: 0, sq: 7, region: Region::Surface });
+        settle_orders(&mut state);
+        let at = |sq: u8| state.units.iter().filter(|u| u.card == card("Skeleton") && u.sq == sq).map(|u| u.stealth).collect::<Vec<_>>();
+        assert!(at(2).is_empty(), "the Briar Patch kills its Skeleton");
+        assert_eq!(at(8), [false]);
+        if name == "Dark Alley" {
+            assert_eq!(at(6), [true]);
+        } else {
+            assert!(at(6).is_empty() && state.sites[6].unwrap().is_rubble, "the Den kills its Skeleton and leaves");
+        }
+    }
+}
+
+// A Mountain Giant enters all 4 of its locations.
+#[test]
+fn an_oversized_minion_enters_a_den_or_alley_under_any_part_of_it() {
+    for name in ["Old Mortimer's Den", "Dark Alley"] {
+        for den in [1, 2, 6, 7] {
+            let mut state = realm();
+            site(&mut state, name, den);
+            state.players[0].hand = vec![card("Mountain Giant")];
+            let cast = actions(&state, 0).into_iter()
+                .find(|a| matches!(a, Action::CastMinion { sq: 1 | 2 | 6 | 7, .. })).expect("a place for the Giant");
+            act(&mut state, 0, cast);
+            settle_orders(&mut state);
+            let giant = state.units.iter().find(|u| u.card == card("Mountain Giant"));
+            match giant {
+                Some(giant) if name == "Dark Alley" => assert!(giant.stealth, "Alley at {den}, Giant at {}", giant.sq),
+                None if name != "Dark Alley" => {}
+                _ => panic!("{name} at {den}: {:?}", giant.map(|u| u.sq)),
+            }
+        }
+    }
+}

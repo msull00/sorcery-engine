@@ -571,6 +571,12 @@ fn hides_first_entrant(state: &GameState, unit: &Unit, sq: u8) -> bool {
         })
 }
 
+/// Dark Alley and Old Mortimer's Den act on a minion that enters them.
+pub(crate) fn acts_on_entry(site: Site, unit: &Unit) -> bool {
+    use crate::sites::rules::SiteModifier::{FirstEntryStealth, KillEntryAndBounceAsRubble};
+    !unit.is_avatar && matches!(site.card.site_modifier(), Some(FirstEntryStealth | KillEntryAndBounceAsRubble))
+}
+
 /// Dark Alley: remember who came to these squares first, before an event on the way brings anyone else.
 pub(crate) fn note_first_entrants(state: &mut GameState, entrants: impl IntoIterator<Item = (u16, u32)>) {
     let mut first = Vec::new();
