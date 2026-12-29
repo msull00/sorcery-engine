@@ -2146,7 +2146,7 @@ impl GameState {
     pub fn thresholds_of(&self, player: PlayerId) -> Thresholds {
         let disabled = crate::courts::disabled_sites(self)
             | crate::catalog::minion_combat::suppressed_threshold_sites(self);
-        let mut th = Thresholds::default();
+        let mut th = self.site_modifiers.gained_affinity[usize::from(player)];
         let mut silence = None;
         let auras = crate::sites::rules::water_auras(self);
         for slot in &self.sites {

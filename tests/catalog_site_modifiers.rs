@@ -489,6 +489,12 @@ fn activated_sites_annual_fair_vesuvius_moloch_manor_baba_yaga_and_homecoming() 
         Action::ActivateSite { sq: 2, target: SiteTarget::Element(sorcery_engine::cards::Element::Air) },
     );
     assert!(state.thresholds_of(0).air >= 1);
+    // FAQ, Annual Fair: the player gains water affinity, but this isn't a water site.
+    let water = state.thresholds_of(0).water;
+    let gain = Action::ActivateSite { sq: 2, target: SiteTarget::Element(sorcery_engine::cards::Element::Water) };
+    act(&mut state, &registry, 0, gain);
+    assert_eq!(state.thresholds_of(0).water, water + 1);
+    assert_eq!(state.terrain_masks().water & (1 << 2), 0);
 
     // Temple of Moloch: sacrifice minion here to gain (2)
     state.sites[3] = Some(Site::played(card("Temple of Moloch"), 0, 3));

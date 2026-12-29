@@ -19,6 +19,10 @@ use crate::sites::rules::NearbySiteEffect;
 use crate::state::{Aura, GameState, PlayerId, Site, Unit};
 use crate::turn::end::AuraFollowUp;
 
+fn no_affinity(gained: &[Thresholds; 2]) -> bool {
+    *gained == [Thresholds::default(); 2]
+}
+
 #[derive(Clone, Debug, Default)]
 #[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
 pub(crate) struct SiteModifiers {
@@ -35,6 +39,9 @@ pub(crate) struct SiteModifiers {
     #[cfg_attr(feature = "ecs-replay", serde(skip))]
     pub stealthed_cast: Option<u16>,
     pub spells_drawn_this_turn: [u16; 2],
+    /// Affinity a player gained for the turn. It isn't on any site (FAQ, Annual Fair).
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "no_affinity"))]
+    pub gained_affinity: [Thresholds; 2],
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
     pub aura_visited: Vec<(u16, u32)>,
 }
@@ -99,6 +106,7 @@ impl SiteModifiers {
             && self.dark_alley_first.is_empty()
             && self.site_ability_used_turn == 0
             && self.spells_drawn_this_turn == [0, 0]
+            && no_affinity(&self.gained_affinity)
             && self.aura_visited.is_empty()
     }
 
@@ -108,6 +116,7 @@ impl SiteModifiers {
         self.dread_thicket_used = 0;
         self.site_ability_used_turn = 0;
         self.spells_drawn_this_turn = [0, 0];
+        self.gained_affinity = Default::default();
     }
 
     pub(crate) fn expire_start(&mut self, player: PlayerId) -> bool {
@@ -1134,11 +1143,7 @@ pub(crate) fn resolve_site_activation_with<const TRACE: bool>(
             commit_site_activation(state, player, sq, act);
             let mut gain = Thresholds::default();
             element.add_affinity(&mut gain);
-            state.sites[usize::from(sq)]
-                .as_mut()
-                .unwrap()
-                .temporary_affinity
-                .add(gain);
+            state.site_modifiers.gained_affinity[usize::from(player)].add(gain);
         }
         (DestroyAndDamageNearby { damage }, SiteTarget::None) => {
             commit_site_activation(state, player, sq, act);
@@ -1282,7 +1287,7 @@ mod tests {
         );
         assert_eq!(state.available_mana(0), 4);
         assert_ne!(state.site_modifiers.site_ability_used_turn & bit(7), 0);
-        assert_eq!(state.sites[7].unwrap().temporary_affinity.air, 1);
+        assert_eq!(state.site_modifiers.gained_affinity[0].air, 1);
         // Second activation rejected because once_per_turn is honoured.
         assert!(
             resolve_site_activation_with::<false>(
