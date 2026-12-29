@@ -933,7 +933,10 @@ impl CrossingWalls {
         if self.walls.is_empty() {
             return CrossingDamage::default();
         }
-        let movers = state.realm.with_riders(1 << mover, (1 << state.units.len()) - 1);
+        let mut movers = state.realm.with_riders(1 << mover, (1 << state.units.len()) - 1);
+        for slot in crate::catalog::cage::prisoners_of_minion(state, state.units[mover].id) {
+            movers |= 1 << slot;
+        }
         let mut crossings = CrossingDamage::default();
         for &(wall, damage) in &self.walls {
             let mut hits = StackVec::<(u16, i16), 40>::new();

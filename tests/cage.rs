@@ -702,3 +702,87 @@ fn a_cage_that_infusion_factory_animates_keeps_its_prisoners() {
     }
     assert!(state.unit_index(cage).is_none());
 }
+
+fn animated_cage() -> (GameState, u16, u16) {
+    let mut state = realm();
+    let prisoner = minion(&mut state, "Foot Soldier", 1, surface(6));
+    let (cage, _) = cast_cage(&mut state);
+    state.sites[7] = Some(Site::played(card("Infusion Factory"), 0, 7));
+    sorcery_engine::engine::check_state_based(&mut state);
+    assert!(state.unit_index(cage).is_some(), "the Cage is a minion");
+    (state, prisoner, cage)
+}
+
+// FAQ: "If a minion is somehow no longer carried by the Cage, it is free and no longer disabled."
+#[test]
+fn an_animated_cage_frees_its_prisoners_when_it_leaves_the_realm() {
+    for banished in [false, true] {
+        let (mut state, prisoner, cage) = animated_cage();
+        if banished {
+            sorcery_engine::effects::banish_minion(&mut state, cage, false);
+        } else {
+            let slot = state.unit_index(cage).unwrap();
+            state.units[slot].damage = 9;
+            sorcery_engine::engine::check_state_based(&mut state);
+        }
+        assert!(state.unit_index(cage).is_none());
+        assert_eq!((unit(&state, prisoner).cage(), unit(&state, prisoner).is_disabled()), (None, false));
+        validate_world(View::new(&state)).unwrap();
+    }
+}
+
+// Giant Shark: "Whenever another unit enters or moves between sites in this body of water, Giant Shark moves to that
+// unit to fight it." Codex, Carrying units: carried units "are moved along with the unit that's carrying them".
+#[test]
+fn a_pushed_animated_cage_brings_its_prisoners_into_the_new_site() {
+    let (mut state, prisoner, cage) = animated_cage();
+    for sq in [5, 10] {
+        state.sites[sq] = Some(Site::played(card("Stream"), 0, sq as u8));
+    }
+    let shark = minion(&mut state, "Giant Shark", 1, surface(10));
+    let caster_id = state.players[0].avatar_unit_id;
+    state.players[0].hand.push(card("Windblast"));
+    act(&mut state, Action::CastSpell {
+        source: CastSource::Hand(0),
+        caster_id,
+        target: CastTarget::Movement(MovementTarget::Direction(CardinalDirection::West)),
+    });
+    validate_world(View::new(&state)).unwrap();
+    let registry = StaticScriptRegistry::build();
+    for _ in 0..6 {
+        let player = state.action_seat();
+        let Some(route) = expand_actions_with(&state, player, &registry).into_iter()
+            .find(|action| matches!(action, Action::Pursue { .. })) else { break };
+        apply_action_with::<false, _>(&mut state, player, route, &registry, &mut vec![]).unwrap();
+        validate_world(View::new(&state)).unwrap();
+    }
+    assert_eq!(unit(&state, shark).sq, 5);
+    assert!(state.unit_index(prisoner).is_none(), "the Shark fought the prisoner");
+}
+
+#[test]
+fn an_animated_cage_keeps_a_new_prisoner_tapped_and_disabled() {
+    let (mut state, prisoner, cage) = animated_cage();
+    let slot = state.unit_index(prisoner).unwrap();
+    state.units[slot].tapped = false;
+    state.units[slot].stealth = true;
+    sorcery_engine::engine::check_state_based(&mut state);
+    sorcery_engine::effects::move_unit_to(&mut state, cage, 7, sorcery_engine::grid::Region::Surface);
+    assert_prisoner(&state, prisoner, cage, 7);
+    assert!(!unit(&state, prisoner).stealth);
+}
+
+#[test]
+fn a_displaced_animated_cage_brings_its_prisoners() {
+    let (mut state, prisoner, cage) = animated_cage();
+    let caster_id = state.players[0].avatar_unit_id;
+    state.players[0].hand.push(card("Displace"));
+    act(&mut state, Action::CastSpell {
+        source: CastSource::Hand(0),
+        caster_id,
+        target: CastTarget::Displace(DisplaceTarget::Minion { unit_id: cage, at: surface(6) }),
+    });
+    act(&mut state, Action::ChooseDestination { dest: surface(12) });
+    assert_prisoner(&state, prisoner, cage, 12);
+    validate_world(View::new(&state)).unwrap();
+}

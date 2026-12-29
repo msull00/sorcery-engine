@@ -449,19 +449,12 @@ pub(crate) fn location(state: &GameState, cage: u16) -> Option<(u8, crate::grid:
     Some((unit.sq, unit.region))
 }
 
-/// Bring the minions locked in a Cage that is a minion itself to where it has moved.
-pub(crate) fn follow_animated(state: &mut GameState) {
-    for index in 0..state.units.len() {
-        if let Some(cage) = state.units[index].cage()
-            && crate::ecs::animation::form(state, cage).is_some()
-            && let Some((sq, region)) = location(state, cage)
-            && !crate::ecs::geometry::holds_artifact(state, &state.units[index], (sq, region))
-        {
-            let prisoner = &mut state.units[index];
-            prisoner.sq = sq;
-            prisoner.region = region;
-        }
-    }
+/// The prisoners of the minion `id`, if it's a Cage that an effect animates.
+pub(crate) fn prisoners_of_minion(state: &GameState, id: u16) -> impl Iterator<Item = usize> + '_ {
+    let animated = crate::ecs::animation::form(state, id).is_some();
+    state.units.iter().enumerate()
+        .filter(move |(_, unit)| animated && unit.cage() == Some(id))
+        .map(|(slot, _)| slot)
 }
 
 pub(crate) fn release_separated(state: &mut GameState, moved_cage: Option<u16>) {
@@ -478,11 +471,7 @@ pub(crate) fn release_separated(state: &mut GameState, moved_cage: Option<u16>) 
 }
 
 pub(crate) fn refresh_disables(state: &mut GameState) {
-    if !state
-        .artifacts
-        .iter()
-        .any(|artifact| matches!(artifact.card.entry_choice(),Some(crate::generated_rule_permissions::EntryChoice::CageMinions{..})))
-    {
+    if state.artifacts.is_empty() && state.animated_artifacts.is_empty() {
         return;
     }
     for index in 0..state.units.len() {
