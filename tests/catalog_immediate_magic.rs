@@ -577,6 +577,19 @@ fn onslaught_buffs_power_grants_charge_and_suppresses_disables_and_silence() {
     assert_eq!(state.unit_attack(&state.units[idx]), 1);
 }
 
+/// The same order as for House Arn Bannerman (Codex, Ordering Ongoing Effects).
+#[test]
+fn onslaught_adds_nothing_to_a_minion_pied_piper_takes() {
+    let mut state = realm("Onslaught");
+    let skeleton = summon_token_at(&mut state, "Skeleton", 1, 1, Region::Surface).unwrap();
+    summon_token_at(&mut state, "Pied Piper of Hameln", 0, 0, Region::Surface).unwrap();
+    cast(&mut state, None, None);
+    let skeleton = &state.units[state.unit_index(skeleton).unwrap()];
+    assert_eq!(skeleton.controller, 0);
+    assert_eq!(state.unit_attack(skeleton), 1);
+    assert!(!state.unit_keywords(skeleton).has(Keywords::CHARGE));
+}
+
 #[test]
 fn revealed_draws_resolve_triggers_before_maximum_damage() {
     let mut state = realm("Searing Truth");

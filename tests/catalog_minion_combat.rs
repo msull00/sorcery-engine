@@ -687,6 +687,22 @@ fn lone_wolf_must_be_cast_without_nearby_allies_and_lord_of_unland_buffs_water_a
     assert_eq!(state.unit_attack(unit(&state, avatar)), before + 1);
 }
 
+/// A minion Pied Piper of Hameln takes joins after power is counted, so its new side's bonus
+/// misses it (Codex, Ordering Ongoing Effects, the House Arn Bannerman example).
+#[test]
+fn a_minion_pied_piper_takes_gets_no_bonus_from_its_new_side() {
+    let mut state = realm();
+    let skeleton = put(&mut state, "Skeleton", 1, 7, Region::Surface);
+    for sq in [2, 7] { state.sites[usize::from(sq)] = Some(Site::played(card("Pond"), 0, sq)); }
+    put(&mut state, "Lord of Unland", 0, 2, Region::Surface);
+    put(&mut state, "Pied Piper of Hameln", 0, 4, Region::Surface);
+    sorcery_engine::engine::check_state_based(&mut state);
+    let seen = sorcery_engine::ecs::query::View::new(&state).effective_unit(skeleton.try_into().unwrap()).unwrap();
+    let skeleton = unit(&state, skeleton);
+    assert_eq!(skeleton.controller, 0);
+    assert_eq!((state.unit_attack(skeleton), seen.attack), (1, 1));
+}
+
 #[test]
 fn death_dealer_and_flayer_use_core_genesis_once_without_script_owner() {
     use sorcery_engine::effects::{HookKind, NoopRegistry, ScriptRegistry, TraceHit};

@@ -157,7 +157,7 @@ pub(crate) fn lord_of_unland_bonus(state: &GameState, unit: &Unit) -> i16 {
     let mut water = None;
     let mut bonus = 0i16;
     for lord in &state.units {
-        if lord.id != unit.id && lord.controller == unit.controller
+        if lord.id != unit.id && lord.before_conditional_control() == unit.before_conditional_control()
             && let Some(delta) = water_bonus_source(lord)
         {
             let (terrain, unit_sqs) = *water.get_or_insert_with(|| {

@@ -63,7 +63,9 @@ impl<'a> BoardEvaluation<'a> {
         }
         let squares = geometry::occupied_squares(unit);
         self.water_grants.iter().filter_map(|&(source, body, delta)| {
-            (source.controller == unit.controller && source.id != unit.id && body & squares != 0)
+            // A unit taken by Pied Piper of Hameln changes sides after power is counted.
+            (source.before_conditional_control() == unit.before_conditional_control()
+                && source.id != unit.id && body & squares != 0)
                 .then_some(delta)
         }).sum()
     }
@@ -490,7 +492,7 @@ impl GameState {
         // intact so sleep, timed and continuous effects expire independently.
         if self.immediate_magic.empowerment != [0, 0] {
             for unit in &mut self.realm.units {
-                unit.suppress_disables = self.immediate_magic.empowerment[usize::from(unit.controller)] > 0;
+                unit.suppress_disables = self.immediate_magic.empowerment[usize::from(unit.before_conditional_control())] > 0;
                 if unit.suppress_disables {
                     unit.silenced = false;
                 }
@@ -1115,7 +1117,7 @@ impl GameState {
         if crate::catalog::minion_combat::gossamer_ghost_active(u) {
             kw.0 &= !Keywords::IMMOBILE;
         }
-        if self.immediate_magic.empowerment[usize::from(u.controller)] > 0 {
+        if self.immediate_magic.empowerment[usize::from(u.before_conditional_control())] > 0 {
             kw.0 |= Keywords::CHARGE;
             kw.0 &= !Keywords::IMMOBILE;
         }
@@ -1435,7 +1437,7 @@ impl GameState {
             .saturating_add(crate::catalog::equipment_rules::bearer_power_bonus(self, unit))
             .saturating_add(crate::catalog::site_triggers::road_to_perdition_power_bonus(self, unit.id))
             .saturating_add(i16::from(
-                self.immediate_magic.empowerment[usize::from(unit.controller)],
+                self.immediate_magic.empowerment[usize::from(unit.before_conditional_control())],
             ));
         let penalty = self.witch_curses.power_penalty(unit);
         let apply = |value: i16| value.saturating_add(delta).saturating_sub(penalty).max(0);
