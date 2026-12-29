@@ -207,9 +207,11 @@ fn granted_stealth_respects_mark_restrictions_and_persists_through_silence() {
     let cast = vanishment(&mut state);
     act(&mut state, &registry, cast);
     assert!(
-        [watched, monks, disabled, immune]
+        [watched, monks, disabled]
             .into_iter()
             .all(|id| !unit(&state, id).stealth)
     );
     assert!(unit(&state, silenced).stealth);
+    // Vanishment doesn't target, so "can't be targeted or damaged by magic" doesn't stop it.
+    assert!(unit(&state, immune).stealth);
 }

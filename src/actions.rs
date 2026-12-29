@@ -69,8 +69,10 @@ pub(crate) fn magic_targets_at_origin(
                 if (spec == TargetSpec::AllyUnit && !allied)
                     || (spec == TargetSpec::EnemyUnit && allied)
                     || !state.can_see_unit(caster, unit)
-                    || state.unit_protected_from_magic(unit)
-                    || (spec != TargetSpec::AllyUnit && unit.protected_from_card(spell))
+                    // "An ally" isn't a target, so "can't be targeted by magic" doesn't stop the choice.
+                    || (spec == TargetSpec::AllyUnit && state.unit_protected_from_non_unit(unit))
+                    || (spec != TargetSpec::AllyUnit
+                        && (state.unit_protected_from_magic(unit) || unit.protected_from_card(spell)))
                 {
                     continue;
                 }

@@ -251,7 +251,8 @@ pub(crate) fn magic_choices(
             if (allied || unit.is_disabled())
                 && geometry::shares_region(state, origin, unit)
                 && state.can_see_unit(caster, unit)
-                && !state.unit_protected_from_magic(unit)
+                // Slide doesn't target.
+                && !state.unit_protected_from_non_unit(unit)
             {
                 add(None, Some(unit.id));
             }

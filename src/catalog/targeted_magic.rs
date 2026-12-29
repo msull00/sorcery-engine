@@ -74,7 +74,8 @@ pub(crate) fn magic_choices(
                 if !unit.is_avatar
                     && geometry::in_proximity(state, caster, unit, true)
                     && state.can_see_unit(caster, unit)
-                    && !state.unit_protected_from_magic(unit)
+                    // Bless doesn't target.
+                    && !state.unit_protected_from_non_unit(unit)
                 {
                     add(None, Some(unit.id));
                 }

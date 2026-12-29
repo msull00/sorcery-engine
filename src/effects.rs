@@ -1525,7 +1525,7 @@ pub(crate) fn apply_hook_instruction<const TRACE: bool>(
                     let unit = &state.units[idx];
                     if kw & Keywords::STEALTH != 0 && !unit.is_avatar && !unit.is_disabled()
                         && (ctx.source_card.def().card_type != CardType::Magic
-                            || !state.unit_protected_from_magic(unit))
+                            || !state.unit_protected_from_non_unit(unit))
                     {
                         state.units[idx].stealth = true;
                     }

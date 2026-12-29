@@ -221,13 +221,13 @@ fn minion_target(state: &GameState, caster: &Unit, unit: &Unit) -> bool {
         && !state.unit_protected_from_magic(unit)
 }
 
-/// A unit an ally can target: in the ally's region, visible to it and not protected from magic.
+/// A unit an ally can target: in the ally's region and visible to it.
+/// "An ally targets" isn't the spell targeting, so protection from magic doesn't matter.
 fn ally_target(state: &GameState, ally: &Unit, unit: &Unit) -> bool {
     unit.is_alive()
         && unit.id != ally.id
         && geometry::shares_region(state, at(ally), unit)
         && state.can_see_unit(ally, unit)
-        && !state.unit_protected_from_magic(unit)
 }
 
 fn share_location(state: &GameState, a: &Unit, b: &Unit) -> bool {
@@ -743,6 +743,7 @@ fn related(state: &GameState, controller: PlayerId, ally: &Unit, unit: &Unit, re
         Relation::WeakerMinion => {
             !unit.is_avatar
                 && ally_target(state, ally, unit)
+                && !state.unit_protected_from_magic(unit)
                 && state.unit_power(unit) < state.unit_power(ally)
                 && flight_distance(state, ally, at(ally), &locations(state, unit)).is_some()
         }
@@ -1037,9 +1038,7 @@ fn step_ops<const TRACE: bool, R: ScriptRegistry>(
                 else {
                     return Flow::Done;
                 };
-                if state.live_unit(run.ally).is_none()
-                    || state.live_unit(run.target).is_none_or(|u| state.unit_protected_from_magic(&u))
-                {
+                if state.live_unit(run.ally).is_none() || state.live_unit(run.target).is_none() {
                     return Flow::Done;
                 }
                 use crate::ecs::lifecycle::{ArtifactDestination, ArtifactOrder, remove_artifact_at};
