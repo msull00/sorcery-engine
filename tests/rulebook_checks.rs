@@ -1406,10 +1406,31 @@ fn cards_treat_controlled_rubble_as_a_site() {
     act(&mut state, 1, Action::EndTurn);
     assert!(state.sites[12].unwrap().flooded_at.is_some() && state.unit_index(soldier).is_none());
 
-    // Its controller keeps Rubble that something destroys.
+    // Destroyed Rubble is replaced by new Rubble, which nobody controls and which isn't flooded.
     let mut state = with("Raze");
     claimed(&mut state, 1, 2);
+    state.sites[2].as_mut().unwrap().flooded_at = Some(1);
     let target = put(&mut state, "Foot Soldier", 0, 2, Region::Surface);
+    let mut roots = state.clone();
     cast_with(&mut state, target);
-    assert!(state.site_owner_mask(1) & (1 << 2) != 0);
+    // Roots of Yggdrasil destroys all sites, Rubble included.
+    site(&mut roots, "Roots of Yggdrasil", 4);
+    let on_roots = put(&mut roots, "Foot Soldier", 0, 4, Region::Surface);
+    cast_with(&mut roots, on_roots);
+    for state in [state, roots] {
+        assert!(state.site_owner_mask(1) & (1 << 2) == 0);
+        let rubble = state.sites[2].unwrap();
+        assert!(rubble.card == card("Rubble") && rubble.is_rubble && rubble.flooded_at.is_none());
+    }
+
+    // Vindictive Nation answers an opponent who destroys its controller's Rubble.
+    for (controller, loss) in [(1, 7), (0, 0)] {
+        let mut state = with("Raze");
+        claimed(&mut state, controller, 2);
+        state.sites[7] = Some(Site::played(card("Vindictive Nation"), 1, 7));
+        let target = put(&mut state, "Foot Soldier", 0, 2, Region::Surface);
+        let life = state.avatar_of(0).unwrap().life;
+        cast_with(&mut state, target);
+        assert_eq!(state.avatar_of(0).unwrap().life, life - loss);
+    }
 }

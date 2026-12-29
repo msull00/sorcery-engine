@@ -1284,21 +1284,15 @@ pub(crate) fn take_site_as_rubble<const TRACE: bool>(
             return None;
         }
     }
-    if site.is_rubble_token() {
-        // Destroyed Rubble turns into more Rubble, with no card to transfer. Control of it stays.
-        // Control of Rubble that's sacrificed ends, and the new Rubble has no controller.
-        if site.is_rubble || sacrifice {
-            crate::sites::play::create_rubble(state, site.owner, sq);
-        }
-        return sacrifice.then_some((site.card, site.owner));
-    }
+    // Destroyed Rubble is replaced by new Rubble, so a flood on it and control of it are lost.
     let reactions = crate::sites::rules::vindictive_reactions(state, acting_player, bit(sq));
     if let Some((card,owner)) = site.foundation.and_then(|base|base.physical) { state.put_in_cemetery(owner, card); }
     crate::sites::play::create_rubble(state, site.owner, sq);
     crate::sites::rules::resolve_vindictive::<TRACE>(
         state, acting_player, &reactions, 7, HookKind::SiteDestroyed, trace,
     );
-    Some((site.physical_card(), site.owner))
+    // Destroyed Rubble has no card to move.
+    (sacrifice || !site.is_rubble_token()).then_some((site.physical_card(), site.owner))
 }
 
 pub(crate) fn destroy_site<const TRACE: bool>(
