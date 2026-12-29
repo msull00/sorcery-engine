@@ -15,6 +15,9 @@ pub(crate) struct CollectionAccess {
     /// Flame of the First Ones: sites (square, site entry stamp) where each flame has stopped.
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
     pub flame_stops: Vec<(u16, u8, u32)>,
+    /// Flames whose site moved during this action. Being carried with a site isn't moving (Codex, Site).
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
+    flames_carried_by_site: Vec<(u16, Loc)>,
     /// Ancient Thaw casts awaiting their minion's entry.
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
     pub thaw_casts: Vec<(CardId, Loc, PlayerId, bool)>,
@@ -36,6 +39,7 @@ impl CollectionAccess {
     #[allow(dead_code)]
     pub(crate) fn is_empty(&self) -> bool {
         self.flame_stops.is_empty()
+            && self.flames_carried_by_site.is_empty()
             && self.thaw_casts.is_empty()
             && self.collection_grant.is_none()
             && self.prompt.is_none()
@@ -150,10 +154,23 @@ pub(crate) fn flame_squares(state: &GameState) -> FlameSquares {
         .collect()
 }
 
+/// A Flame keeps the sites it has stopped at when they move, and riding along isn't a stop.
+pub(crate) fn on_sites_moved(state: &mut GameState, destinations: &[Option<u8>; crate::grid::NUM_SQUARES]) {
+    for (_, sq, _) in &mut state.collection_access.flame_stops {
+        *sq = destinations[usize::from(*sq)].unwrap_or(*sq);
+    }
+    let carried: Vec<_> = flame_squares(state).into_iter()
+        .filter(|(_, at, _)| destinations.contains(&Some(at.sq)))
+        .map(|(id, at, _)| (id, at))
+        .collect();
+    state.collection_access.flames_carried_by_site.extend(carried);
+}
+
 /// A loose move, pickup or detachment can change locations independently.
 /// Stops while attached to the same bearer go through
 /// `on_units_stopped`.
 pub(crate) fn after_action<const TRACE: bool>(state: &mut GameState, before: &FlameSquares, trace: &mut Vec<TraceHit>) {
+    let carried = std::mem::take(&mut state.collection_access.flames_carried_by_site);
     if before.is_empty() {
         return;
     }
@@ -163,6 +180,7 @@ pub(crate) fn after_action<const TRACE: bool>(state: &mut GameState, before: &Fl
             active_drains(state).any(|flame| {
                 flame.id == id && (bearer.is_none() || flame.carried_by != bearer)
                     && (flame.sq, flame.region) != (from.sq, from.region)
+                    && !carried.contains(&(id, Loc { sq: flame.sq, region: flame.region }))
             })
         })
         .map(|&(id, ..)| id)

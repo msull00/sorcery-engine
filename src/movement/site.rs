@@ -300,6 +300,7 @@ pub(crate) fn shift_occupants(
             state.artifacts[index].sq = to;
         }
     }
+    crate::catalog::collection_access::on_sites_moved(state, destinations);
     if oversized != 0 {
         crate::catalog::cage::release_separated(state, None);
     }

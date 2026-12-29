@@ -244,6 +244,25 @@ fn flame_of_the_first_ones_heals_and_drains_when_it_stops_at_a_new_site() {
     assert_eq!(avatar(&state, 1).life, 18);
 }
 
+// Codex, Site: what is carried along with a moving site doesn't count as moving.
+#[test]
+fn flame_of_the_first_ones_does_not_stop_when_its_site_moves() {
+    let mut state = realm_with_avatars("Sorcerer", "Sorcerer");
+    state.sites[6] = Some(Site::played(card("Landslide"), 0, 6));
+    let flame = put_artifact(&mut state, "Flame of the First Ones", 0, 7, None);
+    state.gain_mana(0, 5);
+    act(&mut state, 0, Action::SpringTrap { sq: 6, target_sq: Some(7), target_unit: None });
+    assert_eq!(state.sites[7].unwrap().physical_card(), card("Landslide"));
+    assert_eq!(state.artifacts.iter().find(|a| a.id == flame).unwrap().sq, 6, "it rides its site");
+    assert_eq!(avatar(&state, 1).life, 20);
+
+    // Carried off by a minion, it does stop at a new site.
+    let bearer = put(&mut state, "Foot Soldier", 0, 6);
+    state.artifacts.iter_mut().find(|a| a.id == flame).unwrap().carried_by = Some(bearer);
+    step(&mut state, bearer, 5);
+    assert_eq!(avatar(&state, 1).life, 19);
+}
+
 // ---------------------------------------------------------------------------
 // Toolbox and Silver Bullet
 // ---------------------------------------------------------------------------
