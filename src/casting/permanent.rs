@@ -301,10 +301,11 @@ pub(crate) fn caster_at_artifact(
 
 fn can_copy_cemetery_minion(state: &GameState, player: PlayerId) -> bool {
     state.cemetery_copy_used_turn[usize::from(player)] != Some(state.turn)
-        && state.avatar_of(player).is_some_and(|avatar| {
-            !avatar.is_disabled()
-                && !avatar.silenced
-                && crate::abilities_layer::has_rule(state, avatar, |card| card.recasts_banished_dead_minion())
+        && state.units.iter().any(|unit| {
+            unit.controller == player
+                && !unit.is_disabled()
+                && !unit.silenced
+                && crate::abilities_layer::has_rule(state, unit, |card| card.recasts_banished_dead_minion())
         })
 }
 

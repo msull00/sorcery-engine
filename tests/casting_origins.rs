@@ -269,6 +269,33 @@ fn deathspeaker_uses_one_cemetery_copy_and_keeps_the_original_banished() {
 }
 
 #[test]
+fn vivien_borrows_the_opposing_deathspeakers_copy() {
+    for (name, silenced, legal) in [("Vivien the Enchantress", false, true), ("Vivien the Enchantress", true, false), ("Bosk Troll", false, false)] {
+        let mut state = realm("Sorcerer");
+        let enemy = state.unit_index(state.players[1].avatar_unit_id).unwrap();
+        state.units[enemy].card = card("Deathspeaker");
+        let vivien = sorcery_engine::effects::summon_token_at(&mut state, name, 0, 3, Region::Surface).unwrap();
+        let slot = state.unit_index(vivien).unwrap();
+        state.units[slot].silenced = silenced;
+        let wizard = card("Apprentice Wizard");
+        state.players[1].cemetery.extend([wizard, wizard]);
+        state.players[0].spellbook.push(card("Toolbox"));
+        let cast = spell(
+            CastSource::BanishForCopy { owner: 1, index: 0 },
+            state.players[0].avatar_unit_id,
+            CastTarget::minion(surface(3)),
+        );
+        assert_eq!(offered(&state, cast), legal, "{name} {silenced}");
+        if legal {
+            apply(&mut state, 0, cast).unwrap();
+            assert_eq!(state.players[1].banished.as_slice(), &[wizard]);
+            assert_eq!(state.players[0].hand.as_slice(), &[card("Toolbox")]);
+            assert!(!offered(&state, cast), "once each turn");
+        }
+    }
+}
+
+#[test]
 fn deathspeaker_simulacrum_uses_the_selected_minions_genesis_before_banishment() {
     let mut state = realm("Deathspeaker");
     for sq in [0, 1] {

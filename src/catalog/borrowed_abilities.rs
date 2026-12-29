@@ -288,6 +288,13 @@ pub(crate) fn derived_grants(state: &GameState, unit: &Unit, out: &mut CardList)
     }
 }
 
+/// Cards whose Genesis `unit` has as it enters, besides its own. Avatars print none.
+pub(crate) fn entry_grants(state: &GameState, unit: &Unit) -> CardList {
+    let mut out = if is_vivien(unit) { crate::abilities_layer::granted(state, unit) } else { CardList::new() };
+    out.retain(|card| card.def().card_type == CardType::Minion && unit.inherited.is_none_or(|(_, own)| own != *card));
+    out
+}
+
 /// True when any derived rule could be in play.
 pub(crate) fn derives_any(state: &GameState) -> bool {
     !state.borrowed_abilities.busts.is_empty() || state.units.iter().any(is_vivien)

@@ -916,6 +916,31 @@ fn vivien_ignores_other_vivien_and_non_spellcasters_and_silence_turns_it_off() {
 }
 
 #[test]
+fn vivien_has_each_casters_genesis_as_she_enters() {
+    // (casters in the realm, spells drawn)
+    for (casters, drawn) in [
+        (&[][..], 0),
+        (&["Apprentice Wizard"][..], 1),
+        (&["Grandmaster Wizard"][..], 3),
+        (&["Grandmaster Wizard", "Apprentice Wizard"][..], 4),
+        (&["Mage Slayer"][..], 0),
+    ] {
+        let mut state = realm();
+        for (at, name) in casters.iter().enumerate() {
+            put(&mut state, name, at as u8, 11 + at as u8, Region::Surface);
+        }
+        state.players[0].spellbook.clear();
+        for _ in 0..6 {
+            state.players[0].spellbook.push(card("Zap!"));
+        }
+        state.players[0].hand.clear();
+        cast_minion(&mut state, 0, "Vivien the Enchantress", 7);
+        assert_eq!(state.players[0].hand.len(), drawn, "{casters:?}");
+        assert!(!state.has_pending_response(), "{casters:?}");
+    }
+}
+
+#[test]
 fn vivien_taps_to_play_or_draw_a_site_like_an_avatar() {
     let mut state = realm();
     let vivien = put(&mut state, "Vivien the Enchantress", 0, 1, Region::Surface);
