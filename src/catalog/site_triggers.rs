@@ -1600,6 +1600,24 @@ pub(crate) fn on_minion_entered_site(
         }
         _ => return false,
     };
+    ask_on_entry(state, prompt)
+}
+
+/// Shrike Orchard and Sold-out Cemetery still act when their entrant died before they could.
+pub(crate) fn act_without_entrant(state: &mut GameState, site: Site, entrant: u16) {
+    use crate::sites::rules::SiteTrigger;
+    let (player, sq) = (site.controller, site.sq);
+    let prompt = match site.card.site_trigger() {
+        Some(SiteTrigger::OnSummonKillNearbyEnemyBeast { .. }) => SitePrompt::ShrikeOrchard { player, sq },
+        Some(SiteTrigger::OnUndeadEntryPushAnotherOneStep) => SitePrompt::SoldOutPush { player, sq, entrant },
+        _ => return,
+    };
+    if site_active(state, &site) {
+        ask_on_entry(state, prompt);
+    }
+}
+
+fn ask_on_entry(state: &mut GameState, prompt: SitePrompt) -> bool {
     let Some(choice) = AccessPrompt::new_if(state, prompt, |actions| !actions.is_empty()) else {
         return false;
     };

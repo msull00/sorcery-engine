@@ -27,7 +27,11 @@ pub(crate) struct Pursuit {
     seen: Vec<(u16, u16)>,
     routes: Vec<MovePath>,
     interrupted: Option<Path>,
+    /// An entry whose later triggers wait for the hunt to end.
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    entries: Option<Box<crate::summon::EntryBatch>>,
 }
+
 /// Whether `u` hunts `target` when it enters `body`, a body of water.
 fn hunts(s: &GameState, u: &crate::state::Unit, target: u16, body: u32) -> bool {
     let Some(crate::generated_rule_permissions::WaterPursuit::FightOnArrival { enemies_only }) = u.card.water_pursuit() else {
@@ -95,6 +99,16 @@ pub(crate) fn waiting(s: &GameState) -> bool {
 pub(crate) fn interrupt(s: &mut GameState, path: Path) {
     s.pursuit.as_mut().unwrap().interrupted = Some(path)
 }
+/// Hold the rest of an entry until every hunter it woke has fought.
+pub(crate) fn hold_entries(s: &mut GameState, batch: crate::summon::EntryBatch) {
+    let pursuit = s.pursuit.as_mut().expect("a waiting pursuit");
+    debug_assert!(pursuit.entries.is_none());
+    pursuit.entries = Some(Box::new(batch));
+}
+/// Whether a hunt has just been set off that an entry can wait for.
+pub(crate) fn interrupts_entry(s: &GameState) -> bool {
+    s.death_flow.is_none() && s.pursuit.as_ref().is_some_and(|b| b.entries.is_none() && !b.pending.is_empty())
+}
 pub(crate) fn player(s: &GameState) -> Option<PlayerId> {
     let b = s.pursuit.as_ref()?;
     (!b.routes.is_empty()).then(|| b.pending[0].player)
@@ -151,13 +165,41 @@ pub(crate) fn fight<const TRACE: bool, R: ScriptRegistry>(
         crate::combat::fight_moved_unit::<TRACE, R>(s, u, t.target, t.at, r, tr);
     }
 }
+pub(crate) fn holds_entries(s: &GameState) -> bool {
+    s.pursuit.as_ref().is_some_and(|b| b.entries.is_some())
+}
+/// Finish an entry that a hunt holds, before the effects that follow an action.
+pub(crate) fn resume_entries<const TRACE: bool, R: ScriptRegistry>(
+    s: &mut GameState,
+    r: &R,
+    tr: &mut Vec<TraceHit>,
+) {
+    run::<TRACE, R>(s, true, r, tr);
+}
 pub(crate) fn resume<const TRACE: bool, R: ScriptRegistry>(
     s: &mut GameState,
     r: &R,
     tr: &mut Vec<TraceHit>,
 ) {
-    while s.pursuit.is_some() && s.phase != Phase::Over && !s.has_pending_response() {
+    run::<TRACE, R>(s, false, r, tr);
+}
+fn run<const TRACE: bool, R: ScriptRegistry>(
+    s: &mut GameState,
+    entries_only: bool,
+    r: &R,
+    tr: &mut Vec<TraceHit>,
+) {
+    while s.pursuit.as_ref().is_some_and(|b| !entries_only || b.entries.is_some()) && s.phase != Phase::Over && !s.has_pending_response() {
         let Some(t) = s.pursuit.as_ref().unwrap().pending.front().copied() else {
+            // The entry interrupted any move, so it finishes first.
+            if let Some(batch) = s.pursuit.as_mut().unwrap().entries.take() {
+                if s.pursuit.as_ref().unwrap().interrupted.is_none() {
+                    s.pursuit = None;
+                }
+                crate::engine::check_state_based_with::<TRACE, R>(s, r, tr);
+                batch.resume::<TRACE, R>(s, r, tr);
+                continue;
+            }
             match s.pursuit.take().unwrap().interrupted {
                 Some(Path::Attack(m)) => m.resume::<TRACE, R>(s, r, tr),
                 Some(Path::Defend(d)) => d.resume::<TRACE, R>(s, r, tr),

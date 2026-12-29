@@ -1072,7 +1072,7 @@ mod tests {
                 let entry = if token { entry.as_copied_token() } else { entry };
                 let Spawned::Aura(id) = entry.commit(&mut world) else { unreachable!() };
                 world.aura_turn_counters.push((id.into(), 1));
-                crate::catalog::site_modifiers::on_minion_entered_site(&mut world, unit, 3, true);
+                crate::catalog::site_modifiers::on_minion_entered_site(&mut world, unit, 3, true, crate::movement::Acting::Everyone);
                 assert!(world.auras.is_empty(), "{name}");
                 assert!(world.players[0].hand.is_empty());
                 let expected = (!token).then_some(original.unwrap_or(card));

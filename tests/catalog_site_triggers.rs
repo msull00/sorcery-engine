@@ -649,6 +649,9 @@ fn activated_and_triggered_sites_dock_rapids_heights_fae_shrike_soldout_troll() 
             region: Region::Surface,
         },
     );
+    // The Wizard's Genesis triggers too, so their controller orders the 2 (Codex, Simultaneous Triggers).
+    let wizard = state.units.iter().find(|u| u.card == card("Apprentice Wizard")).unwrap().id;
+    act(&mut state, &registry, 0, Action::OrderSummonSite { unit_id: wizard, sq: 2, granted: false });
     act(&mut state, &registry, 0, Action::ChooseEntity { entity_id: Some(beast) });
     assert!(state.unit_index(beast).is_none());
 

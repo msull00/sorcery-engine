@@ -428,19 +428,27 @@ fn dark_alley_hides_the_summoner_and_not_the_tokens_its_genesis_makes() {
     }
 }
 
-// The Den kills the first minion to enter and leaves. The Skeleton's entry interrupts the
-// Necromancer's Genesis, so the Skeleton dies and the Necromancer lives.
+// The Den kills the first minion to enter and leaves. Its owner orders it with the Necromancer's
+// Genesis. If the Genesis comes first, the Skeleton's entry interrupts it and the Skeleton dies.
 #[test]
 fn old_mortimers_den_kills_the_token_that_interrupts_its_summoner() {
-    let mut state = realm();
-    all_elements(&mut state);
-    site(&mut state, "Old Mortimer's Den", 1);
-    state.players[0].hand = vec![card("Novice Necromancer")];
-    act(&mut state, 0, Action::CastMinion { hand_idx: 0, sq: 1, region: Region::Surface });
-    assert!(state.units.iter().any(|u| u.card == card("Novice Necromancer")));
-    assert!(!state.units.iter().any(|u| u.card == card("Skeleton")));
-    assert!(state.sites[1].unwrap().is_rubble);
-    assert_eq!(state.players[0].hand, [card("Old Mortimer's Den")]);
+    let mut start = realm();
+    all_elements(&mut start);
+    site(&mut start, "Old Mortimer's Den", 1);
+    start.players[0].hand = vec![card("Novice Necromancer")];
+    act(&mut start, 0, Action::CastMinion { hand_idx: 0, sq: 1, region: Region::Surface });
+    let has = |state: &GameState, name| state.units.iter().any(|u| u.card == card(name));
+    for genesis_first in [true, false] {
+        let mut state = start.clone();
+        let order = actions(&state, 0).into_iter()
+            .find(|a| matches!(a, Action::OrderGenesis { .. }) == genesis_first).unwrap();
+        act(&mut state, 0, order);
+        settle_entry(&mut state);
+        assert_eq!(has(&state, "Novice Necromancer"), genesis_first);
+        assert!(!has(&state, "Skeleton"));
+        assert!(state.sites[1].unwrap().is_rubble);
+        assert_eq!(state.players[0].hand, [card("Old Mortimer's Den")]);
+    }
 }
 
 // A Guardian Angel's Genesis can fly her out of the Alley, but she entered it first.
@@ -849,4 +857,206 @@ fn cards_that_watch_for_an_entry_still_act_beside_a_dark_alley() {
     settle_entry(&mut state);
     assert_eq!(state.players[0].hand, [card("Mariner's Curse")]);
     assert!(!state.units.iter().any(|u| u.card == card("Skeleton") && u.sq == 6 && u.region == Region::Surface));
+}
+
+// Codex, Simultaneous Triggers and Source is No Longer in the Realm: the other player's trigger comes
+// first, and a Genesis whose minion has died is ignored. The first case is the Codex's own example, without its Bottomless Pit.
+#[test]
+fn an_opponents_trigger_comes_before_the_genesis() {
+    // Player 0 casts Apprentice Wizard into water under player 1's Mariner's Curse.
+    let mut state = realm();
+    all_elements(&mut state);
+    site(&mut state, "Pond", 1);
+    state.active_player = 1;
+    for sq in [16, 17, 18] {
+        state.sites[sq] = Some(Site::played(card("Pond"), 1, sq as u8));
+    }
+    state.gain_mana(1, 20);
+    state.players[1].hand = vec![card("Mariner's Curse")];
+    let curse = actions(&state, 1).into_iter().find(|a| matches!(a, Action::CastAura { anchor_sq: 1, .. })).expect("the Curse");
+    act(&mut state, 1, curse);
+    state.active_player = 0;
+    state.gain_mana(0, 20);
+    state.players[0].hand = vec![card("Apprentice Wizard")];
+    state.players[0].spellbook.push(card("Foot Soldier"));
+    act(&mut state, 0, Action::CastMinion { hand_idx: 0, sq: 1, region: Region::Surface });
+    settle_entry(&mut state);
+    assert_eq!(state.players[1].hand, [card("Mariner's Curse")]);
+    assert_eq!(state.players[0].cemetery.as_slice(), [card("Apprentice Wizard")]);
+    assert!(state.players[0].hand.is_empty(), "no draw");
+
+    // An opponent's Giant Shark, 1 step away and then with 2 routes to choose from.
+    for ponds in [&[1, 2][..], &[1, 2, 6, 7]] {
+        let mut state = realm();
+        all_elements(&mut state);
+        for &sq in ponds {
+            site(&mut state, "Pond", sq);
+        }
+        let shark = put(&mut state, "Giant Shark", 1, *ponds.last().unwrap(), Region::Surface);
+        state.players[0].hand = vec![card("Apprentice Wizard")];
+        state.players[0].spellbook.push(card("Foot Soldier"));
+        act(&mut state, 0, Action::CastMinion { hand_idx: 0, sq: 1, region: Region::Surface });
+        assert_eq!(state.action_player() == 1, ponds.len() > 2, "the Shark's owner picks a route");
+        settle_entry(&mut state);
+        assert_eq!(unit(&state, shark).sq, 1);
+        assert_eq!(state.players[0].cemetery.as_slice(), [card("Apprentice Wizard")]);
+        assert!(state.players[0].hand.is_empty(), "no draw");
+        assert_eq!(state.action_player(), 0);
+        assert!(actions(&state, 0).contains(&Action::EndTurn));
+    }
+
+    // It also fights before the active player's Old Mortimer's Den acts.
+    let mut state = realm();
+    for sq in [0, 1] {
+        site(&mut state, "Pond", sq);
+    }
+    site(&mut state, "Old Mortimer's Den", 2);
+    let shark = put(&mut state, "Giant Shark", 1, 0, Region::Surface);
+    state.players[0].hand = vec![card("Mountain Giant")];
+    act(&mut state, 0, Action::CastMinion { hand_idx: 0, sq: 1, region: Region::Surface });
+    settle_entry(&mut state);
+    assert!(state.unit_index(shark).is_none(), "the Giant struck it");
+    assert!(!state.units.iter().any(|u| u.card == card("Mountain Giant")));
+}
+
+/// Player 1's Mariner's Curse on every square of the 2 by 2 block whose anchor is `anchor_sq`.
+fn enemy_curse(state: &mut GameState, anchor_sq: u8) {
+    state.active_player = 1;
+    for sq in [16, 17, 18] {
+        state.sites[sq] = Some(Site::played(card("Pond"), 1, sq as u8));
+    }
+    state.gain_mana(1, 20);
+    state.players[1].hand = vec![card("Mariner's Curse")];
+    act(state, 1, Action::CastAura { hand_idx: 0, anchor_sq });
+    state.active_player = 0;
+}
+
+// Rulebook, page 31, and Codex, Source is No Longer in the Realm: only an event's own source can cancel it.
+// The entrant drowns first, and the site it entered still acts.
+#[test]
+fn a_site_still_acts_when_an_opponents_card_killed_the_entrant() {
+    for name in ["Old Mortimer's Den", "Shrike Orchard", "Sold-out Cemetery"] {
+        let mut state = realm();
+        all_elements(&mut state);
+        site(&mut state, name, 1);
+        state.gain_mana(0, 20);
+        state.players[0].hand = vec![card("Flood")];
+        act(&mut state, 0, Action::CastAura { hand_idx: 0, anchor_sq: 1 });
+        enemy_curse(&mut state, 1);
+        let ghoul = put(&mut state, "Ghoul", 0, 1, Region::Surface);
+        let beast = put(&mut state, "Frog (Red)", 1, 2, Region::Surface);
+        state.gain_mana(0, 20);
+        state.players[0].hand = vec![card("Ghoul")];
+        act(&mut state, 0, Action::CastMinion { hand_idx: 0, sq: 1, region: Region::Surface });
+        assert_eq!(state.players[1].hand, [card("Mariner's Curse")]);
+        assert_eq!(state.players[0].cemetery.as_slice(), [card("Ghoul")], "{name}");
+        let offers = actions(&state, 0);
+        match name {
+            "Shrike Orchard" => assert_eq!(offers, [Action::ChooseEntity { entity_id: Some(beast) }]),
+            "Sold-out Cemetery" =>
+                assert!(offers.iter().all(|a| matches!(a, Action::ChooseUnitStep { unit_id, .. } if *unit_id == ghoul)), "{offers:?}"),
+            _ => {
+                assert!(state.sites[1].unwrap().is_rubble);
+                assert_eq!(state.players[0].hand, [card(name)]);
+            }
+        }
+    }
+}
+
+// Codex, New Events Interrupt The Storyline: a Shark's fight interrupts an entry, and the entry's own
+// remaining events follow in the same action.
+#[test]
+fn a_shark_that_interrupts_an_entry_loses_nothing_that_follows() {
+    // Loot Goblin survives behind a Ward, and still finds its treasure.
+    let mut state = realm();
+    all_elements(&mut state);
+    for sq in [1, 2, 6, 7] {
+        site(&mut state, "Pond", sq);
+    }
+    put(&mut state, "Giant Shark", 1, 7, Region::Surface);
+    state.players[0].hand = vec![card("Loot Goblin")];
+    act(&mut state, 0, Action::CastMinion { hand_idx: 0, sq: 1, region: Region::Surface });
+    let goblin = state.units.iter().find(|u| u.card == card("Loot Goblin")).unwrap().id;
+    unit_mut(&mut state, goblin).ward = true;
+    settle_entry(&mut state);
+    assert!(actions(&state, 1).iter().any(|a| matches!(a, Action::ChooseSquare { sq: Some(_) })), "places the treasure");
+
+    // Army of the Dead leaves a Skeleton behind and goes on to attack.
+    let mut state = realm();
+    for sq in [0, 1, 2] {
+        site(&mut state, "Pond", sq);
+    }
+    put(&mut state, "Giant Shark", 1, 0, Region::Surface);
+    let army = put(&mut state, "Army of the Dead", 0, 1, Region::Surface);
+    let boars = put(&mut state, "Wild Boars", 1, 2, Region::Surface);
+    act(&mut state, 0, Action::MoveUnit { unit_id: army, dest: surface(2) });
+    for _ in 0..10 {
+        let player = state.action_player();
+        let offers = actions(&state, player);
+        if let Some(attack) = offers.iter().find(|a| matches!(a, Action::ChooseMoveAttack { target: Some(AttackTarget::Unit(id)), .. } if *id == boars)) {
+            act(&mut state, player, *attack);
+            break;
+        }
+        let next = offers.into_iter().find(|a| matches!(a,
+            Action::OrderSummonSite { .. } | Action::Pursue { .. })).expect("an order or the attack");
+        act(&mut state, player, next);
+    }
+    assert!(state.unit_index(boars).is_none(), "the Army attacked them");
+
+    // It taps to move near a False Idol, and 2 Sharks with a choice of routes kill it. The opponent still draws.
+    let mut state = realm();
+    for sq in [1, 2, 6, 7] {
+        site(&mut state, "Pond", sq);
+    }
+    for _ in 0..2 {
+        put(&mut state, "Giant Shark", 1, 7, Region::Surface);
+    }
+    let army = put(&mut state, "Army of the Dead", 0, 2, Region::Surface);
+    conjure_artifact_for(&mut state, "False Idol", 0, 2, Region::Surface, Some(army));
+    state.players[1].spellbook.push(card("Foot Soldier"));
+    // The engine compares the board after each action, so 1 has to come first.
+    let soldier = put(&mut state, "Foot Soldier", 0, 4, Region::Surface);
+    act(&mut state, 0, Action::MoveUnit { unit_id: soldier, dest: surface(9) });
+    act(&mut state, 0, Action::MoveUnit { unit_id: army, dest: surface(1) });
+    assert!(actions(&state, 1).iter().any(|a| matches!(a, Action::Pursue { .. })));
+    for _ in 0..10 {
+        let player = state.action_player();
+        let Some(next) = actions(&state, player).into_iter().find(|a| matches!(a,
+            Action::OrderSummonSite { .. } | Action::Pursue { .. })) else { break };
+        act(&mut state, player, next);
+    }
+    assert!(state.unit_index(army).is_none());
+    assert_eq!(state.players[1].hand, [card("Foot Soldier")]);
+}
+
+// Shackled Demon is "Disabled until an adjacent Spellcaster taps to release him", which is no Genesis.
+// A disabled minion doesn't strike, so a Shark that fights him as he enters takes no damage.
+#[test]
+fn shackled_demon_is_disabled_before_a_shark_fights_him() {
+    let mut state = realm();
+    all_elements(&mut state);
+    for sq in [1, 2] {
+        site(&mut state, "Pond", sq);
+    }
+    let shark = put(&mut state, "Giant Shark", 1, 2, Region::Surface);
+    state.gain_mana(0, 20);
+    state.players[0].hand = vec![card("Shackled Demon")];
+    act(&mut state, 0, Action::CastMinion { hand_idx: 0, sq: 1, region: Region::Surface });
+    assert_eq!((unit(&state, shark).sq, unit(&state, shark).damage), (1, 0));
+    assert_eq!(state.players[0].cemetery.as_slice(), [card("Shackled Demon")]);
+
+    // 1 tap by an adjacent Spellcaster still releases him.
+    let mut state = realm();
+    all_elements(&mut state);
+    let wizard = put(&mut state, "Apprentice Wizard", 0, 6, Region::Surface);
+    state.gain_mana(0, 20);
+    state.players[0].hand = vec![card("Shackled Demon")];
+    act(&mut state, 0, Action::CastMinion { hand_idx: 0, sq: 1, region: Region::Surface });
+    let demon = state.units.iter().find(|u| u.card == card("Shackled Demon")).unwrap().id;
+    assert!(unit(&state, demon).is_disabled());
+    let release = actions(&state, 0).into_iter()
+        .find(|a| matches!(a, Action::ActivateAbility { source_id, .. } if *source_id == wizard)).unwrap();
+    act(&mut state, 0, release);
+    assert!(!unit(&state, demon).is_disabled());
+    assert!(!actions(&state, 0).iter().any(|a| matches!(a, Action::ActivateAbility { source_id, .. } if *source_id == wizard)));
 }

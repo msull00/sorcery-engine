@@ -1222,7 +1222,9 @@ fn bind_evil(state: &mut GameState, ctx: EffectCtx) {
 pub(crate) fn bind_until_released(state: &mut GameState, id: u16) {
     if let Some(index) = state.unit_index(id) {
         state.units[index].disabled = true;
-        state.zone_choices.bound.push(id);
+        if !state.zone_choices.bound.contains(&id) {
+            state.zone_choices.bound.push(id);
+        }
         state.refresh_ongoing_effects();
     }
 }

@@ -283,6 +283,18 @@ pub(crate) struct SiteVisit {
     to: Loc,
     final_step: bool,
     lone: Option<u16>,
+    acting: Acting,
+}
+
+/// Which cards act on a visit. The players' triggers can come at different points of the storyline.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+pub(crate) enum Acting {
+    Everyone,
+    /// The site itself.
+    Site,
+    /// The other cards that watch for an entry, such as Giant Shark and the auras on the site.
+    Watchers,
 }
 
 impl SiteVisit {
@@ -293,7 +305,12 @@ impl SiteVisit {
             to,
             final_step: false,
             lone: lone.then_some(id),
+            acting: Acting::Everyone,
         }
+    }
+
+    pub(crate) fn only(self, acting: Acting) -> Self {
+        Self { acting, ..self }
     }
 }
 
@@ -306,11 +323,13 @@ pub(crate) fn fire_printed_site_movement<const TRACE: bool, R: ScriptRegistry>(
         to,
         final_step,
         lone,
+        acting,
     }: SiteVisit,
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) -> PrintedSiteMovement {
-    if site.sq == to.sq && from.is_none_or(|f| f.sq != to.sq) {
+    let (site_acts, watchers_act) = (acting != Acting::Watchers, acting != Acting::Site);
+    if watchers_act && site.sq == to.sq && from.is_none_or(|f| f.sq != to.sq) {
         pursuit::enter(state, id, to);
     }
     if state.phase == Phase::Over
@@ -321,13 +340,13 @@ pub(crate) fn fire_printed_site_movement<const TRACE: bool, R: ScriptRegistry>(
     // Leaving a site is not entering it.
     let departing = from.is_some_and(|from| from.sq == site.sq) && to.sq != site.sq;
     let modifiers_changed = !departing
-        && crate::catalog::site_modifiers::on_minion_entered_site(state, id, site.sq, from.is_none());
-    let sites_changed = !departing
+        && crate::catalog::site_modifiers::on_minion_entered_site(state, id, site.sq, from.is_none(), acting);
+    let sites_changed = !departing && site_acts
         && crate::catalog::site_triggers::on_minion_entered_site(state, id, site.sq, from.is_none(), lone);
-    let identity_changed = !departing && crate::catalog::identity_control::on_minion_entered_site(state, id, site, from);
-    let flights_changed = !departing && crate::catalog::minion_flights::on_minion_entered_site(state, id, from, to);
+    let identity_changed = !departing && watchers_act && crate::catalog::identity_control::on_minion_entered_site(state, id, site, from);
+    let flights_changed = !departing && watchers_act && crate::catalog::minion_flights::on_minion_entered_site(state, id, from, to);
     let changed = modifiers_changed || sites_changed || identity_changed || flights_changed;
-    if state.phase == Phase::Over || state.unit_index(id).is_none() || state.site_is_silenced(site.sq) {
+    if state.phase == Phase::Over || !site_acts || state.unit_index(id).is_none() || state.site_is_silenced(site.sq) {
         return if changed { PrintedSiteMovement::Immediate } else { PrintedSiteMovement::None };
     }
     if let Some(hook) = registry.site_movement(site.card) {
@@ -1198,6 +1217,7 @@ impl RelocationHooks {
                         to,
                         final_step,
                         lone,
+                        acting: Acting::Everyone,
                     },
                     registry,
                     trace,

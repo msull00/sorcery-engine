@@ -5,7 +5,7 @@ use crate::ecs::{geometry, site_genesis::Occurrence};
 use crate::effects::{ScriptRegistry, TraceHit};
 use crate::engine::Action;
 use crate::grid::{Loc, Region};
-use crate::movement::PrintedSiteMovement;
+use crate::movement::{Acting, PrintedSiteMovement};
 use crate::state::{GameState, PlayerId, Unit};
 use crate::turn::order::TriggerOrder;
 
@@ -13,7 +13,7 @@ use crate::turn::order::TriggerOrder;
 #[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
 pub(crate) enum Trigger {
     Genesis { unit_id: u16, card: CardId },
-    Site { unit_id: u16, source: Occurrence, region: Region, granted: Option<i16> },
+    Site { unit_id: u16, source: Occurrence, region: Region, granted: Option<i16>, acting: Acting },
 }
 
 impl Trigger {
@@ -38,11 +38,22 @@ impl Trigger {
                 }
                 false
             }
-            Self::Site { unit_id, source, region, granted } => {
+            Self::Site { unit_id, source, region, granted, acting } => {
                 let Some(site) = source.find(state).filter(|site| !site.is_rubble) else { return false };
-                let Some(index) = state.unit_index(unit_id) else { return false };
+                let Some(index) = state.unit_index(unit_id) else {
+                    // Only its source's departure cancels an event. The entrant's death doesn't.
+                    if granted.is_none() && acting != Acting::Watchers && !state.site_is_silenced(site.sq) {
+                        crate::catalog::site_modifiers::act_without_entrant(state, site);
+                        crate::catalog::site_triggers::act_without_entrant(state, site, unit_id);
+                    }
+                    return false;
+                };
                 let to = Loc { sq: site.sq, region };
                 if !geometry::occupies(state, &state.units[index], to) {
+                    // An earlier event moved it on. It was still the first to enter a Dark Alley.
+                    if state.site_modifiers.dark_alley_first.contains(&(to.sq, unit_id)) {
+                        crate::catalog::site_modifiers::hide_first_entrant(state, unit_id, to.sq);
+                    }
                     return false;
                 }
                 if let Some(damage) = granted {
@@ -52,7 +63,7 @@ impl Trigger {
                 crate::movement::fire_printed_site_movement::<TRACE, R>(
                     state,
                     site,
-                    crate::movement::SiteVisit::entry(unit_id, to, true),
+                    crate::movement::SiteVisit::entry(unit_id, to, true).only(acting),
                     registry,
                     trace,
                 ) == PrintedSiteMovement::Damage
@@ -105,45 +116,52 @@ pub(crate) fn grouped_moves(state: &GameState, moves: &crate::movement::ForcedMo
     }))
 }
 
-/// The player whose card answers `unit` entering `site`, when no site ability of its own opens the window:
-/// a Giant Shark, Peace Offering, an aura on the site, or a site that asks its controller something.
-fn answers_entry(state: &GameState, site: crate::state::Site, unit: &Unit, at: Loc) -> Option<PlayerId> {
+/// The player whose card, other than the site itself, watches `unit` enter `site`:
+/// a Giant Shark, Peace Offering or an aura on the site.
+fn watcher(state: &GameState, site: crate::state::Site, unit: &Unit, at: Loc) -> Option<PlayerId> {
     use crate::generated_cards::{SPIRIT_MINION_TYPE, UNDEAD_MINION_TYPE};
     use crate::generated_rule_permissions::{ChangeControl::MayGiveToHostForNextTurnTruce, TerrainRule};
-    use crate::sites::rules::SiteTrigger;
     if let Some(player) = crate::movement::pursuit::hunter(state, unit.id, at) {
         return Some(player);
     }
     if unit.is_avatar || state.unit_ignores_site_abilities(unit) {
         return None;
     }
-    if matches!(unit.card.change_control(), Some(MayGiveToHostForNextTurnTruce { .. })) && unit.controller != site.controller {
+    if matches!(unit.card.change_control(), Some(MayGiveToHostForNextTurnTruce { .. }))
+        && unit.controller != site.controller
+        && !unit.silenced
+        && !unit.is_disabled()
+    {
         return Some(unit.controller);
     }
-    let is = |types| state.belongs_to(unit, types);
-    if let Some(aura) = state.auras.iter().find(|aura| {
+    state.auras.iter().find(|aura| {
         aura.sq_mask & crate::grid::bit(at.sq) != 0
             && !crate::ecs::forms::aura_is_silenced(state, aura)
             && match aura.card.terrain_rule() {
                 Some(TerrainRule::SummonSpiritWithChargeAndReturn) =>
-                    is(SPIRIT_MINION_TYPE) && crate::ecs::forms::aura_controller(state, aura) == unit.controller,
+                    state.belongs_to(unit, SPIRIT_MINION_TYPE)
+                        && crate::ecs::forms::aura_controller(state, aura) == unit.controller,
                 Some(TerrainRule::SubmergeOnWaterEntryAndReturn) => state.terrain_masks().water & crate::grid::bit(at.sq) != 0,
-                Some(TerrainRule::BurrowSpiritOrUndeadOnLand) => is(SPIRIT_MINION_TYPE | UNDEAD_MINION_TYPE),
+                Some(TerrainRule::BurrowSpiritOrUndeadOnLand) =>
+                    at.region == crate::grid::Region::Surface && state.belongs_to(unit, SPIRIT_MINION_TYPE | UNDEAD_MINION_TYPE),
                 _ => false,
             }
-    }) {
-        return Some(crate::ecs::forms::aura_controller(state, aura));
-    }
-    let asks = !state.site_is_silenced(site.sq) && match site.card.site_trigger() {
-        Some(SiteTrigger::OnSummonKillNearbyEnemyBeast { .. }) => unit.controller == site.controller,
-        Some(SiteTrigger::OnUndeadEntryPushAnotherOneStep) => is(UNDEAD_MINION_TYPE),
-        _ => false,
-    };
-    asks.then_some(site.controller)
+    }).map(|aura| crate::ecs::forms::aura_controller(state, aura))
 }
 
-/// Build one trigger window for the entry. Keep the established entry path
-/// when its sequential callbacks cannot change a competing site's trigger.
+/// Whether `site` asks its controller something when `unit` enters.
+fn asks(state: &GameState, site: crate::state::Site, unit: &Unit) -> bool {
+    use crate::sites::rules::SiteTrigger;
+    !unit.is_avatar && match site.card.site_trigger() {
+        Some(SiteTrigger::OnSummonKillNearbyEnemyBeast { .. }) => unit.controller == site.controller,
+        Some(SiteTrigger::OnUndeadEntryPushAnotherOneStep) =>
+            state.belongs_to(unit, crate::generated_cards::UNDEAD_MINION_TYPE),
+        _ => false,
+    }
+}
+
+/// Build one trigger window for the entry, unless only 1 thing happens and the
+/// ordinary entry path handles it.
 pub(crate) fn capture<R: ScriptRegistry>(
     state: &GameState, units: &[u16], registry: &R,
 ) -> (Option<Orders>, u32) {
@@ -166,26 +184,19 @@ pub(crate) fn capture<R: ScriptRegistry>(
                 continue;
             };
             let source = site.into();
-            // The window replaces the entry path, which would have told the anchor's site.
-            let answer = (at.sq == unit.sq).then(|| answers_entry(state, site, unit, at)).flatten();
-            if state.unit_ignores_site_abilities(unit) || state.site_is_silenced(site.sq) {
-                if let Some(player) = answer {
-                    orders[usize::from(player)].push(Trigger::Site { unit_id, source, region: at.region, granted: None });
-                    count += 1;
-                }
-                if state.unit_ignores_site_abilities(unit) {
-                    continue;
-                }
-            }
-            let order = &mut orders[usize::from(site.controller)];
-            if let Some(damage) = crate::catalog::druid::site_entry_damage(state, site, unit_id, None, at) {
-                order.push(Trigger::Site { unit_id, source, region: at.region, granted: Some(damage) });
+            // The entry path visits only a unit's anchor, and so do the cards that watch for it.
+            let watcher = (at.sq == unit.sq).then(|| watcher(state, site, unit, at)).flatten();
+            let ignores_sites = state.unit_ignores_site_abilities(unit);
+            let mut push = |player: PlayerId, granted, acting| {
+                orders[usize::from(player)].push(Trigger::Site { unit_id, source, region: at.region, granted, acting });
                 count += 1;
-                site_trigger = true;
+            };
+            if !ignores_sites
+                && let Some(damage) = crate::catalog::druid::site_entry_damage(state, site, unit_id, None, at)
+            {
+                push(site.controller, Some(damage), Acting::Site);
                 needs_site_settlement = true;
-            }
-            if state.site_is_silenced(site.sq) {
-                continue;
+                site_trigger = true;
             }
             let damage = registry.site_movement_damage(site.card)
                 .is_some_and(|damage| damage(state, site, unit_id, None, at).is_some());
@@ -197,20 +208,24 @@ pub(crate) fn capture<R: ScriptRegistry>(
             )
                 && site.controller != unit.controller
                 && (grouped | state.site_triggers.troll_bridge_triggered_turn) & crate::grid::bit(at.sq) == 0;
-            if damage || immediate || lone {
-                order.push(Trigger::Site { unit_id, source, region: at.region, granted: None });
-                count += 1;
-                site_trigger = true;
-                needs_site_settlement |= damage;
-            } else if crate::catalog::site_modifiers::acts_on_entry(site, unit) {
-                // These act in their turn, but need no window of their own unless the entry path,
-                // which visits only an anchor, would miss them.
-                order.push(Trigger::Site { unit_id, source, region: at.region, granted: None });
-                count += 1;
-                site_trigger |= at.sq != unit.sq;
-            } else if let Some(player) = answer {
-                orders[usize::from(player)].push(Trigger::Site { unit_id, source, region: at.region, granted: None });
-                count += 1;
+            let site_acts = !ignores_sites && !state.site_is_silenced(site.sq)
+                && (damage || immediate || lone
+                    || crate::catalog::site_modifiers::acts_on_entry(site, unit)
+                    || (at.sq == unit.sq && asks(state, site, unit)));
+            needs_site_settlement |= site_acts && damage;
+            // Its place among the other triggers can't change whom a Dark Alley hides.
+            let hides = matches!(site.card.site_modifier(), Some(crate::sites::rules::SiteModifier::FirstEntryStealth));
+            site_trigger |= watcher.is_some() || (site_acts && !(hides && at.sq == unit.sq));
+            match watcher {
+                // 1 player's cards act together. The players' cards act in turn.
+                Some(player) if !site_acts => push(player, None, Acting::Watchers),
+                Some(player) if player == site.controller => push(player, None, Acting::Everyone),
+                Some(player) => {
+                    push(player, None, Acting::Watchers);
+                    push(site.controller, None, Acting::Site);
+                }
+                None if site_acts => push(site.controller, None, Acting::Everyone),
+                None => {}
             }
         }
     }

@@ -577,6 +577,22 @@ pub(crate) fn acts_on_entry(site: Site, unit: &Unit) -> bool {
     !unit.is_avatar && matches!(site.card.site_modifier(), Some(FirstEntryStealth | KillEntryAndBounceAsRubble))
 }
 
+/// Old Mortimer's Den goes back to hand, leaving Rubble behind.
+fn return_as_rubble(state: &mut GameState, site: Site) {
+    if let Some((card, owner)) = take_site_as_rubble::<false>(state, site.sq, site.controller, false, &mut Vec::new()) {
+        state.players[usize::from(owner)].hand.push(card);
+    }
+}
+
+/// Old Mortimer's Den still returns when its entrant died before it could act.
+pub(crate) fn act_without_entrant(state: &mut GameState, site: Site) {
+    if site_active(state, &site)
+        && matches!(site.card.site_modifier(), Some(crate::sites::rules::SiteModifier::KillEntryAndBounceAsRubble))
+    {
+        return_as_rubble(state, site);
+    }
+}
+
 /// Dark Alley: remember who came to these squares first, before an event on the way brings anyone else.
 pub(crate) fn note_first_entrants(state: &mut GameState, entrants: impl IntoIterator<Item = (u16, u32)>) {
     let mut first = Vec::new();
@@ -614,6 +630,7 @@ pub(crate) fn on_minion_entered_site(
     unit_id: u16,
     sq: u8,
     was_summoned: bool,
+    acting: crate::movement::Acting,
 ) -> bool {
     let Some(u_idx) = state.unit_index(unit_id) else {
         return false;
@@ -624,7 +641,8 @@ pub(crate) fn on_minion_entered_site(
     let square = bit(sq);
     let mut changed = false;
 
-    if let Some(site) = state.sites[usize::from(sq)].filter(|s| site_active(state, s))
+    if acting != crate::movement::Acting::Watchers
+        && let Some(site) = state.sites[usize::from(sq)].filter(|s| site_active(state, s))
         && !state.unit_ignores_site_abilities(&state.units[u_idx])
     {
         match site.card.site_modifier() {
@@ -633,18 +651,16 @@ pub(crate) fn on_minion_entered_site(
             }
             Some(crate::sites::rules::SiteModifier::KillEntryAndBounceAsRubble) => {
                 state.units[u_idx].request_destruction();
-                let mut trace = Vec::new();
-                if let Some((card, owner)) =
-                    take_site_as_rubble::<false>(state, sq, site.controller, false, &mut trace)
-                {
-                    state.players[usize::from(owner)].hand.push(card);
-                }
+                return_as_rubble(state, site);
                 return true;
             }
             _ => {}
         }
     }
 
+    if acting == crate::movement::Acting::Site {
+        return changed;
+    }
     // Evil Presence: When you summon a Spirit here, give it Charge and return Evil Presence to hand.
     if was_summoned
         && let Some(u_idx) = state.unit_index(unit_id)

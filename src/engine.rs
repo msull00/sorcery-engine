@@ -409,6 +409,11 @@ fn resume_effects<const TRACE: bool, R: ScriptRegistry>(
     if let Action::ActivateAbility { source_id, .. } = action {
         crate::resting::mark(state, source_id);
     }
+    if crate::movement::pursuit::holds_entries(state) {
+        // A unit that tapped for this action may die in the hunt, so see its tap first.
+        crate::catalog::permanent_actions::after_action::<TRACE>(state, trace);
+        crate::movement::pursuit::resume_entries::<TRACE, R>(state, registry, trace);
+    }
     if state.second_wind.is_some() {
         crate::unit_magic::SecondWind::resume::<TRACE, R>(state, registry, trace);
     }
