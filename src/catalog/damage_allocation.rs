@@ -954,7 +954,7 @@ fn shift_realm<const TRACE: bool>(
         }
     }
     for artifact in &mut state.artifacts {
-        if artifact.carried_by.is_none() && artifact.region == Region::Void && filled & bit(artifact.sq) != 0 {
+        if artifact.region == Region::Void && filled & bit(artifact.sq) != 0 {
             artifact.region = Region::Surface;
         }
     }
