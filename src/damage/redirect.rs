@@ -127,6 +127,8 @@ pub(crate) enum After {
         source: crate::damage::scripted::Source,
         after: crate::damage::scripted::Return,
     },
+    /// Damage dealt at once, with no pause for a choice.
+    Unanswered,
 }
 
 #[derive(Clone, Debug)]
@@ -183,7 +185,7 @@ impl Redirect {
         match &self.after {
             After::Program(frame) => Some(frame.damage_source()),
             After::Projectile { source, .. } => Some(*source),
-            After::Combat(_) => None,
+            After::Combat(_) | After::Unanswered => None,
             After::Scripted { source, after } => crate::damage::scripted::card(*source, after),
         }
     }
@@ -316,6 +318,7 @@ impl Redirect {
             After::Scripted { source, after } => crate::damage::scripted::resolve::<TRACE, R>(
                 state, source, after, self.hits, registry, trace,
             ),
+            After::Unanswered => unreachable!("applied at once"),
             After::Combat(combat) => {
                 combat.after_redirect::<TRACE, R>(state, &self.hits, registry, trace)
             }
@@ -326,9 +329,36 @@ impl Redirect {
         match self.after {
             After::Program(frame) => frame.finish(state),
             After::Scripted { after, .. } => after.cancel(state),
-            After::Projectile { .. } | After::Combat(_) => {}
+            After::Projectile { .. } | After::Combat(_) | After::Unanswered => {}
         }
     }
+}
+
+/// Apply required redirects for damage that can't wait for a choice. When several
+/// apply, the first is used. Optional ones aren't offered here.
+pub(crate) fn redirect_now(state: &GameState, hits: impl IntoIterator<Item = (u16, i16)>) -> Vec<Hit> {
+    let mut redirect = Redirect {
+        after: After::Unanswered,
+        hits: hits.into_iter().map(|(recipient, amount)| Hit::direct(recipient, amount)).collect(),
+        cursor: 0,
+        chooser: state.active_player,
+        used: smallvec::SmallVec::new(),
+    };
+    if !has_replacements(state) {
+        return redirect.hits;
+    }
+    for chooser in [state.active_player, 1 - state.active_player] {
+        redirect.chooser = chooser;
+        redirect.cursor = 0;
+        while redirect.cursor < redirect.hits.len() {
+            let required = redirect.candidates(state).find(|candidate| !candidate.optional);
+            match required {
+                Some(candidate) => redirect.select(candidate),
+                None => redirect.next_hit(),
+            }
+        }
+    }
+    redirect.hits
 }
 
 pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(

@@ -1054,12 +1054,23 @@ fn deal_damage_batch(
     if state.phase == Phase::Over {
         return;
     }
-    let totals = prepare_damage_totals(state, source, unit_source, hits);
+    let hits = crate::damage::redirect::redirect_now(state, hits);
+    let mut draws = StackVec::<u16, { crate::state::UNIT_CAPACITY }>::new();
+    for hit in hits.iter().filter(|hit| hit.draw_on_death) {
+        if !draws.contains(&hit.recipient) {
+            draws.push(hit.recipient);
+        }
+    }
+    let totals = prepare_damage_totals(state, source, unit_source, hits.iter().map(|hit| (hit.recipient, hit.amount)));
     let mut death_blows = 0;
     let lethal = source.is_some_and(|card| {
             card.def().card_type == CardType::Magic && card.def().keywords.has(Keywords::LETHAL)
         }) || unit_source.is_some_and(|unit| unit.is_lethal(state));
     for (index, &damage) in totals[..state.units.len()].iter().enumerate() {
+        let id = state.units[index].id;
+        if damage.reduced > 0 && draws.contains(&id) {
+            state.kill_credit.record_redirect_death_draw(id);
+        }
         death_blows |= apply_unit_damage(state, index, damage.reduced, lethal);
     }
     finish_death_blows(state, death_blows);

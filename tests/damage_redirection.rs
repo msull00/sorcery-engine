@@ -380,3 +380,64 @@ fn synchronous_damage_to_one_unit_obeys_the_same_non_strike_rule_as_a_group() {
     assert_eq!(unit(&state, target).damage, 2);
     assert_eq!(unit(&batch, target).damage, 2);
 }
+
+fn activate(state: &mut GameState, source_id: u16) {
+    let registry = StaticScriptRegistry::build();
+    act(state, &registry, 0, Action::ActivateAbility {
+        source_id,
+        ability: sorcery_engine::engine::Activation::Printed { slot: 0, target_sq: None, target_unit: None },
+    });
+}
+
+#[test]
+fn bruin_goat_and_gawain_take_damage_dealt_by_an_ability() {
+    // The tail deals 2 straight ahead, to square 7.
+    for (protector, sq, victim) in [("Bruin", 8, None), ("Goat for Azazel", 19, Some("Bosk Troll")), ("Sir Gawain", 8, Some("Bosk Troll"))] {
+        for disabled in [false, true] {
+            let mut state = realm();
+            let dyrodor = summon(&mut state, "Southpaw Dyrodor", 0, 2);
+            let slot = state.unit_index(dyrodor).unwrap();
+            state.units[slot].entered_turn = 1;
+            let avatar = state.players[1].avatar_unit_id;
+            let victim = match victim {
+                Some(name) => {
+                    let slot = state.unit_index(avatar).unwrap();
+                    state.units[slot].sq = 18;
+                    summon(&mut state, name, 1, 7)
+                }
+                None => avatar,
+            };
+            let before = (unit(&state, victim).damage, unit(&state, victim).life);
+            let taker = summon(&mut state, protector, 1, sq);
+            let slot = state.unit_index(taker).unwrap();
+            state.units[slot].silenced = disabled;
+            activate(&mut state, dyrodor);
+            let hurt = (unit(&state, victim).damage, unit(&state, victim).life) != before;
+            assert_eq!(hurt, disabled, "{protector}");
+            let took = state.unit_index(taker).is_none_or(|slot| state.units[slot].damage != 0);
+            assert!(took || disabled, "{protector}");
+        }
+    }
+}
+
+#[test]
+fn gawain_draws_when_an_abilitys_redirected_damage_kills_him() {
+    let mut state = realm();
+    let dyrodor = summon(&mut state, "Southpaw Dyrodor", 0, 2);
+    let slot = state.unit_index(dyrodor).unwrap();
+    state.units[slot].entered_turn = 1;
+    let avatar = state.unit_index(state.players[1].avatar_unit_id).unwrap();
+    state.units[avatar].sq = 18;
+    let troll = summon(&mut state, "Bosk Troll", 1, 7);
+    let gawain = summon(&mut state, "Sir Gawain", 1, 12);
+    let slot = state.unit_index(gawain).unwrap();
+    state.units[slot].damage = 3;
+    state.players[1].spellbook.push(card("Zap!"));
+    activate(&mut state, dyrodor);
+    assert_eq!(unit(&state, troll).damage, 0);
+    let registry = StaticScriptRegistry::build();
+    act(&mut state, &registry, 1, Action::DeclareDrawSplit { sites: 0 });
+    act(&mut state, &registry, 1, Action::DrawChoice { deck: sorcery_engine::engine::DeckChoice::Spellbook });
+    assert!(state.unit_index(gawain).is_none());
+    assert_eq!(state.players[1].hand.as_slice(), &[card("Zap!")]);
+}
