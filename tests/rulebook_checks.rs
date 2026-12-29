@@ -738,3 +738,115 @@ fn the_inquisition_still_reveals_a_hand_beside_a_site_that_acts() {
     act(&mut state, 1, reveal);
     assert!(state.players[0].hand.is_empty());
 }
+
+/// Take every order prompt and Shark route, first offer each time.
+fn settle_entry(state: &mut GameState) {
+    for _ in 0..20 {
+        let player = state.action_player();
+        let Some(next) = actions(state, player).into_iter().find(|a| matches!(a,
+            Action::OrderSummonSite { .. } | Action::OrderGenesis { .. } | Action::Pursue { .. })) else { return };
+        act(state, player, next);
+    }
+}
+
+// FAQ, Giant Shark: "enters" includes minions that are summoned. Other sites that act don't change that.
+#[test]
+fn giant_shark_hunts_an_entrant_whatever_other_sites_do() {
+    // A Mountain Giant on squares 1, 2, 6 and 7, partly on its owner's Dark Alley and partly on water.
+    let mut state = realm();
+    for sq in [0, 1] {
+        site(&mut state, "Pond", sq);
+    }
+    site(&mut state, "Dark Alley", 2);
+    let shark = put(&mut state, "Giant Shark", 1, 0, Region::Surface);
+    state.players[0].hand = vec![card("Mountain Giant")];
+    act(&mut state, 0, Action::CastMinion { hand_idx: 0, sq: 1, region: Region::Surface });
+    settle_entry(&mut state);
+    let giant = state.units.iter().find(|u| u.card == card("Mountain Giant")).unwrap();
+    assert_eq!(giant.damage, 5, "the Shark fought it");
+    assert!(state.unit_index(shark).is_none());
+
+    // Master Necromancer's Skeletons at a Pond, beside an enemy's Briar Patch.
+    let mut state = realm();
+    for (sq, name) in [(3, "Observatory"), (4, "Observatory"), (9, "Active Volcano"), (5, "Pond"), (6, "Pond")] {
+        site(&mut state, name, sq);
+    }
+    state.sites[2] = Some(Site::played(card("Briar Patch"), 1, 2));
+    let shark = put(&mut state, "Giant Shark", 1, 5, Region::Surface);
+    state.players[0].hand = vec![card("Master Necromancer")];
+    act(&mut state, 0, Action::CastMinion { hand_idx: 0, sq: 7, region: Region::Surface });
+    settle_entry(&mut state);
+    assert_eq!(unit(&state, shark).sq, 6);
+    assert!(!state.units.iter().any(|u| u.card == card("Skeleton") && u.sq == 6));
+}
+
+// The other cards that watch for an entry act in the same window: here a Mountain Giant, summoned
+// beside them, covers Dark Alleys.
+#[test]
+fn cards_that_watch_for_an_entry_still_act_beside_a_dark_alley() {
+    let alleys = |state: &mut GameState| {
+        for sq in [1, 2, 3, 6, 8, 11, 12, 13] {
+            site(state, "Dark Alley", sq);
+        }
+    };
+    let mut state = realm();
+    alleys(&mut state);
+    boneyard(&mut state, "Peace Offering", "Mountain Giant");
+    settle_entry(&mut state);
+    assert_eq!(state.action_player(), 1);
+    assert!(actions(&state, 1).iter().any(|a| matches!(a, Action::ChooseEntity { .. })), "may give it away");
+
+    // An aura over the Boneyard.
+    for (name, minion) in [("Evil Presence", "Cloud Spirit"), ("Rest in Peace", "Ghoul")] {
+        let mut state = realm();
+        all_elements(&mut state);
+        state.players[0].hand = vec![card(name)];
+        act(&mut state, 0, Action::CastAura { hand_idx: 0, anchor_sq: 7 });
+        alleys(&mut state);
+        // Evil Presence helps only its own controller's Spirits, so player 0 returns the Spirit.
+        boneyard(&mut state, "Mountain Giant", minion);
+        settle_entry(&mut state);
+        let entrant = state.units.iter().find(|u| u.card == card(minion));
+        if name == "Evil Presence" {
+            assert!(state.unit_keywords(entrant.unwrap()).has(Keywords::CHARGE));
+            assert_eq!(state.players[0].hand, [card(name)]);
+        } else {
+            assert!(entrant.is_none(), "burrowed, and it can't live there");
+        }
+    }
+
+    // Sites beside Master Necromancer, whose Skeletons enter together, 1 onto an enemy's Briar Patch.
+    for name in ["Sold-out Cemetery", "Shrike Orchard"] {
+        let mut state = realm();
+        for (sq, element) in [(3, "Observatory"), (4, "Observatory"), (9, "Active Volcano"), (5, "Pond"), (0, "Pond")] {
+            site(&mut state, element, sq);
+        }
+        state.sites[2] = Some(Site::played(card("Briar Patch"), 1, 2));
+        site(&mut state, name, 6);
+        put(&mut state, "Ghoul", 0, 6, Region::Surface);
+        let beast = put(&mut state, "Frog (Red)", 1, 11, Region::Surface);
+        state.players[0].hand = vec![card("Master Necromancer")];
+        act(&mut state, 0, Action::CastMinion { hand_idx: 0, sq: 7, region: Region::Surface });
+        settle_entry(&mut state);
+        let offers = actions(&state, 0);
+        if name == "Shrike Orchard" {
+            assert!(offers.contains(&Action::ChooseEntity { entity_id: Some(beast) }), "{offers:?}");
+        } else {
+            assert!(offers.iter().any(|a| matches!(a, Action::ChooseUnitStep { .. })), "{offers:?}");
+        }
+    }
+    // Mariner's Curse over the Pond that 1 of those Skeletons enters.
+    let mut state = realm();
+    for (sq, element) in [(3, "Observatory"), (4, "Observatory"), (9, "Active Volcano"), (0, "Pond"), (6, "Pond"), (11, "Pond")] {
+        site(&mut state, element, sq);
+    }
+    state.sites[2] = Some(Site::played(card("Briar Patch"), 1, 2));
+    state.players[0].hand = vec![card("Mariner's Curse")];
+    act(&mut state, 0, Action::CastAura { hand_idx: 0, anchor_sq: 6 });
+    state.gain_mana(0, 10);
+    state.players[0].hand.push(card("Master Necromancer"));
+    act(&mut state, 0, Action::CastMinion { hand_idx: 0, sq: 7, region: Region::Surface });
+    settle_entry(&mut state);
+    assert_eq!(state.players[0].hand, [card("Mariner's Curse")]);
+    assert!(!state.units.iter().any(|u| u.card == card("Skeleton") && u.sq == 6 && u.region == Region::Surface));
+}

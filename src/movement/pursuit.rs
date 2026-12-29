@@ -28,6 +28,29 @@ pub(crate) struct Pursuit {
     routes: Vec<MovePath>,
     interrupted: Option<Path>,
 }
+/// Whether `u` hunts `target` when it enters `body`, a body of water.
+fn hunts(s: &GameState, u: &crate::state::Unit, target: u16, body: u32) -> bool {
+    let Some(crate::generated_rule_permissions::WaterPursuit::FightOnArrival { enemies_only }) = u.card.water_pursuit() else {
+        return false;
+    };
+    u.id != target
+        && !(enemies_only && s.unit_index(target).is_none_or(|i| s.units[i].controller == u.controller))
+        && !u.silenced
+        && u.is_alive()
+        && body & (1 << u.sq) != 0
+}
+
+/// The player whose Giant Shark acts when `target` enters `at`.
+pub(crate) fn hunter(s: &GameState, target: u16, at: Loc) -> Option<PlayerId> {
+    if !matches!(at.region, Region::Surface | Region::Underwater)
+        || !s.units.iter().any(|u| u.card.water_pursuit().is_some())
+    {
+        return None;
+    }
+    let body = crate::catalog::minion_combat::water_body_mask(at.sq, s.terrain_masks());
+    s.realm.units.iter().find(|u| hunts(s, u, target, body)).map(|u| u.controller)
+}
+
 pub(crate) fn enter(s: &mut GameState, target: u16, at: Loc) {
     if !matches!(at.region, Region::Surface | Region::Underwater)
         || !s.units.iter().any(|u| u.card.water_pursuit().is_some())
@@ -36,13 +59,7 @@ pub(crate) fn enter(s: &mut GameState, target: u16, at: Loc) {
     }
     let body = crate::catalog::minion_combat::water_body_mask(at.sq, s.terrain_masks());
     for u in &s.realm.units {
-        let Some(crate::generated_rule_permissions::WaterPursuit::FightOnArrival {enemies_only}) = u.card.water_pursuit() else {continue};
-        if u.id == target
-            || (enemies_only && s.unit_index(target).is_none_or(|i| s.units[i].controller == u.controller))
-            || u.silenced
-            || !u.is_alive()
-            || body & (1 << u.sq) == 0
-        {
+        if !hunts(s, u, target, body) {
             continue;
         }
         let batch = s.pursuit.get_or_insert_with(Default::default);

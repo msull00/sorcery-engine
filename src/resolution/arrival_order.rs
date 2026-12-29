@@ -105,6 +105,43 @@ pub(crate) fn grouped_moves(state: &GameState, moves: &crate::movement::ForcedMo
     }))
 }
 
+/// The player whose card answers `unit` entering `site`, when no site ability of its own opens the window:
+/// a Giant Shark, Peace Offering, an aura on the site, or a site that asks its controller something.
+fn answers_entry(state: &GameState, site: crate::state::Site, unit: &Unit, at: Loc) -> Option<PlayerId> {
+    use crate::generated_cards::{SPIRIT_MINION_TYPE, UNDEAD_MINION_TYPE};
+    use crate::generated_rule_permissions::{ChangeControl::MayGiveToHostForNextTurnTruce, TerrainRule};
+    use crate::sites::rules::SiteTrigger;
+    if let Some(player) = crate::movement::pursuit::hunter(state, unit.id, at) {
+        return Some(player);
+    }
+    if unit.is_avatar || state.unit_ignores_site_abilities(unit) {
+        return None;
+    }
+    if matches!(unit.card.change_control(), Some(MayGiveToHostForNextTurnTruce { .. })) && unit.controller != site.controller {
+        return Some(unit.controller);
+    }
+    let is = |types| state.belongs_to(unit, types);
+    if let Some(aura) = state.auras.iter().find(|aura| {
+        aura.sq_mask & crate::grid::bit(at.sq) != 0
+            && !crate::ecs::forms::aura_is_silenced(state, aura)
+            && match aura.card.terrain_rule() {
+                Some(TerrainRule::SummonSpiritWithChargeAndReturn) =>
+                    is(SPIRIT_MINION_TYPE) && crate::ecs::forms::aura_controller(state, aura) == unit.controller,
+                Some(TerrainRule::SubmergeOnWaterEntryAndReturn) => state.terrain_masks().water & crate::grid::bit(at.sq) != 0,
+                Some(TerrainRule::BurrowSpiritOrUndeadOnLand) => is(SPIRIT_MINION_TYPE | UNDEAD_MINION_TYPE),
+                _ => false,
+            }
+    }) {
+        return Some(crate::ecs::forms::aura_controller(state, aura));
+    }
+    let asks = !state.site_is_silenced(site.sq) && match site.card.site_trigger() {
+        Some(SiteTrigger::OnSummonKillNearbyEnemyBeast { .. }) => unit.controller == site.controller,
+        Some(SiteTrigger::OnUndeadEntryPushAnotherOneStep) => is(UNDEAD_MINION_TYPE),
+        _ => false,
+    };
+    asks.then_some(site.controller)
+}
+
 /// Build one trigger window for the entry. Keep the established entry path
 /// when its sequential callbacks cannot change a competing site's trigger.
 pub(crate) fn capture<R: ScriptRegistry>(
@@ -125,13 +162,21 @@ pub(crate) fn capture<R: ScriptRegistry>(
             count += 1;
         }
         for at in geometry::locations(state, unit) {
-            if state.unit_ignores_site_abilities(unit) {
-                break;
-            }
             let Some(site) = state.sites[usize::from(at.sq)].filter(|site| !site.is_rubble) else {
                 continue;
             };
             let source = site.into();
+            // The window replaces the entry path, which would have told the anchor's site.
+            let answer = (at.sq == unit.sq).then(|| answers_entry(state, site, unit, at)).flatten();
+            if state.unit_ignores_site_abilities(unit) || state.site_is_silenced(site.sq) {
+                if let Some(player) = answer {
+                    orders[usize::from(player)].push(Trigger::Site { unit_id, source, region: at.region, granted: None });
+                    count += 1;
+                }
+                if state.unit_ignores_site_abilities(unit) {
+                    continue;
+                }
+            }
             let order = &mut orders[usize::from(site.controller)];
             if let Some(damage) = crate::catalog::druid::site_entry_damage(state, site, unit_id, None, at) {
                 order.push(Trigger::Site { unit_id, source, region: at.region, granted: Some(damage) });
@@ -163,6 +208,9 @@ pub(crate) fn capture<R: ScriptRegistry>(
                 order.push(Trigger::Site { unit_id, source, region: at.region, granted: None });
                 count += 1;
                 site_trigger |= at.sq != unit.sq;
+            } else if let Some(player) = answer {
+                orders[usize::from(player)].push(Trigger::Site { unit_id, source, region: at.region, granted: None });
+                count += 1;
             }
         }
     }
