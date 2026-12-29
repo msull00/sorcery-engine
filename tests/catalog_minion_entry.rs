@@ -266,6 +266,35 @@ fn tusslin_trolls_strike_a_chosen_adjacent_minion_for_a_d6_at_end_of_turn() {
 }
 
 #[test]
+fn tusslin_trolls_d6_is_a_strike_that_items_change() {
+    // Damage heals as the turn ends, so find the most defence the strike still kills.
+    let dies = |item: Option<&str>, defence: i8| {
+        let mut state = realm();
+        put(&mut state, "Tusslin' Trolls", 0, 6, Region::Surface);
+        let enemy = put(&mut state, "Foot Soldier", 1, 7, Region::Surface);
+        unit_mut(&mut state, enemy).power_mod = defence - 1;
+        if let Some(name) = item {
+            state.artifacts.push(sorcery_engine::state::Artifact {
+                id: 900, card: card(name), owner: 0, controller: 0, sq: 6, region: Region::Surface,
+                carried_by: None, facing: 0, tapped: false,
+            });
+        }
+        // The Mask can make a minion attack first, so take only the end of turn.
+        for id in state.units.iter().map(|u| u.id).collect::<Vec<_>>() {
+            unit_mut(&mut state, id).tapped = true;
+        }
+        act(&mut state, 0, Action::EndTurn);
+        act(&mut state, 0, choose(Some(enemy)));
+        !alive(&state, enemy)
+    };
+    let struck = |item| (1..=13).take_while(|&defence| dies(item, defence)).count();
+    let roll = struck(None);
+    assert!((1..=6).contains(&roll));
+    assert_eq!(struck(Some("Mask of Mayhem")), roll * 2);
+    assert_eq!(struck(Some("Golden Harp")), roll.min(2));
+}
+
+#[test]
 fn tusslin_trolls_strike_themselves_without_another_adjacent_minion() {
     let mut state = realm();
     let trolls = put(&mut state, "Tusslin' Trolls", 0, 6, Region::Surface);

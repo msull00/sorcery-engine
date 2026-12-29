@@ -334,14 +334,17 @@ pub(crate) fn start_strikes<const TRACE: bool, R: ScriptRegistry>(
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) {
-    let strikes: smallvec::SmallVec<[PreparedStrike; 4]> = targets
+    let mut strikes: smallvec::SmallVec<[PreparedStrike; 4]> = targets
         .iter()
         .filter_map(|&target| PreparedStrike::prepare(state, striker, target))
         .collect();
-    let Some(&first) = strikes.first() else {
+    if strikes.is_empty() {
         crate::turn::aura::remove(state, aura);
         return;
-    };
+    }
+    let index = state.unit_index(striker).expect("prepared striker");
+    PreparedStrike::double_next(state, index, &mut strikes);
+    let first = strikes[0];
     let source = Source {
         card: first.source(),
         strike: Some(first),
@@ -352,7 +355,6 @@ pub(crate) fn start_strikes<const TRACE: bool, R: ScriptRegistry>(
     for &target in &targets {
         crate::catalog::area_effects::note_strike(state, striker, target);
     }
-    let index = state.unit_index(striker).expect("prepared striker");
     state.units[index].interact();
     start::<TRACE, R>(
         state, source, strikes.into_iter().map(PreparedStrike::damage),

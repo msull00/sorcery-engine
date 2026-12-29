@@ -1467,6 +1467,34 @@ fn site_combat_spends_one_use_and_keeps_the_site_after_retaliation() {
     assert!(!expand_actions_with(&state,0,&registry).contains(&again));
 }
 
+/// FAQ, Free City: it can be struck, and it strikes "as if it were a unit with 3 power".
+#[test]
+fn free_city_strikes_and_is_struck_with_items_nearby() {
+    let registry = StaticScriptRegistry::build();
+    // The Harp caps the minion's strike on the site. Nothing caps the site's own strike.
+    for (item, taken, lost) in [(None, 3, 4), (Some("Golden Harp"), 3, 2), (Some("Mask of Mayhem"), 6, 4), (Some("Panpipes of Pnom"), 3, 4)] {
+        let mut state=realm();
+        state.sites[6]=Some(Site::played(card("Free City"),1,6));
+        let attacker_id=minion(&mut state,"Foot Soldier",0,surface(6));
+        let index=state.unit_index(attacker_id).unwrap();
+        state.units[index].power_mod=3;
+        let defence=state.unit_index(attacker_id).unwrap();
+        state.units[defence].damage=-10;
+        if let Some(name)=item {
+            state.artifacts.push(sorcery_engine::state::Artifact{
+                id:900,card:card(name),owner:0,controller:0,sq:6,region:Region::Surface,carried_by:None,facing:0,tapped:false,
+            });
+        }
+        let life=state.avatar_of(1).unwrap().life;
+        act(&mut state,&registry,Action::AttackSite{attacker_id,sq:6});
+        for a in [Action::DefendWithSite,Action::Defend{units:0}] {
+            apply_action_with::<false,_>(&mut state,1,a,&registry,&mut vec![]).unwrap();
+        }
+        assert_eq!(unit(&state,attacker_id).damage+10,taken,"{item:?}");
+        assert_eq!(life-state.avatar_of(1).unwrap().life,lost,"{item:?}");
+    }
+}
+
 #[test]
 fn site_defends_itself_and_only_once() {
     let registry = StaticScriptRegistry::build();

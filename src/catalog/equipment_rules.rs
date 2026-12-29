@@ -237,6 +237,22 @@ pub(crate) fn cap_strike_amount(state: &GameState, source: &Unit, mut amount: i1
     amount
 }
 
+/// Free City strikes as if it were a unit, but nothing it carries or stands near changes it.
+pub(crate) fn adjust_strike_by_site(state: &GameState, target: &Unit, mut amount: i16) -> i16 {
+    let wrap = state.edges_connected();
+    for (mask, factor) in contributions(state, |rule| match rule {
+        Rule::NearbyStrikes { factor, .. } => Some(factor),
+        _ => None,
+    }) {
+        let loc = Loc { sq: mask.sq, region: mask.region };
+        if geometry::overlaps_area(state, target, loc, nearby_mask(mask.sq, wrap)) {
+            amount = amount.saturating_mul(factor);
+        }
+    }
+    let taken = crate::catalog::artifacts_avatars::grim_guisarme_count(state, target);
+    amount.saturating_mul(1i16.checked_shl(taken).unwrap_or(i16::MAX))
+}
+
 /// Panpipes of Pnom and Golden Harp name no target, so they cover damage to sites too.
 pub(crate) fn site_strike_damage(state: &GameState, source: &Unit, amount: i16) -> i16 {
     let least = crate::catalog::artifacts_avatars::panpipes_minimum_damage(state, source).unwrap_or(0);

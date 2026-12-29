@@ -142,6 +142,25 @@ pub(super) fn begin<const TRACE: bool, R: ScriptRegistry>(
     }
     finish::<TRACE, R>(s, b, power, r, tr);
 }
+fn strike_amount(s: &GameState, source: &Unit, target: &Unit, amount: i16) -> i16 {
+    let amount = crate::catalog::artifacts_avatars::adjust_strike_damage(s, source, target, amount);
+    crate::catalog::equipment_rules::adjust_strike_damage(s, source, target, amount)
+}
+
+/// The attacker's strike on each unit, with Critical Strike.
+fn attack_hits(s: &mut GameState, attacker: &Unit, assignments: &[(u16, i16)]) -> Vec<(u16, i16)> {
+    if assignments.is_empty() {
+        return Vec::new();
+    }
+    let stacks = std::mem::take(&mut s.immediate_magic.strike_doublings[usize::from(attacker.controller)]);
+    assignments.iter()
+        .filter_map(|&(id, amount)| {
+            let target = &s.units[s.unit_index(id)?];
+            let amount = strike_amount(s, attacker, target, amount).saturating_mul(1i16 << stacks.min(10));
+            Some((id, crate::catalog::equipment_rules::cap_strike_amount(s, attacker, amount)))
+        })
+        .collect()
+}
 pub(super) fn finish<const TRACE: bool, R: ScriptRegistry>(
     s: &mut GameState,
     b: Battle,
@@ -154,34 +173,41 @@ pub(super) fn finish<const TRACE: bool, R: ScriptRegistry>(
     };
     if let Some(id) = b.attacker {
         let Some(i) = s.unit_index(id) else { return };
-        let source = s.units[i].card;
-        let retaliation = b
-            .fighters(s)
-            .iter()
-            .filter_map(|&id| s.unit_index(id))
-            .map(|i| &s.units[i])
-            .filter(|u| !u.is_disabled())
-            .map(|u| s.unit_attack(u))
-            .sum::<i16>();
-        damage_site(s, b.at.sq, remaining);
-        crate::effects::deal_damage_from(s, source, b.assignments.iter().copied());
-        crate::effects::deal_damage_from(
-            s,
-            site.card,
-            [(
-                id,
-                site.card.def().attack.unwrap_or_default() as i16 + retaliation,
-            )],
+        let attacker = s.units[i];
+        let source = attacker.card;
+        let mut retaliation = 0i16;
+        for &id in &b.fighters(s) {
+            let Some(unit) = s.unit_index(id).map(|i| s.units[i]).filter(|u| !u.is_disabled()) else { continue };
+            retaliation = retaliation.saturating_add(strike_amount(s, &unit, &attacker, s.unit_attack(&unit)));
+        }
+        let own = crate::catalog::equipment_rules::adjust_strike_by_site(
+            s, &attacker, site.card.def().attack.unwrap_or_default() as i16,
         );
+        let hits = attack_hits(s, &attacker, &b.assignments);
+        let remaining = if remaining > 0 || b.assignments.is_empty() {
+            crate::catalog::equipment_rules::site_strike_damage(s, &attacker, remaining)
+        } else {
+            remaining
+        };
+        damage_site(s, b.at.sq, remaining);
+        crate::effects::deal_damage_from(s, source, hits);
+        crate::effects::deal_damage_from(s, site.card, [(id, own.saturating_add(retaliation))]);
     } else {
         for &id in &b.fighters(s) {
             let u = &s.units[s.unit_index(id).unwrap()];
             if !u.is_disabled() && !crate::catalog::minion_combat::doesnt_strike_back_while_defending(u)
             {
-                damage_site(s, site.sq, s.unit_attack(u))
+                let power = crate::catalog::equipment_rules::site_strike_damage(s, u, s.unit_attack(u));
+                damage_site(s, site.sq, power)
             }
         }
-        crate::effects::deal_damage_from(s, site.card, b.assignments.iter().copied());
+        let hits: Vec<(u16, i16)> = b.assignments.iter()
+            .filter_map(|&(id, amount)| {
+                let target = &s.units[s.unit_index(id)?];
+                Some((id, crate::catalog::equipment_rules::adjust_strike_by_site(s, target, amount)))
+            })
+            .collect();
+        crate::effects::deal_damage_from(s, site.card, hits);
     }
     check_state_based_with::<TRACE, R>(s, r, tr);
 }

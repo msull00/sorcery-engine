@@ -85,6 +85,36 @@ fn summon_at(anchor_sq: u8) -> Action {
 }
 
 #[test]
+fn falling_star_takes_critical_strike() {
+    for critical in [false, true] {
+        let registry = StaticScriptRegistry::build();
+        let mut state = realm();
+        let aura = cast_star(&mut state, &registry);
+        reach_third_end(&mut state, &registry, aura);
+        let targets = [0, 1].map(|_| spawn(&mut state, "Foot Soldier", 1, 6, Region::Surface));
+        for target in targets {
+            let index = state.unit_index(target).unwrap();
+            state.units[index].power_mod = 1;
+        }
+        if critical {
+            state.players[0].hand = vec![card("Critical Strike")];
+            for site in state.sites.iter_mut().flatten().filter(|site| site.controller == 0) {
+                site.temporary_affinity.fire = 2;
+            }
+            let cast = expand_actions_with(&state, 0, &registry).into_iter()
+                .find(|action| matches!(action, Action::CastMagic { .. })).expect("Critical Strike");
+            act(&mut state, &registry, cast);
+        }
+        state.players[0].hand = vec![card("Apprentice Wizard")];
+        act(&mut state, &registry, Action::EndTurn);
+        act(&mut state, &registry, summon_at(6));
+        for target in targets {
+            assert_eq!(state.unit_index(target).is_none(), critical, "a 2-power minion dies only to Critical Strike");
+        }
+    }
+}
+
+#[test]
 fn falling_star_waits_for_genesis_and_all_damage_prevention() {
     let registry = StaticScriptRegistry::build();
     let mut state = realm();

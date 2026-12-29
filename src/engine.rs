@@ -1621,23 +1621,38 @@ pub(crate) struct PreparedStrike {
 
 impl PreparedStrike {
     pub(crate) fn begin(state: &mut GameState, source_id: u16, target_id: u16) -> Option<Self> {
-        let mut strike = Self::prepare(state, source_id, target_id)?;
+        Self::begin_for(state, source_id, target_id, None)
+    }
+
+    /// `amount` replaces the unit's power, as in "strike for D6 damage".
+    fn begin_for(state: &mut GameState, source_id: u16, target_id: u16, amount: Option<i16>) -> Option<Self> {
+        let mut strike = Self::prepare_for(state, source_id, target_id, amount)?;
         crate::catalog::identity_control::note_strike(state, source_id, target_id);
         crate::catalog::area_effects::note_strike(state, source_id, target_id);
         let source = state.unit_index(source_id).expect("prepared strike source");
-        let controller = state.units[source].controller;
         state.units[source].interact();
-        let stacks = std::mem::take(
-            &mut state.immediate_magic.strike_doublings[usize::from(controller)],
-        );
-        if stacks > 0 {
-            strike.damage = strike.damage.saturating_mul(1i16 << stacks.min(10));
-            strike.damage = crate::catalog::equipment_rules::cap_strike_amount(state, &state.units[source], strike.damage);
-        }
+        Self::double_next(state, source, std::slice::from_mut(&mut strike));
         Some(strike)
     }
 
     pub(crate) fn prepare(state: &GameState, source_id: u16, target_id: u16) -> Option<Self> {
+        Self::prepare_for(state, source_id, target_id, None)
+    }
+
+    /// Critical Strike. Strikes made together are all the "next strike".
+    pub(crate) fn double_next(state: &mut GameState, source: usize, strikes: &mut [Self]) {
+        let player = usize::from(state.units[source].controller);
+        let stacks = std::mem::take(&mut state.immediate_magic.strike_doublings[player]);
+        if stacks == 0 {
+            return;
+        }
+        for strike in strikes {
+            let doubled = strike.damage.saturating_mul(1i16 << stacks.min(10));
+            strike.damage = crate::catalog::equipment_rules::cap_strike_amount(state, &state.units[source], doubled);
+        }
+    }
+
+    fn prepare_for(state: &GameState, source_id: u16, target_id: u16, amount: Option<i16>) -> Option<Self> {
         let source = state.unit_index(source_id)?;
         let target = state.unit_index(target_id)?;
         let unit = state.units[source];
@@ -1645,8 +1660,10 @@ impl PreparedStrike {
             return None;
         }
         let lance_bonus = crate::catalog::lance::bonus(state, source_id);
-        let damage = state.unit_attack(&unit) + lance_bonus
-            + crate::combat::strike_modifiers::bonus_against_unit(state, &unit, &state.units[target]);
+        let damage = amount.unwrap_or_else(|| {
+            state.unit_attack(&unit) + lance_bonus
+                + crate::combat::strike_modifiers::bonus_against_unit(state, &unit, &state.units[target])
+        });
         // Grim Guisarme, Mask of Mayhem and Golden Harp change every strike, not only those in a fight.
         let damage = crate::catalog::artifacts_avatars::adjust_strike_damage(state, &unit, &state.units[target], damage);
         let damage = crate::catalog::equipment_rules::adjust_strike_damage(state, &unit, &state.units[target], damage);
@@ -1733,8 +1750,7 @@ pub fn strike_unit(state: &mut GameState, source_id: u16, target_id: u16) {
 
 /// Resolve a strike that deals a fixed amount instead of the striker's power.
 pub(crate) fn strike_unit_for(state: &mut GameState, source_id: u16, target_id: u16, amount: i16) {
-    let Some(mut strike) = PreparedStrike::begin(state, source_id, target_id) else { return };
-    strike.damage = amount;
+    let Some(strike) = PreparedStrike::begin_for(state, source_id, target_id, Some(amount)) else { return };
     let target = state.unit_index(target_id).expect("declared strike recipient");
     let death_blows = strike_from_card(state, strike, target);
     strike.finish(state, death_blows);
@@ -1761,15 +1777,8 @@ pub(crate) fn strike_units_together(state: &mut GameState, source_id: u16, targe
         crate::catalog::identity_control::note_strike(state, source_id, strike.target_id);
         crate::catalog::area_effects::note_strike(state, source_id, strike.target_id);
     }
-    let controller = state.units[source].controller;
     state.units[source].interact();
-    let stacks = std::mem::take(&mut state.immediate_magic.strike_doublings[usize::from(controller)]);
-    if stacks > 0 {
-        for strike in &mut strikes {
-            strike.damage = strike.damage.saturating_mul(1i16 << stacks.min(10));
-            strike.damage = crate::catalog::equipment_rules::cap_strike_amount(state, &state.units[source], strike.damage);
-        }
-    }
+    PreparedStrike::double_next(state, source, &mut strikes);
     // The bonus was sampled for every target, but only one strike breaks the Lance.
     for strike in strikes.iter_mut().skip(1) {
         strike.spends_lance = false;

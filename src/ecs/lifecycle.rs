@@ -69,7 +69,6 @@ fn validate_kind(entry: NewEntity) -> Result<usize, SpawnFault> {
     CatalogId::try_from(card).map_err(|error| SpawnFault::InvalidWorld(error.into()))?;
     match entry {
         NewEntity::Unit(row) if !row.is_avatar && (card.def().cast_type() == CardType::Minion
-            || card.def().cast_type() == CardType::Minion
             || card.animates_as_flying_automaton()
             || (row.is_animist_spirit() && card.def().card_type == CardType::Magic)
             || card.site_transform().is_some()) => Ok(0),
