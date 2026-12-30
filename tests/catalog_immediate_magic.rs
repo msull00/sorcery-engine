@@ -373,6 +373,56 @@ fn infiltrate_takes_control_and_reverts_when_stealth_is_lost() {
     assert_eq!(state.units[idx].controller, 1);
 }
 
+fn controller(state: &GameState, id: u16) -> u8 {
+    state.units[state.unit_index(id).unwrap()].controller
+}
+
+fn leave(state: &mut GameState, id: u16) {
+    state.remove_unit(state.unit_index(id).unwrap());
+    sorcery_engine::engine::check_state_based_with::<false, _>(state, &StaticScriptRegistry::build(), &mut Vec::new());
+}
+
+/// Codex, Ordering Ongoing Effects: control that reads power applies after power, so after all other control.
+#[test]
+fn an_enemy_pied_piper_keeps_a_minion_that_infiltrate_or_betrayal_takes() {
+    for spell in ["Infiltrate", "Betrayal"] {
+        for owner in [0, 1] {
+            let mut state = realm(spell);
+            let soldier = summon_token_at(&mut state, "Foot Soldier", owner, 1, Region::Surface).unwrap();
+            let piper = summon_token_at(&mut state, "Pied Piper of Hameln", 1, 12, Region::Surface).unwrap();
+            assert_eq!(controller(&state, soldier), 1);
+            cast(&mut state, None, Some(soldier));
+            assert_eq!(controller(&state, soldier), 1, "{spell}, owner {owner}");
+
+            let mut gone = state.clone();
+            leave(&mut gone, piper);
+            assert_eq!(controller(&gone, soldier), 0, "{spell}, owner {owner}");
+
+            // The spell's control ends while the Piper still has the minion.
+            if spell == "Betrayal" {
+                end_turn(&mut state);
+            } else {
+                let index = state.unit_index(soldier).unwrap();
+                state.units[index].stealth = false;
+            }
+            leave(&mut state, piper);
+            assert_eq!(controller(&state, soldier), owner, "{spell}, owner {owner}");
+        }
+    }
+}
+
+/// King Arthur: "Players can't control cards owned by other players."
+#[test]
+fn infiltrate_takes_no_minion_from_its_owner_while_king_arthur_is_here() {
+    let mut state = realm("Infiltrate");
+    let soldier = summon_token_at(&mut state, "Foot Soldier", 1, 1, Region::Surface).unwrap();
+    let arthur = summon_token_at(&mut state, "King Arthur", 0, 12, Region::Surface).unwrap();
+    cast(&mut state, None, Some(soldier));
+    assert_eq!(controller(&state, soldier), 1);
+    leave(&mut state, arthur);
+    assert_eq!(controller(&state, soldier), 0);
+}
+
 /// FAQ, Infiltrate: "Once the infiltrated minion no longer has stealth, you lose control of it."
 #[test]
 fn infiltrate_reverts_when_an_ability_breaks_stealth() {

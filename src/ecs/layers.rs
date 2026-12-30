@@ -448,6 +448,14 @@ impl GameState {
         if !control.is_empty() {
             self.refresh_control(&control);
         }
+        // Codex layer 4, so before control that reads power and before King Arthur.
+        for index in 0..self.immediate_magic.control_while_stealthed.len() {
+            let (id, controller, _) = self.immediate_magic.control_while_stealthed[index];
+            if let Some(slot) = self.unit_index(id) {
+                self.units[slot].controller = controller;
+            }
+        }
+        crate::catalog::identity_control::hold_puppets(self);
         // Conditional disables depend on grants from the new controller.
         if !bound.is_empty() {
             self.refresh_disables(&bound);
@@ -471,23 +479,11 @@ impl GameState {
             }
         }
         self.refresh_enemy_stealth();
-        let mut idx = 0;
-        while idx < self.immediate_magic.control_while_stealthed.len() {
-            let (uid, new_ctrl, prev_ctrl) = self.immediate_magic.control_while_stealthed[idx];
-            if let Some(slot) = self.unit_index(uid) {
-                if !self.units[slot].stealth {
-                    self.units[slot].controller = prev_ctrl;
-                    self.immediate_magic.control_while_stealthed.remove(idx);
-                    continue;
-                }
-                self.units[slot].controller = new_ctrl;
-            } else {
-                self.immediate_magic.control_while_stealthed.remove(idx);
-                continue;
-            }
-            idx += 1;
+        if self.release_lost_control() {
+            // The unit's earlier controller is an input to every step above.
+            self.refresh_ongoing_effects();
+            return;
         }
-        crate::catalog::identity_control::refresh_control(self);
         // Control can change after the first pass. Keep every disable cause
         // intact so sleep, timed and continuous effects expire independently.
         if self.immediate_magic.empowerment != [0, 0] {
@@ -498,6 +494,26 @@ impl GameState {
                 }
             }
         }
+    }
+
+    /// Ends control that lasted while a minion had Stealth, or while its master was here.
+    fn release_lost_control(&mut self) -> bool {
+        let mut released = false;
+        let mut idx = 0;
+        while idx < self.immediate_magic.control_while_stealthed.len() {
+            let (id, _, prev) = self.immediate_magic.control_while_stealthed[idx];
+            let slot = self.unit_index(id);
+            if slot.is_some_and(|slot| self.units[slot].stealth) {
+                idx += 1;
+                continue;
+            }
+            if let Some(slot) = slot {
+                self.units[slot].set_base_control(prev);
+                released = true;
+            }
+            self.immediate_magic.control_while_stealthed.remove(idx);
+        }
+        released | crate::catalog::identity_control::release_puppets(self)
     }
 
     fn refresh_silence(&mut self) {
@@ -1496,6 +1512,7 @@ impl GameState {
             site.temporary_flood_at = None;
             site.floodplain_used = false;
         }
+        let mut returned = false;
         for unit in &mut self.units {
             if !unit.is_avatar {
                 unit.damage = 0;
@@ -1507,11 +1524,15 @@ impl GameState {
                 unit.silenced = false;
             }
             if let Some((_, prev_ctrl)) = unit.temp_control.take() {
-                unit.controller = prev_ctrl;
+                unit.set_base_control(prev_ctrl);
+                returned = true;
             }
             unit.mutation = None;
             unit.suppress_disables = false;
             unit.turn_actions = 0;
+        }
+        if returned {
+            self.refresh_ongoing_effects();
         }
     }
 

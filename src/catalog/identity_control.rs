@@ -502,7 +502,7 @@ fn puppeteer(state: &mut GameState, master: u16, controller: PlayerId, here: Loc
             !u.is_avatar && (!tapped_only || u.tapped) && u.id != master && u.is_alive() && u.controller != controller
                 && crate::ecs::geometry::occupies(state, u, here)
         })
-        .map(|u| (u.id, u.controller))
+        .map(|u| (u.id, u.base_controller()))
         .collect();
     for (victim, prev) in victims {
         state.identity_control.puppets.push(Puppet { master, victim, gained: controller, prev });
@@ -510,15 +510,25 @@ fn puppeteer(state: &mut GameState, master: u16, controller: PlayerId, here: Loc
     state.refresh_ongoing_effects();
 }
 
-/// Called while ongoing effects refresh: puppets stay controlled, and are released once their
-/// master has left the realm.
-pub(crate) fn refresh_control(state: &mut GameState) {
+/// Puppets stay controlled while their master is in the realm.
+pub(crate) fn hold_puppets(state: &mut GameState) {
+    for idx in 0..state.identity_control.puppets.len() {
+        let puppet = state.identity_control.puppets[idx];
+        if state.unit_index(puppet.master).is_some() && let Some(slot) = state.unit_index(puppet.victim) {
+            state.units[slot].controller = puppet.gained;
+        }
+    }
+}
+
+/// Releases puppets whose master has left the realm.
+pub(crate) fn release_puppets(state: &mut GameState) -> bool {
+    let mut released = false;
     let mut idx = 0;
     while idx < state.identity_control.puppets.len() {
         let puppet = state.identity_control.puppets[idx];
         let master_here = state.unit_index(puppet.master).is_some();
         match state.unit_index(puppet.victim) {
-            Some(slot) if master_here => state.units[slot].controller = puppet.gained,
+            Some(_) if master_here => {}
             Some(slot) => {
                 // A newer grant inherited this master's controller. When
                 // removing a covered grant, pass its predecessor to the next
@@ -530,8 +540,9 @@ pub(crate) fn refresh_control(state: &mut GameState) {
                     if next.prev == puppet.gained {
                         next.prev = puppet.prev;
                     }
-                } else if state.units[slot].controller == puppet.gained {
-                    state.units[slot].controller = puppet.prev;
+                } else if state.units[slot].base_controller() == puppet.gained {
+                    state.units[slot].set_base_control(puppet.prev);
+                    released = true;
                 }
                 state.identity_control.puppets.remove(idx);
                 continue;
@@ -543,6 +554,7 @@ pub(crate) fn refresh_control(state: &mut GameState) {
         }
         idx += 1;
     }
+    released
 }
 
 // --- Peace Offering ---

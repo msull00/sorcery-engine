@@ -512,7 +512,7 @@ pub fn set_proceed_to_end_phase(state: &mut GameState) {
 
 pub fn set_unit_controller(state: &mut GameState, unit_id: u16, new_controller: PlayerId) {
     if let Some(idx) = state.unit_index(unit_id) {
-        state.units[idx].controller = new_controller;
+        state.units[idx].set_base_control(new_controller);
     }
     state.refresh_ongoing_effects();
 }

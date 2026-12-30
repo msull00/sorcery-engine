@@ -430,7 +430,7 @@ pub(crate) fn on_equipped_unit_departure(state: &mut GameState, unit_id: u16) {
             if source_id == unit_id
                 && let Some(si) = state.unit_index(stolen_id)
             {
-                state.units[si].controller = orig_ctrl;
+                state.units[si].set_base_control(orig_ctrl);
             }
         } else {
             i += 1;
@@ -904,8 +904,8 @@ pub(crate) fn activate_artifact_ability(
                 if crate::effects::unit_ward_blocks(&mut state.units[ti], player) {
                     return Ok(());
                 }
-                let orig = state.units[ti].controller;
-                state.units[ti].controller = player;
+                let orig = state.units[ti].base_controller();
+                state.units[ti].set_base_control(player);
                 state
                     .equipment_rules
                     .love_potion_controls

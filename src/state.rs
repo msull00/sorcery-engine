@@ -258,6 +258,12 @@ impl Unit {
         self.control = ControlLayers::default();
     }
 
+    /// Changes who controls the unit before ongoing control effects apply. Refresh them afterwards.
+    pub(crate) fn set_base_control(&mut self, controller: PlayerId) {
+        self.controller = controller;
+        self.control = ControlLayers::default();
+    }
+
     pub(crate) fn apply_control(&mut self, controller: PlayerId) {
         let base = self.base_controller();
         self.control.base = Some(base);
