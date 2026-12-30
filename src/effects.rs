@@ -769,12 +769,8 @@ pub(crate) fn gain_life_from_artifact(state: &mut GameState, player: PlayerId, a
     }
 }
 
-/// `dealer` controls the source of the damage, so answers for a site it destroys.
-pub(crate) fn damage_site(state: &mut GameState, sq: u8, amount: i16, dealer: PlayerId) {
-    damage_site_from(state, sq, amount, dealer, None);
-}
-
-fn damage_site_from(state: &mut GameState, sq: u8, amount: i16, dealer: PlayerId, source: Option<&EffectCtx>) {
+/// The controller of `source` answers for a site it destroys.
+pub(crate) fn damage_site(state: &mut GameState, sq: u8, amount: i16, source: &EffectCtx) {
     if amount <= 0 || state.phase == Phase::Over {
         return;
     }
@@ -784,15 +780,15 @@ fn damage_site_from(state: &mut GameState, sq: u8, amount: i16, dealer: PlayerId
     };
     if site.ward {
         site.ward = false;
-    } else if crate::catalog::site_modifiers::on_site_damaged(state, sq, dealer)
-        || crate::catalog::site_triggers::on_site_damaged(state, sq, amount)
+    } else if crate::catalog::site_modifiers::on_site_damaged(state, sq, source.controller)
+        || crate::catalog::site_triggers::on_site_damaged(state, sq, amount, source)
     {
     } else {
         let Some(site) = state.sites.get(sq as usize).and_then(Option::as_ref) else {
             return;
         };
         let player = site.controller;
-        if !source.is_some_and(|ctx| ctx.avatar_is_protected(state, player)) {
+        if !source.avatar_is_protected(state, player) {
             lose_avatar_life(state, player, amount);
         }
     }
@@ -946,12 +942,12 @@ pub fn deal_damage_to_unit_id(state: &mut GameState, unit_id: u16, amount: i16) 
     if amount <= 0 || state.phase == Phase::Over {
         return;
     }
-    deal_damage_batch(state, None, None, [(unit_id, amount)], false);
+    deal_damage_batch(state, None, None, [(unit_id, amount)], false, false);
 }
 
 /// Resolve one damage event affecting multiple units, deciding the outcome after every hit.
 pub fn deal_damage_simultaneously(state: &mut GameState, units: &[u16], amount: i16) {
-    deal_damage_batch(state, None, None, units.iter().map(|&id| (id, amount)), false);
+    deal_damage_batch(state, None, None, units.iter().map(|&id| (id, amount)), false, false);
 }
 
 pub fn teleport_all_dragons(state: &mut GameState, sq: u8, region: Region) {
@@ -984,12 +980,12 @@ pub fn deal_damage_from(
     source: CardId,
     hits: impl IntoIterator<Item = (u16, i16)>,
 ) {
-    deal_damage_batch(state, Some(source), None, hits, false);
+    deal_damage_batch(state, Some(source), None, hits, false, false);
 }
 
 /// Strikes in a fight with a site, which its own rules have already adjusted.
 pub(crate) fn deal_strikes_from(state: &mut GameState, source: CardId, hits: impl IntoIterator<Item = (u16, i16)>) {
-    deal_damage_batch(state, Some(source), None, hits, true);
+    deal_damage_batch(state, Some(source), None, hits, true, false);
 }
 
 /// Resolve simultaneous damage while retaining the effect's actual unit source.
@@ -999,7 +995,14 @@ pub fn deal_damage_from_effect(
     hits: impl IntoIterator<Item = (u16, i16)>,
 ) {
     let source = ctx.damage_unit_source(state);
-    deal_damage_batch(state, Some(ctx.source_card), source, hits, false);
+    deal_damage_batch(state, Some(ctx.source_card), source, hits, false, false);
+}
+
+/// Damage to a site that now goes to a unit. It keeps its source, and Lethal
+/// if the source had it when it dealt the damage.
+pub(crate) fn deal_redirected_site_damage(state: &mut GameState, ctx: &EffectCtx, lethal: bool, unit_id: u16, amount: i16) {
+    let source = ctx.damage_unit_source(state);
+    deal_damage_batch(state, Some(ctx.source_card), source, [(unit_id, amount)], false, lethal);
 }
 
 // A 3x3 damage grid can contribute up to nine hits to each unit.
@@ -1076,6 +1079,7 @@ fn deal_damage_batch(
     unit_source: Option<crate::damage::prevention::UnitSource>,
     hits: impl IntoIterator<Item = (u16, i16)>,
     strikes: bool,
+    lethal: bool,
 ) {
     if state.phase == Phase::Over {
         return;
@@ -1089,7 +1093,7 @@ fn deal_damage_batch(
     }
     let totals = prepare_damage_totals(state, source, unit_source, strikes, hits.iter().copied());
     let mut death_blows = 0;
-    let lethal = source.is_some_and(|card| {
+    let lethal = lethal || source.is_some_and(|card| {
             card.def().card_type == CardType::Magic && card.def().keywords.has(Keywords::LETHAL)
         }) || unit_source.is_some_and(|unit| unit.is_lethal(state));
     for (index, &damage) in totals[..state.units.len()].iter().enumerate() {
@@ -1427,7 +1431,7 @@ pub(crate) fn apply_hook_instruction<const TRACE: bool>(
             let sq = resolve_loc(state, ctx, at, selected);
             let least = ctx.source_unit.and_then(|id| state.unit_index(id))
                 .and_then(|index| crate::catalog::artifacts_avatars::panpipes_minimum_damage(state, &state.units[index]));
-            damage_site_from(state, sq, if amount > 0 { amount.max(least.unwrap_or(0)) } else { amount }, ctx.controller, Some(ctx));
+            damage_site(state, sq, if amount > 0 { amount.max(least.unwrap_or(0)) } else { amount }, ctx);
             if amount > 0 && ctx.source_card.def().cast_type() == CardType::Minion
                 && state.sites.get(usize::from(sq)).is_some_and(|site| {
                     site.is_some_and(|site| !site.is_rubble)

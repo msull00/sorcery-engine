@@ -189,17 +189,17 @@ pub(super) fn finish<const TRACE: bool, R: ScriptRegistry>(
         } else {
             remaining
         };
-        damage_site(s, b.at.sq, remaining, attacker.controller);
+        damage_site(s, b.at.sq, remaining, &crate::effects::EffectCtx::from_unit(&attacker));
         crate::effects::deal_strikes_from(s, source, hits);
         crate::effects::deal_strikes_from(s, site.card, [(id, own.saturating_add(retaliation))]);
     } else {
         for &id in &b.fighters(s) {
             let u = &s.units[s.unit_index(id).unwrap()];
-            let dealer = u.controller;
+            let source = crate::effects::EffectCtx::from_unit(u);
             if !u.is_disabled() && !crate::catalog::minion_combat::doesnt_strike_back_while_defending(u)
             {
                 let power = crate::catalog::equipment_rules::site_strike_damage(s, u, s.unit_attack(u));
-                damage_site(s, site.sq, power, dealer)
+                damage_site(s, site.sq, power, &source)
             }
         }
         let hits: Vec<(u16, i16)> = b.assignments.iter()

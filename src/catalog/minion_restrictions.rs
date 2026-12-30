@@ -333,6 +333,6 @@ pub(crate) fn on_attack_excess(state: &mut GameState, id: u16, excess: i16) {
     if !unit.silenced && !unit.is_disabled() && unit.region != Region::Void
         && unit.card.minion_passive() == Some(crate::sites::rules::MinionPassive::AttackExcessDamageToSite)
     {
-        crate::effects::damage_site(state, unit.sq, excess, unit.controller);
+        crate::effects::damage_site(state, unit.sq, excess, &crate::effects::EffectCtx::from_unit(&unit));
     }
 }

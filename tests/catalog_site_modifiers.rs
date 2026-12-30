@@ -1368,6 +1368,10 @@ fn struck_city(city: &str, sites: &str) -> GameState {
 }
 
 fn struck_city_after(city: &str, sites: &str, prepare: impl Fn(&mut GameState)) -> GameState {
+    struck_city_by("Brown Bears", city, sites, prepare)
+}
+
+fn struck_city_by(striker: &str, city: &str, sites: &str, prepare: impl Fn(&mut GameState)) -> GameState {
     let mut state = realm();
     let registry = StaticScriptRegistry::build();
     for sq in 0..10u8 {
@@ -1375,7 +1379,7 @@ fn struck_city_after(city: &str, sites: &str, prepare: impl Fn(&mut GameState)) 
     }
     state.sites[3] = Some(Site::played(card(city), 0, 3));
     state.active_player = 1;
-    let attacker = summon_token_at(&mut state, "Brown Bears", 1, 3, Region::Surface).unwrap();
+    let attacker = summon_token_at(&mut state, striker, 1, 3, Region::Surface).unwrap();
     let index = state.unit_index(attacker).unwrap();
     state.units[index].entered_turn = 1;
     state.units[index].tapped = false;
@@ -1428,4 +1432,21 @@ fn city_of_souls_can_redirect_to_a_unit_in_the_void() {
     act(&mut state, &StaticScriptRegistry::build(), 1, Action::ChooseEntity { entity_id: Some(hounds) });
     assert!(state.unit_index(hounds).is_none_or(|i| state.units[i].damage > 0));
     assert_eq!(state.avatar_of(0).unwrap().life, 20);
+}
+
+#[test]
+fn damage_redirected_by_city_of_souls_keeps_its_source() {
+    let redirect = |striker: &str, victim: &str| {
+        let mut state = struck_city_by(striker, "City of Souls", "Valley", |state| {
+            summon_token_at(state, victim, 0, 8, Region::Surface).unwrap();
+        });
+        let id = state.units.iter().find(|u| u.card == card(victim)).unwrap().id;
+        act(&mut state, &StaticScriptRegistry::build(), 1, Action::ChooseEntity { entity_id: Some(id) });
+        state.unit_index(id).map(|i| state.units[i].damage)
+    };
+    // Lethal: 1 damage kills a minion with 5 defence.
+    assert_eq!(redirect("Pit Vipers", "Amazon Warriors"), None);
+    assert_eq!(redirect("Vile Imp", "Amazon Warriors"), Some(2));
+    // "Can't be targeted or damaged by the Ordinary."
+    assert_eq!(redirect("Pit Vipers", "Earl of the Ivory Towers"), Some(0));
 }

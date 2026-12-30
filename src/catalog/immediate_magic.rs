@@ -353,7 +353,7 @@ pub(crate) fn apply_rule<const TRACE: bool, R: ScriptRegistry>(
                 {
                     let power = crate::catalog::equipment_rules::site_strike_damage(state, &unit, state.unit_attack(&unit));
                     if power > 0 {
-                        damage_site(state, sq, power, unit.controller);
+                        damage_site(state, sq, power, &EffectCtx::from_unit(&unit));
                     }
                     crate::collection::offer_site_form(state, ctx.controller, card, sq, form);
                 }
@@ -394,7 +394,7 @@ pub(crate) fn apply_rule<const TRACE: bool, R: ScriptRegistry>(
                 if !unit.is_disabled() && unit.region != Region::Void {
                     let power = crate::catalog::equipment_rules::site_strike_damage(state, &unit, state.unit_attack(&unit));
                     if power > 0 {
-                        damage_site(state, unit.sq, power, unit.controller);
+                        damage_site(state, unit.sq, power, &EffectCtx::from_unit(&unit));
                     }
                     let wrap = state.edges_connected();
                     let nearby_sites = nearby_mask(unit.sq, wrap);

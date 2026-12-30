@@ -66,6 +66,9 @@ pub(crate) enum SitePrompt {
         chooser: PlayerId,
         site_controller: PlayerId,
         amount: i16,
+        /// The damage keeps its source and its Lethal when it's redirected.
+        source: EffectCtx,
+        lethal: bool,
     },
     /// Bonfire: controller may destroy all Weapons and Armor nearby `sq`.
     BonfireDestroy {
@@ -1067,16 +1070,17 @@ fn resolve_reply<const TRACE: bool, R: ScriptRegistry>(
         }
         (
             SitePrompt::CityOfSoulsRedirect {
-                card,
                 site_controller,
                 amount,
+                source,
+                lethal,
                 ..
             },
-            Action::ChooseEntity { entity_id: source },
+            Action::ChooseEntity { entity_id },
         ) => {
-            if let Some(unit_id) = source {
-                deal_damage_from(state, card, [(unit_id, amount)]);
-            } else {
+            if let Some(unit_id) = entity_id {
+                crate::effects::deal_redirected_site_damage(state, &source, lethal, unit_id, amount);
+            } else if !source.avatar_is_protected(state, site_controller) {
                 crate::effects::lose_avatar_life(state, site_controller, amount);
             }
         }
@@ -1495,7 +1499,7 @@ pub(crate) fn resolve_site_genesis<const TRACE: bool, R: ScriptRegistry>(
     }
 }
 
-pub(crate) fn on_site_damaged(state: &mut GameState, sq: u8, amount: i16) -> bool {
+pub(crate) fn on_site_damaged(state: &mut GameState, sq: u8, amount: i16, source: &EffectCtx) -> bool {
     let Some(site) = state.sites[usize::from(sq)].filter(|s| site_active(state, s)) else {
         return false;
     };
@@ -1509,6 +1513,7 @@ pub(crate) fn on_site_damaged(state: &mut GameState, sq: u8, amount: i16) -> boo
     ) {
         return false;
     }
+    let lethal = source.damage_unit_source(state).is_some_and(|unit| unit.is_lethal(state));
     open_prompt(
         state,
         SitePrompt::CityOfSoulsRedirect {
@@ -1516,6 +1521,8 @@ pub(crate) fn on_site_damaged(state: &mut GameState, sq: u8, amount: i16) -> boo
             chooser: 1 - site.controller,
             site_controller: site.controller,
             amount,
+            source: *source,
+            lethal,
         },
     );
     true
