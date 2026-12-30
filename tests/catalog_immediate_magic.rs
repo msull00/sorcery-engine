@@ -373,6 +373,26 @@ fn infiltrate_takes_control_and_reverts_when_stealth_is_lost() {
     assert_eq!(state.units[idx].controller, 1);
 }
 
+/// The storyline splits an event only when a card enters, leaves or moves. A tap does not, so the
+/// caster controls the minion by the time the Idol acts, and its opponent is the player who lost it.
+#[test]
+fn infiltrate_near_false_idol_draws_for_the_player_who_lost_the_minion() {
+    let mut state = realm("Infiltrate");
+    let enemy = summon_token_at(&mut state, "Foot Soldier", 1, 1, Region::Surface).unwrap();
+    sorcery_engine::effects::conjure_artifact_for(&mut state, "False Idol", 0, 1, Region::Surface, None);
+    let deck = |state: &GameState| [state.players[0].spellbook.len(), state.players[1].spellbook.len()];
+    // The Idol sees the minion untapped first.
+    end_turn(&mut state);
+    apply(&mut state, 1, Action::DrawChoice { deck: sorcery_engine::engine::DeckChoice::Atlas }).unwrap();
+    apply(&mut state, 1, Action::EndTurn).unwrap();
+    apply(&mut state, 0, Action::DrawChoice { deck: sorcery_engine::engine::DeckChoice::Atlas }).unwrap();
+    state.gain_mana(0, 4);
+    let [mine, theirs] = deck(&state);
+    cast(&mut state, None, Some(enemy));
+    assert_eq!(controller(&state, enemy), 0);
+    assert_eq!(deck(&state), [mine, theirs - 1]);
+}
+
 fn controller(state: &GameState, id: u16) -> u8 {
     state.units[state.unit_index(id).unwrap()].controller
 }

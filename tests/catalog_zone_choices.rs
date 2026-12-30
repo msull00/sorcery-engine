@@ -422,6 +422,29 @@ fn scorched_earth_destroys_chosen_allied_sites_and_everything_there() {
     assert!(in_cemetery(&state, 0, "Valley"));
 }
 
+/// The sites go at once, so Kor Crematory banishes all the cards alike.
+#[test]
+fn scorched_earth_on_kor_crematory_banishes_everything_destroyed() {
+    let mut state = realm("Scorched Earth");
+    state.sites[11] = Some(Site::played(card("Kor Crematory"), 0, 11));
+    for fire in 0..3 {
+        state.sites[fire] = Some(Site::played(card("Arid Desert"), 0, fire as u8));
+    }
+    for sq in [10, 11, 12] {
+        spawn(&mut state, "Bosk Troll", 1, sq);
+    }
+    cast(&mut state);
+    for sq in [10, 11, 12] {
+        choose(&mut state, 0, site(sq));
+    }
+    choose(&mut state, 0, NO_SITE);
+    assert_eq!(names(&state.players[0].banished).iter().filter(|name| *name == "Valley").count(), 2);
+    assert!(state.players[0].banished.contains(&card("Kor Crematory")));
+    assert!(!in_cemetery(&state, 0, "Valley"));
+    assert_eq!(names(&state.players[1].banished), ["Bosk Troll"; 3]);
+    assert!(state.players[1].cemetery.is_empty());
+}
+
 #[test]
 fn scorched_earth_may_choose_no_sites() {
     let mut state = realm("Scorched Earth");
@@ -543,6 +566,19 @@ fn accusation_without_evil_lets_the_opponent_choose() {
     assert_eq!(names(&state.players[1].banished), ["Blink"]);
     assert_eq!(names(&state.players[1].hand), ["Zap!"]);
     assert!(in_cemetery(&state, 0, "Accusation"));
+}
+
+/// Codex, Protected from X: it shields the bearer. The player, not the Avatar, reveals and banishes.
+#[test]
+fn accusation_works_on_a_player_whose_avatar_bears_the_amulet_of_niniane() {
+    let mut state = realm("Accusation");
+    state.players[1].hand = vec![card("Zap!"), card("Barrow Wight")];
+    let avatar = state.players[1].avatar_unit_id;
+    let sq = state.units[state.unit_index(avatar).unwrap()].sq;
+    conjure_artifact_for(&mut state, "Amulet of Niniane", 1, sq, Region::Surface, Some(avatar));
+    cast(&mut state);
+    choose(&mut state, 0, banish(1));
+    assert_eq!(names(&state.players[1].banished), ["Barrow Wight"]);
 }
 
 #[test]
