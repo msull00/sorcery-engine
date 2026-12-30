@@ -12,6 +12,17 @@ use sorcery_engine::engine::{
 use sorcery_engine::grid::Region;
 use sorcery_engine::state::{Artifact, GameFormat, GameState, Phase, Site, Unit};
 
+/// Golden Dawn: deal each card to the first site offered.
+fn deal<R: sorcery_engine::effects::ScriptRegistry>(state: &mut GameState, registry: &R) -> Vec<sorcery_engine::effects::TraceHit> {
+    let mut trace = vec![];
+    while let Some(site) = sorcery_engine::actions::expand_actions_with(state, 0, registry)
+        .into_iter().find(|action| matches!(action, Action::ChooseSquare { .. }))
+    {
+        sorcery_engine::engine::apply_action_with::<true, _>(state, 0, site, registry, &mut trace).unwrap();
+    }
+    trace
+}
+
 fn card(name: &str) -> CardId {
     card_by_name(name).unwrap()
 }
@@ -750,6 +761,7 @@ fn golden_dawn_lets_the_player_order_simultaneous_sisters_without_changing_locat
     };
     assert!(expand_actions_with(&s, 0, &NoopRegistry).contains(&cast));
     apply_action_without_hooks(&mut s, 0, cast).unwrap();
+    deal(&mut s, &NoopRegistry);
     assert_eq!(s.players[0].spellbook.last(), Some(&card("Foot Soldier")));
     let actions = expand_actions_with(&s, 0, &NoopRegistry);
     assert_eq!(actions.len(), 2);
@@ -846,6 +858,7 @@ fn golden_dawn_orders_genesis_separately_and_checks_deaths_door_after_the_last_h
         },
     )
     .unwrap();
+    deal(&mut s, &ObserveGenesis);
     let first = expand_actions_with(&s, 0, &ObserveGenesis)[0];
     let Action::OrderPassiveEntry { unit_id } = first else {
         panic!()

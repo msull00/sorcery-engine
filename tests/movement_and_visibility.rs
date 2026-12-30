@@ -8,6 +8,17 @@ use sorcery_engine::effects::{NoopRegistry, TraceHit};
 use sorcery_engine::engine::{Action, DeckSpec, apply_action_with, create_game_in_format};
 use sorcery_engine::state::{GameFormat, GameState, Phase, Site};
 
+/// Golden Dawn: deal each card to the first site offered.
+fn deal<R: sorcery_engine::effects::ScriptRegistry>(state: &mut GameState, registry: &R) -> Vec<sorcery_engine::effects::TraceHit> {
+    let mut trace = vec![];
+    while let Some(site) = sorcery_engine::actions::expand_actions_with(state, 0, registry)
+        .into_iter().find(|action| matches!(action, Action::ChooseSquare { .. }))
+    {
+        sorcery_engine::engine::apply_action_with::<true, _>(state, 0, site, registry, &mut trace).unwrap();
+    }
+    trace
+}
+
 fn card(name: &str) -> CardId {
     card_by_name(name).unwrap()
 }
@@ -716,6 +727,7 @@ fn golden_dawn_summons_only_minions_and_grants_charge_only_on_deaths_door() {
             0,
             Action::CastMagic { hand_idx: 0, caster_id: caster, target_sq: None, target_unit: None },
         );
+        deal(&mut state, &sorcery_engine::StaticScriptRegistry::build());
         assert!(!state.has_pending_response(), "a lone minion needs no passive ordering");
         let minions: Vec<_> = state.units.iter().filter(|unit| !unit.is_avatar).collect();
         assert_eq!(minions.len(), 1);
@@ -731,6 +743,36 @@ fn golden_dawn_summons_only_minions_and_grants_charge_only_on_deaths_door() {
         expected.sort_by_key(|card| card.0);
         assert_eq!(dealt, expected);
     }
+}
+
+/// FAQ: "one at a time, placing each card". The player picks a card's site before seeing it.
+#[test]
+fn golden_dawn_places_each_card_before_seeing_the_next() {
+    let registry = sorcery_engine::StaticScriptRegistry::build();
+    let mut state = realm(["Avatar of Earth", "Avatar of Earth"]);
+    for sq in 0..20 {
+        state.sites[sq] = Some(Site::played(card("Valley"), 0, sq as u8));
+    }
+    (state.sites[0], state.sites[4]) = (None, None);
+    state.players[0].hand.push(card("Golden Dawn"));
+    state.gain_mana(0, 8);
+    let names = ["Zap!", "Foot Soldier", "Wild Boars", "Bosk Troll"];
+    state.players[0].spellbook = names.map(card).to_vec().into();
+    let caster_id = state.players[0].avatar_unit_id;
+    act(&mut state, 0, Action::CastMagic { hand_idx: 0, caster_id, target_sq: None, target_unit: None });
+    let offers = |state: &GameState| expand_actions_with(state, 0, &registry);
+    let site = |sq| Action::ChooseSquare { sq: Some(sq) };
+    assert_eq!(state.players[0].spellbook.len(), 4, "nothing is turned up yet");
+    assert_eq!(offers(&state), [1, 2, 3].map(site));
+    act(&mut state, 0, site(3));
+    assert_eq!(state.players[0].spellbook.len(), 3, "1 card at a time");
+    assert_eq!(offers(&state), [1, 2].map(site));
+    assert!(state.units.iter().all(|unit| unit.is_avatar), "they are summoned together");
+    act(&mut state, 0, site(1));
+    // The last card goes to the last site.
+    let at = |name| state.units.iter().find(|unit| unit.card == card(name)).unwrap().sq;
+    assert_eq!((at("Bosk Troll"), at("Wild Boars"), at("Foot Soldier")), (3, 1, 2));
+    assert_eq!(state.players[0].spellbook.to_vec(), [card("Zap!")]);
 }
 
 // Trap sites

@@ -12,6 +12,17 @@ use sorcery_engine::grid::{Loc, Region, bit};
 use sorcery_engine::state::{GameFormat, GameState, Phase, Site, Unit};
 use sorcery_engine::StaticScriptRegistry;
 
+/// Golden Dawn: deal each card to the first site offered.
+fn deal<R: sorcery_engine::effects::ScriptRegistry>(state: &mut GameState, registry: &R) -> Vec<sorcery_engine::effects::TraceHit> {
+    let mut trace = vec![];
+    while let Some(site) = sorcery_engine::actions::expand_actions_with(state, 0, registry)
+        .into_iter().find(|action| matches!(action, Action::ChooseSquare { .. }))
+    {
+        sorcery_engine::engine::apply_action_with::<true, _>(state, 0, site, registry, &mut trace).unwrap();
+    }
+    trace
+}
+
 fn card(name: &str) -> CardId {
     card_by_name(name).unwrap()
 }
@@ -473,6 +484,7 @@ fn golden_dawn_orders_nonactive_site_triggers_before_active_genesis() {
     state.players[0].hand = vec![card("Golden Dawn")];
     let caster_id = state.players[0].avatar_unit_id;
     act(&mut state, &registry, Action::CastMagic { hand_idx: 0, caster_id, target_sq: None, target_unit: None });
+    deal(&mut state, &registry);
     let ids = [0, 1].map(|sq| state.units.iter().find(|u| !u.is_avatar && u.sq == sq).unwrap().id);
     act(&mut state, &registry, Action::OrderPassiveEntry { unit_id: ids[0] });
     assert_eq!(state.action_player(), 1);
@@ -565,7 +577,7 @@ fn opposing_summoning_site_trigger_resolves_before_a_single_entrants_genesis() {
     state.players[0].spellbook.clear();
     state.players[0].spellbook.push(card("Apprentice Wizard"));
     let caster_id = state.players[0].avatar_unit_id;
-    let trace = act(
+    act(
         &mut state,
         &registry,
         Action::CastMagic {
@@ -575,6 +587,7 @@ fn opposing_summoning_site_trigger_resolves_before_a_single_entrants_genesis() {
             target_unit: None,
         },
     );
+    let trace = deal(&mut state, &registry);
     assert!(!trace.iter().any(|hit| hit.hook_kind == HookKind::Genesis));
     assert!(state.players[0].cemetery.contains(&card("Apprentice Wizard")));
     assert!(state.players[0].cemetery.contains(&card("Golden Dawn")));
@@ -666,6 +679,7 @@ fn a_druid_grant_gained_during_genesis_does_not_trigger_for_an_earlier_entrant()
     act(&mut state, &registry, Action::CastMagic {
         hand_idx: 0, caster_id, target_sq: None, target_unit: None,
     });
+    deal(&mut state, &registry);
     let atlas = state.units.iter().find(|unit| unit.card == card("Atlas Wanderers")).unwrap().id;
     let witness = state.units.iter().find(|unit| unit.card == card("Field Laborers")).unwrap().id;
     act(&mut state, &registry, Action::OrderPassiveEntry { unit_id: atlas });
@@ -696,6 +710,7 @@ fn golden_dawn_offers_atlas_wanderers_alongside_another_native_genesis() {
     act(&mut state, &registry, Action::CastMagic {
         hand_idx: 0, caster_id, target_sq: None, target_unit: None,
     });
+    deal(&mut state, &registry);
     let atlas = state.units.iter().find(|unit| unit.card == card("Atlas Wanderers")).unwrap().id;
     let wizard = state.units.iter().find(|unit| unit.card == card("Apprentice Wizard")).unwrap().id;
     act(&mut state, &registry, Action::OrderPassiveEntry { unit_id: atlas });

@@ -10,6 +10,17 @@ use sorcery_engine::grid::{Loc, Region};
 use sorcery_engine::state::{GameFormat, GameState, Phase, Site};
 use sorcery_engine::StaticScriptRegistry;
 
+/// Golden Dawn: deal each card to the first site offered.
+fn deal<R: sorcery_engine::effects::ScriptRegistry>(state: &mut GameState, registry: &R) -> Vec<sorcery_engine::effects::TraceHit> {
+    let mut trace = vec![];
+    while let Some(site) = sorcery_engine::actions::expand_actions_with(state, 0, registry)
+        .into_iter().find(|action| matches!(action, Action::ChooseSquare { .. }))
+    {
+        sorcery_engine::engine::apply_action_with::<true, _>(state, 0, site, registry, &mut trace).unwrap();
+    }
+    trace
+}
+
 fn card(name: &str) -> CardId {
     card_by_name(name).unwrap()
 }
@@ -437,6 +448,7 @@ fn golden_dawn_waits_for_mimic_then_resolves_the_normal_entry_batch() {
     let old = state.artifacts[0].id;
     let cast = cast_magic(&state);
     play(&mut state, &registry, 0, cast);
+    deal(&mut state, &registry);
     assert_eq!(state.units.len(), 2);
     assert!(state.players[0].cemetery.is_empty());
     play(&mut state, &registry, 0, choose(Some(old)));
@@ -479,6 +491,7 @@ fn golden_dawn_declares_two_simulacrum_copies_before_placing_either() {
     state.gain_mana(0, 12);
     let cast = cast_magic(&state);
     play(&mut state, &registry, 0, cast);
+    deal(&mut state, &registry);
     let copy = Action::ChooseEntity { entity_id: Some(source) };
     let decline = Action::ChooseEntity { entity_id: None };
     for _ in 0..2 {

@@ -9,6 +9,17 @@ use sorcery_engine::engine::{
 use sorcery_engine::grid::{CardinalDirection, Region};
 use sorcery_engine::state::{GameFormat, GameState, Phase, Site};
 
+/// Golden Dawn: deal each card to the first site offered.
+fn deal<R: sorcery_engine::effects::ScriptRegistry>(state: &mut GameState, registry: &R) -> Vec<sorcery_engine::effects::TraceHit> {
+    let mut trace = vec![];
+    while let Some(site) = sorcery_engine::actions::expand_actions_with(state, 0, registry)
+        .into_iter().find(|action| matches!(action, Action::ChooseSquare { .. }))
+    {
+        sorcery_engine::engine::apply_action_with::<true, _>(state, 0, site, registry, &mut trace).unwrap();
+    }
+    trace
+}
+
 fn card(name: &str) -> CardId {
     card_by_name(name).unwrap()
 }
@@ -346,6 +357,7 @@ fn copied_golden_dawn_still_grants_charge_after_its_minions_enter() {
     select_three(&mut state, [0, 1, 2]);
     let dawn = choose_magic(&state, "Golden Dawn", avatar, None);
     apply_action_without_hooks(&mut state, 0, dawn).unwrap();
+    deal(&mut state, &NoopRegistry);
     let boar = state
         .units
         .iter()

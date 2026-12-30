@@ -19,13 +19,33 @@ pub(crate) struct Order {
     len: usize,
     next: usize,
     genesis_count: Option<usize>,
+    /// Golden Dawn is still dealing its cards.
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
+    deal: Option<Deal>,
+}
+
+/// Face-up cards and the sites they were dealt to, and a mask of the sites without one.
+#[derive(Clone, Copy, Debug)]
+#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
+struct Deal {
+    cards: [Option<(u8, CardId)>; GRID_W],
+    open: u32,
 }
 
 impl AccessPayload for Order {
     fn player(self) -> PlayerId {
         self.controller
     }
+    fn source(self, _: &GameState) -> Option<CardId> {
+        self.deal.and(self.spell).map(|(card, _)| card)
+    }
     fn actions(self, _: &GameState, _: PlayerId, mut offer: impl FnMut(Action)) {
+        if let Some(deal) = self.deal {
+            for sq in crate::ecs::geometry::squares(deal.open) {
+                offer(Action::ChooseSquare { sq: Some(sq) });
+            }
+            return;
+        }
         for &unit_id in &self.ids[self.next..self.genesis_count.unwrap_or(self.len)] {
             offer(if self.genesis_count.is_some() {
                 Action::OrderGenesis { unit_id }
@@ -36,6 +56,17 @@ impl AccessPayload for Order {
     }
 }
 
+impl Deal {
+    /// Turns the top spell face up at `sq`.
+    fn place(&mut self, state: &mut GameState, controller: PlayerId, sq: u8) {
+        let Some(card) = state.players[usize::from(controller)].take_spellbook_top() else { return };
+        let slot = self.cards.iter().position(Option::is_none).expect("1 card for each site");
+        self.cards[slot] = Some((sq, card));
+        self.open &= !crate::grid::bit(sq);
+    }
+}
+
+/// Deals 1 card at a time. The player picks each card's site before seeing it (FAQ, Golden Dawn).
 pub(crate) fn golden_dawn<const TRACE: bool, R: ScriptRegistry>(
     back:bool, charge_at_deaths_door:bool,
     state: &mut GameState,
@@ -49,18 +80,32 @@ pub(crate) fn golden_dawn<const TRACE: bool, R: ScriptRegistry>(
     } else {
         NUM_SQUARES - GRID_W
     };
+    let open = (start..start + GRID_W)
+        .filter(|&sq| state.sites[sq].is_some())
+        .fold(0, |mask, sq| mask | crate::grid::bit(sq as u8));
+    let order = Order {
+        controller, spell, charge_at_deaths_door,
+        ids: [0; GRID_W], len: 0, next: 0, genesis_count: None,
+        deal: None,
+    };
+    order.deal::<TRACE, R>(Deal { cards: [None; GRID_W], open }, state, registry, trace);
+}
+
+/// Summons the dealt minions together and puts the rest at the bottom.
+fn finish_deal<const TRACE: bool, R: ScriptRegistry>(
+    Order { controller, spell, charge_at_deaths_door, .. }: Order,
+    mut dealt: Deal,
+    state: &mut GameState,
+    registry: &R,
+    trace: &mut Vec<TraceHit>,
+) {
+    dealt.cards.sort_unstable_by_key(|card| card.map(|(sq, _)| sq));
     let mut bottom = smallvec::SmallVec::<[CardId; GRID_W]>::new();
     let mut entries = smallvec::SmallVec::<[EffectEntry; GRID_W]>::new();
-    for sq in start..start + GRID_W {
-        if state.sites[sq].is_none() {
-            continue;
-        }
-        let Some(card) = state.players[controller as usize].take_spellbook_top() else {
-            break;
-        };
+    for (sq, card) in dealt.cards.into_iter().flatten() {
         if card.def().cast_type() == CardType::Minion {
             let loc = Loc {
-                sq: sq as u8,
+                sq,
                 region: Region::Surface,
             };
             entries.push(EffectEntry::new(state, crate::summon::Origin::Spellbook, card, controller, controller, loc));
@@ -81,6 +126,20 @@ pub(crate) fn golden_dawn<const TRACE: bool, R: ScriptRegistry>(
 }
 
 impl Order {
+    fn deal<const TRACE: bool, R: ScriptRegistry>(
+        mut self, mut deal: Deal, state: &mut GameState, registry: &R, trace: &mut Vec<TraceHit>,
+    ) {
+        if deal.open == 0 || state.players[usize::from(self.controller)].spellbook.is_empty() {
+            finish_deal::<TRACE, R>(self, deal, state, registry, trace);
+        } else if deal.open.is_power_of_two() {
+            deal.place(state, self.controller, deal.open.trailing_zeros() as u8);
+            finish_deal::<TRACE, R>(self, deal, state, registry, trace);
+        } else {
+            self.deal = Some(deal);
+            state.entry_order = Some(AccessPrompt::new(state, self));
+        }
+    }
+
     pub(crate) fn start<const TRACE: bool, R: ScriptRegistry>(
         state: &mut GameState,
         controller: PlayerId,
@@ -98,6 +157,7 @@ impl Order {
             len: ids.len(),
             next: 0,
             genesis_count: None,
+            deal: None,
         };
         order.ids[..order.len].copy_from_slice(ids);
         order.advance::<TRACE, R>(state, registry, trace);
@@ -170,6 +230,12 @@ impl Order {
             action,
             "invalid passive entry order",
         )?;
+        if let Action::ChooseSquare { sq: Some(sq) } = action {
+            let mut deal = order.deal.expect("only a deal offers sites");
+            deal.place(state, order.controller, sq);
+            order.deal::<TRACE, R>(deal, state, registry, trace);
+            return Ok(());
+        }
         let (Action::OrderPassiveEntry { unit_id } | Action::OrderGenesis { unit_id }) = action
         else {
             unreachable!()
