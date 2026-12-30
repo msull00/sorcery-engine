@@ -165,7 +165,7 @@ impl AccessPayload for Prompt {
                 offer(Action::ChooseCemeteryCard { card: None });
             }
             Self::Beetles { owner: None, player, .. } => {
-                for owner in beetle_piles(state, player) {
+                for owner in open_piles(state, player) {
                     offer(Action::ChoosePlayer { player: owner });
                 }
             }
@@ -274,14 +274,18 @@ fn returnable(state: &GameState, player: PlayerId) -> impl Iterator<Item = Cemet
     state.players[usize::from(owner)].died_this_turn.iter().map(move |&index| CemeteryCard { owner, index })
 }
 
-/// Cemeteries `player` may banish from.
-fn beetle_piles(state: &GameState, player: PlayerId) -> SmallVec<[PlayerId; 2]> {
+/// Cemeteries `player` may banish from, empty ones included.
+fn open_piles(state: &GameState, player: PlayerId) -> SmallVec<[PlayerId; 2]> {
     (0..2u8)
-        .filter(|&owner| {
-            !state.players[usize::from(owner)].cemetery.is_empty()
-                && !crate::catalog::site_triggers::cemetery_protected_from_opponent(state, owner, player)
-        })
+        .filter(|&owner| !crate::catalog::site_triggers::cemetery_protected_from_opponent(state, owner, player))
         .collect()
+}
+
+/// Cemeteries `player` may banish a card from.
+fn beetle_piles(state: &GameState, player: PlayerId) -> SmallVec<[PlayerId; 2]> {
+    let mut piles = open_piles(state, player);
+    piles.retain(|owner| !state.players[usize::from(*owner)].cemetery.is_empty());
+    piles
 }
 
 // --- Genesis ---
@@ -436,7 +440,8 @@ fn resolve_cemetery(state: &mut GameState, ctx: EffectCtx) {
 
 fn start_beetles(state: &mut GameState, player: PlayerId, count: u8) {
     if count == 0 { return; }
-    match beetle_piles(state, player).as_slice() {
+    if beetle_piles(state, player).is_empty() { return; }
+    match open_piles(state, player).as_slice() {
         [] => {}
         [only] => advance_beetles(state, player, *only, count),
         _ => open(state, Prompt::Beetles { player, owner: None, left: count }),

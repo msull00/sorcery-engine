@@ -397,6 +397,21 @@ fn carrion_beetles_banish_three_cards_from_one_chosen_cemetery() {
     assert!(!state.has_pending_response());
 }
 
+/// "One cemetery" can be an empty one, so the player may leave the cards where they are.
+#[test]
+fn carrion_beetles_can_name_an_empty_cemetery() {
+    let mut state = realm();
+    state.players[0].cemetery.extend([card("Valley"), card("Spire")]);
+    cast_minion(&mut state, 0, "Carrion Beetles", 6);
+    act(&mut state, 0, Action::ChoosePlayer { player: 1 });
+    assert_eq!(state.players[0].cemetery.len(), 2);
+    assert!(!state.has_pending_response());
+
+    let mut empty = realm();
+    cast_minion(&mut empty, 0, "Carrion Beetles", 6);
+    assert!(!empty.has_pending_response(), "nothing to choose between 2 empty cemeteries");
+}
+
 fn cemetery_pick(owner: u8, index: u16) -> Action {
     Action::ChooseCemeteryCard { card: Some(CemeteryCard { owner, index: usize::from(index) }) }
 }
@@ -853,6 +868,9 @@ fn a_single_optional_access_payment_covers_every_card_of_a_minion_trigger() {
             let mana = state.available_mana(0);
             cast_minion(&mut state, 0, name, 6);
             act(&mut state, 0, Action::ChoosePayment { pay });
+            if pay && cost == 1 {
+                act(&mut state, 0, Action::ChoosePlayer { player: 1 });
+            }
             if pay && cost == 2 {
                 for _ in 0..3 {
                     act(&mut state, 0, cemetery_pick(1, 0));
