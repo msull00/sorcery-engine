@@ -238,8 +238,9 @@ pub(crate) fn cap_strike_amount(state: &GameState, source: &Unit, mut amount: i1
     amount
 }
 
-/// Free City strikes as if it were a unit, but nothing it carries or stands near changes it.
-pub(crate) fn adjust_strike_by_site(state: &GameState, target: &Unit, amount: i16) -> i16 {
+/// Free City strikes as if it were its controller's unit, so Critical Strike and Golden Harp change its
+/// strike. `doublings` is how many Critical Strikes it uses.
+pub(crate) fn adjust_strike_by_site(state: &GameState, sq: u8, doublings: u8, target: &Unit, amount: i16) -> i16 {
     let mut amount = amount.max(0).saturating_add(super::site_modifiers::smoldering_hollow_bonus(state, target.id));
     let wrap = state.edges_connected();
     for (mask, factor) in contributions(state, |rule| match rule {
@@ -252,7 +253,15 @@ pub(crate) fn adjust_strike_by_site(state: &GameState, target: &Unit, amount: i1
         }
     }
     let taken = crate::catalog::artifacts_avatars::grim_guisarme_count(state, target);
-    amount.saturating_mul(1i16.checked_shl(taken).unwrap_or(i16::MAX))
+    amount = amount.saturating_mul(1i16.checked_shl(taken).unwrap_or(i16::MAX))
+        .saturating_mul(1i16 << doublings.min(10));
+    // A site is at its surface and under it, but never in the void.
+    contributions(state, |rule| match rule {
+        Rule::CapNearbyStrikes { amount, .. } => Some(amount),
+        _ => None,
+    })
+    .filter(|(harp, _)| harp.region != crate::grid::Region::Void && nearby_mask(harp.sq, wrap) & (1 << sq) != 0)
+    .fold(amount, |amount, (_, cap)| amount.min(cap))
 }
 
 /// Panpipes of Pnom and Golden Harp name no target, so they cover damage to sites too.

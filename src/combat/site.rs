@@ -175,13 +175,16 @@ pub(super) fn finish<const TRACE: bool, R: ScriptRegistry>(
         let Some(i) = s.unit_index(id) else { return };
         let attacker = s.units[i];
         let source = attacker.card;
+        // Strikes made together are all the "next strike" of Critical Strike.
+        let doublings = std::mem::take(&mut s.immediate_magic.strike_doublings[usize::from(1 - b.attacker_player)]);
         let mut retaliation = 0i16;
         for &id in &b.fighters(s) {
             let Some(unit) = s.unit_index(id).map(|i| s.units[i]).filter(|u| !u.is_disabled()) else { continue };
-            retaliation = retaliation.saturating_add(strike_amount(s, &unit, &attacker, s.unit_attack(&unit)));
+            let amount = strike_amount(s, &unit, &attacker, s.unit_attack(&unit)).saturating_mul(1i16 << doublings.min(10));
+            retaliation = retaliation.saturating_add(crate::catalog::equipment_rules::cap_strike_amount(s, &unit, amount));
         }
         let own = crate::catalog::equipment_rules::adjust_strike_by_site(
-            s, &attacker, site.card.def().attack.unwrap_or_default() as i16,
+            s, site.sq, doublings, &attacker, site.card.def().attack.unwrap_or_default() as i16,
         );
         let hits = attack_hits(s, &attacker, &b.assignments);
         let remaining = if remaining > 0 || b.assignments.is_empty() {
@@ -202,10 +205,13 @@ pub(super) fn finish<const TRACE: bool, R: ScriptRegistry>(
                 crate::effects::damage_site(s, site.sq, power, &source)
             }
         }
+        let doublings = if b.assignments.is_empty() { 0 } else {
+            std::mem::take(&mut s.immediate_magic.strike_doublings[usize::from(b.attacker_player)])
+        };
         let hits: Vec<(u16, i16)> = b.assignments.iter()
             .filter_map(|&(id, amount)| {
                 let target = &s.units[s.unit_index(id)?];
-                Some((id, crate::catalog::equipment_rules::adjust_strike_by_site(s, target, amount)))
+                Some((id, crate::catalog::equipment_rules::adjust_strike_by_site(s, site.sq, doublings, target, amount)))
             })
             .collect();
         crate::effects::deal_strikes_from(s, site.card, hits);

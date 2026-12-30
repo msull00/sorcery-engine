@@ -1468,6 +1468,32 @@ fn site_combat_spends_one_use_and_keeps_the_site_after_retaliation() {
     assert!(!expand_actions_with(&state,0,&registry).contains(&again));
 }
 
+/// "The next time an ally strikes a unit": Free City strikes as if it were its controller's unit.
+#[test]
+fn critical_strike_doubles_free_citys_next_strike() {
+    let registry = StaticScriptRegistry::build();
+    let mut state=realm();
+    state.sites[6]=Some(Site::played(card("Free City"),0,6));
+    let target_id=minion(&mut state,"Amazon Warriors",1,surface(6));
+    for sq in [0,1] {state.sites[sq]=Some(Site::played(card("Bonfire"),0,sq as u8));}
+    state.players[0].hand=vec![card("Critical Strike")];
+    let caster_id=state.players[0].avatar_unit_id;
+    act(&mut state,&registry,Action::CastMagic{hand_idx:0,caster_id,target_sq:None,target_unit:None});
+    let mut capped=state.clone();
+    act(&mut state,&registry,Action::SiteAttack{at:surface(6),target_id});
+    assert!(state.unit_index(target_id).is_none(),"3 doubled is 6, and it has 5");
+    let next=minion(&mut state,"Amazon Warriors",1,surface(6));
+    state.turn+=1;
+    act(&mut state,&registry,Action::SiteAttack{at:surface(6),target_id:next});
+    assert_eq!(unit(&state,next).damage,3,"only the next strike");
+
+    capped.artifacts.push(sorcery_engine::state::Artifact{
+        id:900,card:card("Golden Harp"),owner:1,controller:1,sq:6,region:Region::Surface,carried_by:None,facing:0,tapped:false,
+    });
+    act(&mut capped,&registry,Action::SiteAttack{at:surface(6),target_id});
+    assert_eq!(unit(&capped,target_id).damage,2);
+}
+
 /// Smoldering Hollow raises Free City's strike and the strike on it, each once.
 #[test]
 fn smoldering_hollow_raises_free_citys_strike_once() {
@@ -1491,8 +1517,8 @@ fn smoldering_hollow_raises_free_citys_strike_once() {
 #[test]
 fn free_city_strikes_and_is_struck_with_items_nearby() {
     let registry = StaticScriptRegistry::build();
-    // The Harp caps the minion's strike on the site. Nothing caps the site's own strike.
-    for (item, taken, lost) in [(None, 3, 4), (Some("Golden Harp"), 3, 2), (Some("Mask of Mayhem"), 6, 4), (Some("Panpipes of Pnom"), 3, 4)] {
+    // It strikes as if it were a unit, so the Harp caps the minion's strike and the site's own.
+    for (item, taken, lost) in [(None, 3, 4), (Some("Golden Harp"), 2, 2), (Some("Mask of Mayhem"), 6, 4), (Some("Panpipes of Pnom"), 3, 4)] {
         let mut state=realm();
         state.sites[6]=Some(Site::played(card("Free City"),1,6));
         let attacker_id=minion(&mut state,"Foot Soldier",0,surface(6));
