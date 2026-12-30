@@ -85,10 +85,10 @@ impl EnduringFaith {
             {
                 state.grant_ward_at(index);
             }
-            if !state.unit_cannot_be_modified(&unit) {
-                state.grant_redirect(unit_id, player);
-            }
         }
+        // Redirecting damage changes the damage, not the unit (Codex, Modifying Damage), so neither
+        // "can't be modified" nor protection from magic stops it.
+        state.grant_redirect(unit_id, player);
         spell.zone.transfer(state);
         Ok(())
     }

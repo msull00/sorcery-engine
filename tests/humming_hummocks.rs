@@ -438,3 +438,28 @@ fn a_protected_avatar_gains_nothing_from_its_ring_of_morrigan() {
     assert_eq!(state.units[state.unit_index(enemy).unwrap()].damage, 0);
     assert_eq!(state.avatar_of(0).unwrap().life, 15);
 }
+
+/// Doubling or splashing strike damage changes the damage, not the bearer (Codex, Modifying Damage).
+#[test]
+fn protected_bearers_still_deal_doubled_and_splashed_strike_damage() {
+    let registry = StaticScriptRegistry::build();
+    for (item, struck, beside) in [("Grim Guisarme", 2, 0), ("Flaming Sword", 1, 1)] {
+        let mut state = realm();
+        establish_protection(&mut state, &registry);
+        let bearer = summon_token_at(&mut state, "Foot Soldier", 0, 7, Region::Surface).unwrap();
+        let [target, other] = std::array::from_fn(|_| {
+            summon_token_at(&mut state, "Amazon Warriors", 1, 7, Region::Surface).unwrap()
+        });
+        let slot = state.unit_index(other).unwrap();
+        state.units[slot].tapped = true;
+        let slot = state.unit_index(bearer).unwrap();
+        state.units[slot].entered_turn = 1;
+        state.artifacts.push(sorcery_engine::state::Artifact {
+            id: 900, card: card(item), owner: 0, controller: 0, sq: 7, region: Region::Surface,
+            carried_by: Some(bearer), facing: 0, tapped: false,
+        });
+        act(&mut state, &registry, Action::AttackUnit { attacker_id: bearer, target_id: target });
+        let damage = |id| state.units[state.unit_index(id).unwrap()].damage;
+        assert_eq!((damage(target), damage(other)), (struck, beside), "{item}");
+    }
+}

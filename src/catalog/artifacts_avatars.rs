@@ -229,17 +229,19 @@ pub(crate) fn panpipes_active_near(state: &GameState, unit: &Unit) -> bool {
     panpipes_minimum_damage(state, unit).is_some()
 }
 
+/// Doubling damage changes the damage, not the bearer, so protection from artifacts doesn't stop it.
 pub(crate) fn grim_guisarme_count(state: &GameState, unit: &Unit) -> u32 {
     state
-        .active_bearer_artifacts(unit)
+        .borne_artifacts(unit)
         .filter(|a| {
             a.card.artifact_ability() == Some(crate::sites::rules::ArtifactAbility::DoubleUnitStrikeDamage)
         })
         .count() as u32
 }
 
+/// The splash is damage by the sword (its FAQ), so it doesn't modify a bearer protected from artifacts.
 pub(crate) fn splash_sources(state: &GameState, unit: &Unit) -> smallvec::SmallVec<[CardId; 2]> {
-    state.active_bearer_artifacts(unit)
+    state.borne_artifacts(unit)
         .filter(|a| a.card.artifact_ability() == Some(crate::sites::rules::ArtifactAbility::SplashPowerWeapon))
         .map(|a| a.card)
         .collect()

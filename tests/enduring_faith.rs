@@ -124,6 +124,21 @@ fn enduring_faith_wards_monks_of_kobalsa() {
     assert!(unit(&state, monks).ward);
 }
 
+/// Redirecting damage changes the damage, not the unit (Codex, Modifying Damage).
+#[test]
+fn enduring_faith_redirects_damage_to_monks_of_kobalsa() {
+    let registry = StaticScriptRegistry::build();
+    let mut state = realm();
+    let monks = minion(&mut state, "Monks of Kobalsa", 0, 7, Region::Surface);
+    let ally = minion(&mut state, "Bosk Troll", 0, 8, Region::Surface);
+    faith(&mut state, &registry, monks);
+    next_phase(&mut state, &registry, 0);
+    let slot = state.unit_index(monks).unwrap();
+    state.units[slot].ward = false;
+    blast(&mut state, &registry, 1, 8);
+    assert_eq!((unit(&state, monks).damage, unit(&state, ally).damage), (3, 0));
+}
+
 #[test]
 fn enduring_faith_is_untargeted_and_waits_to_ward_a_chosen_live_allied_minion() {
     let registry = StaticScriptRegistry::build();
