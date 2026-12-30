@@ -1434,6 +1434,24 @@ fn city_of_souls_can_redirect_to_a_unit_in_the_void() {
     assert_eq!(state.avatar_of(0).unwrap().life, 20);
 }
 
+// Codex, Kill Credit: a unit whose damage kills a minion killed it.
+#[test]
+fn a_kill_with_damage_redirected_by_city_of_souls_is_the_strikers() {
+    let kill = |striker: &str| {
+        let mut state = struck_city_by(striker, "City of Souls", "Valley", |state| {
+            summon_token_at(state, "Raal Dromedary", 0, 8, Region::Surface).unwrap();
+        });
+        let id = state.units.iter().find(|u| u.card == card("Raal Dromedary")).unwrap().id;
+        act(&mut state, &StaticScriptRegistry::build(), 1, Action::ChooseEntity { entity_id: Some(id) });
+        assert!(state.unit_index(id).is_none(), "{striker}");
+        state
+    };
+    let state = kill("Blunderbore");
+    assert_eq!(state.unit_power(state.units.iter().find(|u| u.card == card("Blunderbore")).unwrap()), 6);
+    let state = kill("Stygian Archers");
+    assert!(state.units.iter().any(|u| u.card == card("Skeleton") && (u.controller, u.sq) == (1, 8)));
+}
+
 #[test]
 fn damage_redirected_by_city_of_souls_keeps_its_source() {
     let redirect = |striker: &str, victim: &str| {

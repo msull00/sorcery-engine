@@ -1001,6 +1001,7 @@ pub fn deal_damage_from_effect(
 /// Damage to a site that now goes to a unit. It keeps its source, and Lethal
 /// if the source had it when it dealt the damage.
 pub(crate) fn deal_redirected_site_damage(state: &mut GameState, ctx: &EffectCtx, lethal: bool, unit_id: u16, amount: i16) {
+    state.kill_credit.record(crate::ecs::credit::Cause::Damage, ctx.source_unit, Some(unit_id));
     let source = ctx.damage_unit_source(state);
     deal_damage_batch(state, Some(ctx.source_card), source, [(unit_id, amount)], false, lethal);
 }
