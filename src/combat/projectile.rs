@@ -89,7 +89,8 @@ pub(crate) fn ranged_range(state: &GameState, unit: &Unit) -> u8 {
     if state.has_tower_abilities(unit) || unit.mutation == Some(Mutation::Ranged) {
         range = range.max(1);
     }
-    for artifact in &state.artifacts {
+    let equipped = state.artifacts_modify(unit);
+    for artifact in state.artifacts.iter().filter(|_| equipped) {
         if artifact.carried_by != Some(unit.id) || state.artifact_silenced_by_acid_rain(artifact) {
             continue;
         }

@@ -735,6 +735,10 @@ pub(crate) fn offer_artifact_abilities(
     if bearer.controller != player || bearer.is_disabled() {
         return;
     }
+    // The bearer has these abilities. The launchers are the artifact's own.
+    if !matches!(rule, Equipment::LaunchDeadMinion | Equipment::LaunchDiscard) && !state.artifacts_modify(&bearer) {
+        return;
+    }
 
     match rule {
         Equipment::Purify | Equipment::PiercingThrow { .. } => {

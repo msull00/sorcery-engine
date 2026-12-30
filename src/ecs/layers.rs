@@ -701,7 +701,7 @@ impl GameState {
                 continue;
             };
             let bearer = &self.units[slot];
-            if !bearer.is_disabled() && !self.unit_cannot_be_modified(bearer) {
+            if !bearer.is_disabled() && self.artifacts_modify(bearer) {
                 deeds.push((artifact.id, artifact.sq, bearer.controller));
             }
         }
@@ -747,6 +747,12 @@ impl GameState {
         affinity
     }
 
+    /// Whether artifacts can change this unit's power or abilities. A unit Protected from them can't
+    /// be modified by them, its own equipment included (Codex, Protected from X).
+    pub(crate) fn artifacts_modify(&self, unit: &Unit) -> bool {
+        !self.unit_protected_from_non_unit(unit) && !self.unit_cannot_be_modified(unit)
+    }
+
     /// Functional equipment physically attached to a bearer. Animated forms
     /// can grant bearer abilities but cannot be dropped or returned as gear.
     pub(crate) fn active_equipment(&self, id: u16) -> impl Iterator<Item = &Artifact> {
@@ -754,12 +760,20 @@ impl GameState {
             .filter(|artifact| !self.artifact_silenced_by_acid_rain(artifact))
     }
 
-    pub(crate) fn active_bearer_artifacts<'a>(&'a self, unit: &Unit) -> impl Iterator<Item = &'a Artifact> {
+    /// Functional artifacts this unit bears, its own animated form included.
+    pub(crate) fn borne_artifacts<'a>(&'a self, unit: &Unit) -> impl Iterator<Item = &'a Artifact> {
         let id = unit.id;
         let own = super::animation::form(self, id)
             .filter(|f| !unit.silenced && !self.artifact_silenced_by_acid_rain(&f.artifact))
             .map(|f| &f.artifact);
         self.active_equipment(id).chain(own)
+    }
+
+    /// The borne artifacts that can change this unit. Its own form is a unit, so protection from
+    /// artifacts doesn't stop it.
+    pub(crate) fn active_bearer_artifacts<'a>(&'a self, unit: &Unit) -> impl Iterator<Item = &'a Artifact> {
+        let (id, protected) = (unit.id, self.unit_protected_from_non_unit(unit));
+        self.borne_artifacts(unit).filter(move |artifact| !protected || artifact.carried_by != Some(id))
     }
 
     pub(crate) fn bears_active(&self, unit: &Unit, grants: impl Fn(CardId) -> bool) -> bool {
@@ -1324,7 +1338,7 @@ impl GameState {
                         && bearer.is_some_and(|bearer| {
                             bearer.card.def().rarity == Rarity::Ordinary
                                 && !bearer.is_disabled()
-                                && !self.unit_cannot_be_modified(bearer)
+                                && self.artifacts_modify(bearer)
                                 && bearer.before_conditional_control() == controller
                                 && geometry::in_proximity(self, bearer, unit, true)
                         })

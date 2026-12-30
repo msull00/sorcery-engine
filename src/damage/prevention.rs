@@ -285,7 +285,7 @@ fn prepare_contribution_from(
             && state.unit_elements(&target).0.count_ones() == 4)
             || (!target.is_avatar && printed::bearer_immunity_threshold(artifact.card)
                 .is_some_and(|n| source_matches(UnitDamageFilter::PowerAtLeast(n))));
-        if immune && !state.unit_cannot_be_modified(&target) && !state.artifact_silenced_by_acid_rain(artifact) {
+        if immune && state.artifacts_modify(&target) && !state.artifact_silenced_by_acid_rain(artifact) {
             immunities |= 1 << state.artifact_controller(artifact).unwrap_or(artifact.owner);
         }
     }
@@ -509,7 +509,7 @@ fn ready_bearer(state: &GameState, unit: &Unit) -> Option<PlayerId> {
     if state.prevention_used(unit.id, PreventionKind::Bearer, state.turn) {
         return None;
     }
-    state.active_bearer_artifacts(unit).find_map(|artifact| {
+    state.borne_artifacts(unit).find_map(|artifact| {
         let threshold = printed::first_damage_above(artifact.card)?;
         (state.unit_power(unit) > threshold).then_some(unit.controller)
     })

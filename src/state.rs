@@ -2225,8 +2225,8 @@ impl GameState {
     }
 
     pub(crate) fn has_truesight(&self, bearer: u16) -> bool {
-        self.active_equipment(bearer)
-            .any(|artifact| artifact.card.def().keywords.has(Keywords::BEARER_TRUESIGHT))
+        self.unit_index(bearer).is_some_and(|slot| self.artifacts_modify(&self.units[slot]))
+            && self.active_equipment(bearer).any(|artifact| artifact.card.def().keywords.has(Keywords::BEARER_TRUESIGHT))
     }
 
     pub fn can_see_unit(&self, observer: &Unit, target: &Unit) -> bool {

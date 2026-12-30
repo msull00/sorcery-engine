@@ -3,6 +3,7 @@ use sorcery_engine::cards::{CardId, Keywords, card_by_name};
 use sorcery_engine::ecs::{query::View, world::UnitId};
 use sorcery_engine::effects::{HookKind, summon_token_at};
 use sorcery_engine::engine::{
+    CastSource,
     Action, DeckChoice, DeckSpec, apply_action_with, create_game_in_format,
 };
 use sorcery_engine::grid::Region;
@@ -334,9 +335,93 @@ fn an_enemy_ring_bearer_damages_a_protected_ally() {
     assert_eq!(state.avatar_of(1).unwrap().life, 19);
 }
 
-// Ring of Morrigan: "Bearer has ...", so the unit has the ability, and units get past the protection.
+fn equip(state: &mut GameState, name: &str, bearer: u16) -> u16 {
+    let unit = state.units[state.unit_index(bearer).unwrap()];
+    let id = state.alloc_id();
+    state.artifacts.push(Artifact {
+        id,
+        card: card(name),
+        owner: unit.controller,
+        controller: unit.controller,
+        sq: unit.sq,
+        region: unit.region,
+        carried_by: Some(bearer),
+        tapped: false,
+        facing: 0,
+    });
+    id
+}
+
+// Codex, Protected from X: "X cannot ... modify ... the Protected unit." Its own artifacts are X too,
+// so they give it no power and no abilities. An unprotected bearer keeps both.
 #[test]
-fn a_protected_avatar_still_gains_life_from_its_ring_of_morrigan() {
+fn a_protected_bearer_gets_no_power_or_abilities_from_its_artifacts() {
+    let registry = StaticScriptRegistry::build();
+    let mut state = realm();
+    let near = summon_token_at(&mut state, "Bosk Troll", 0, 5, Region::Surface).unwrap();
+    let far = summon_token_at(&mut state, "Bosk Troll", 0, 19, Region::Surface).unwrap();
+    for unit in &mut state.units {
+        unit.entered_turn = 1;
+    }
+    let plain = state.effective_stats(&state.units[state.unit_index(near).unwrap()]);
+    let gear = ["Sword and Shield", "Rhongomyniad", "Meat Hook", "Silver Bullet", "Poisonous Dagger"];
+    let [on_near, on_far] = [near, far].map(|bearer| gear.map(|name| equip(&mut state, name, bearer)));
+    state.players[0].collection = vec![card("Kite Archer")];
+    establish_protection(&mut state, &registry);
+    let unit = |id| state.units[state.unit_index(id).unwrap()];
+    let offers = expand_actions_with(&state, 0, &registry);
+    let offered = |id| offers.iter().any(|action| matches!(action, Action::ActivateAbility { source_id, .. } if *source_id == id));
+    assert_eq!(state.effective_stats(&unit(near)), plain);
+    assert_eq!(state.effective_stats(&unit(far)), (plain.0 + 2, plain.1 + 2));
+    for keyword in [Keywords::STRIKE_FIRST, Keywords::LETHAL] {
+        assert!(!state.unit_keywords(&unit(near)).has(keyword));
+        assert!(state.unit_keywords(&unit(far)).has(keyword));
+    }
+    for slot in 1..4 {
+        assert!(!offered(on_near[slot]), "{}", gear[slot]);
+        assert!(offered(on_far[slot]), "{}", gear[slot]);
+    }
+}
+
+// Rolling Boulder: "Units here have ...", so a protected unit doesn't get the ability.
+#[test]
+fn a_protected_unit_cannot_push_a_rolling_boulder() {
+    for protect in [false, true] {
+        let registry = StaticScriptRegistry::build();
+        let mut state = realm();
+        let ally = summon_token_at(&mut state, "Bosk Troll", 0, 7, Region::Surface).unwrap();
+        state.units.last_mut().unwrap().entered_turn = 1;
+        let boulder = equip(&mut state, "Rolling Boulder", ally);
+        state.artifacts.last_mut().unwrap().carried_by = None;
+        if protect {
+            establish_protection(&mut state, &registry);
+        }
+        let offers = expand_actions_with(&state, 0, &registry);
+        let push = offers.iter().any(|action| format!("{action:?}").contains(&format!("source_id: {boulder},")));
+        assert_eq!(push, !protect);
+    }
+}
+
+// These artifacts have the ability themselves and don't change their bearer.
+#[test]
+fn a_protected_bearer_still_uses_toolbox_and_the_book_of_the_dead() {
+    let registry = StaticScriptRegistry::build();
+    let mut state = realm();
+    let avatar = state.players[0].avatar_unit_id;
+    let toolbox = equip(&mut state, "Toolbox", avatar);
+    let book = equip(&mut state, "Book of the Dead", avatar);
+    state.players[0].collection = vec![card("Foot Soldier")];
+    state.players[1].cemetery = vec![card("Field Laborers")].into();
+    establish_protection(&mut state, &registry);
+    state.gain_mana(0, 5);
+    let offers = expand_actions_with(&state, 0, &registry);
+    assert!(offers.iter().any(|action| matches!(action, Action::ActivateAbility { source_id, .. } if *source_id == toolbox)));
+    assert!(offers.iter().any(|action| matches!(action, Action::CastSpell { source: CastSource::Document { artifact_id, .. }, .. } if *artifact_id == book)));
+}
+
+// Ring of Morrigan: "Bearer has ...", so a protected bearer doesn't have the ability.
+#[test]
+fn a_protected_avatar_gains_nothing_from_its_ring_of_morrigan() {
     let registry = StaticScriptRegistry::build();
     let mut state = realm();
     let enemy = summon_token_at(&mut state, "Bosk Troll", 1, 0, Region::Surface).unwrap();
@@ -345,21 +430,11 @@ fn a_protected_avatar_still_gains_life_from_its_ring_of_morrigan() {
     let avatar_slot = state.unit_index(caster_id).unwrap();
     state.units[avatar_slot].life = 15;
     establish_protection(&mut state, &registry);
-    state.artifacts.push(Artifact {
-        id: 900,
-        card: card("Ring of Morrigan"),
-        owner: 0,
-        controller: 0,
-        sq: 5,
-        region: Region::Surface,
-        carried_by: Some(caster_id),
-        tapped: false,
-        facing: 0,
-    });
+    equip(&mut state, "Ring of Morrigan", caster_id);
     state.players[0].hand = vec![card("Invigorate")];
     let cast = Action::CastMagic { hand_idx: 0, caster_id, target_sq: Some(3), target_unit: Some(ally) };
     act(&mut state, &registry, cast);
-    act(&mut state, &registry, Action::ChooseTarget { target_id: Some(enemy) });
-    assert_eq!(state.units[state.unit_index(enemy).unwrap()].damage, 1);
-    assert_eq!(state.avatar_of(0).unwrap().life, 16);
+    assert!(!state.has_pending_response());
+    assert_eq!(state.units[state.unit_index(enemy).unwrap()].damage, 0);
+    assert_eq!(state.avatar_of(0).unwrap().life, 15);
 }

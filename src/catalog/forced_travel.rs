@@ -322,6 +322,7 @@ fn bearer_of(state: &GameState, player: PlayerId, artifact: &Artifact) -> Option
     (bearer.controller == player
         && !bearer.is_disabled()
         && !bearer.marked_for_death
+        && state.artifacts_modify(&bearer)
         && crate::catalog::artifacts_avatars::can_tap_unit(state, &bearer))
     .then_some(bearer)
 }

@@ -454,9 +454,11 @@ impl Sources {
                     .then_some(OpposingReaction::Entity(unit.id))
             });
         }
+        let granted = state.artifacts_modify(unit);
         let rings: SmallVec<_> = state
             .artifacts
             .iter()
+            .filter(|_| granted)
             .filter(|artifact| {
                 artifact.carried_by == Some(caster)
                     && matches!(artifact.card.cast_reaction(),Some(BearerMayDamageNearby {..}))

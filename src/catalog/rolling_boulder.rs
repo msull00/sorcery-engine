@@ -110,7 +110,7 @@ pub(crate) fn trap_resolve<const TRACE: bool, R: ScriptRegistry>(
 fn can_push(state: &GameState, player: PlayerId, unit: &Unit, boulder: &Artifact) -> bool {
     crate::combat::can_move_or_attack(state, player, unit)
         && !unit.marked_for_death
-        && !state.unit_cannot_be_modified(unit)
+        && state.artifacts_modify(unit)
         && geometry::occupies(
             state,
             unit,

@@ -604,7 +604,7 @@ fn alternate_minion_cost(
         || caster.marked_for_death
         || !state.can_cast_spells(player, caster)
         || !state.permits_cast(caster, card)
-        || !state.bears_active(caster, crate::cards::CardId::alternate_minion_cost)
+        || !state.borne_artifacts(caster).any(|artifact| artifact.card.alternate_minion_cost())
         || !cast_origins(state, caster, card).any(|at| at == origin)
     {
         return None;

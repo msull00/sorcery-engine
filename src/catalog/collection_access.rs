@@ -404,7 +404,10 @@ pub(crate) fn offer_artifact_abilities(
     mut emit: impl FnMut(Action),
 ) {
     let Some(bearer) = collection_bearer(state, player, artifact) else { return };
-    if exceptional && !crate::catalog::artifacts_avatars::can_tap_unit(state, &bearer) {
+    // Silver Bullet gives its bearer the ability. Toolbox keeps its own.
+    if exceptional
+        && !(state.artifacts_modify(&bearer) && crate::catalog::artifacts_avatars::can_tap_unit(state, &bearer))
+    {
         return;
     }
     if state.available_mana(player) < u16::from(crate::collection::access_cost(state)) {
