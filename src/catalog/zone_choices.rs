@@ -919,6 +919,7 @@ fn scorch<const TRACE: bool>(state: &mut GameState, ctx: EffectCtx, trace: &mut 
     if chosen == 0 {
         return;
     }
+    state.begin_destruction();
     let doomed: Vec<u16> = state
         .units
         .iter()

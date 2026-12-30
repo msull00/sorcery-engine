@@ -326,6 +326,8 @@ pub(crate) fn destroy_rite_square<const TRACE: bool, R: ScriptRegistry>(
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) {
+    state.begin_destruction();
+    let cremating = state.cremating;
     crate::effects::destroy_site::<TRACE>(state, sq, controller, trace);
     while let Some(index) = state
         .auras
@@ -352,6 +354,9 @@ pub(crate) fn destroy_rite_square<const TRACE: bool, R: ScriptRegistry>(
         }
     }
     crate::engine::check_state_based_with::<TRACE, R>(state, registry, trace);
+    // The artifacts here were destroyed along with the minions.
+    let settling = state.cremating;
+    state.cremating = cremating;
     let mut index = 0;
     while index < state.artifacts.len() {
         let artifact = state.artifacts[index];
@@ -370,4 +375,5 @@ pub(crate) fn destroy_rite_square<const TRACE: bool, R: ScriptRegistry>(
             index += 1;
         }
     }
+    state.cremating = settling;
 }

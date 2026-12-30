@@ -128,8 +128,14 @@ impl GameState {
         total
     }
 
+    /// Everything destroyed together goes where it would have gone before any of it left,
+    /// so Kor Crematory banishes itself and what is destroyed with it.
+    pub(crate) fn begin_destruction(&mut self) {
+        self.cremating |= crate::catalog::site_triggers::banish_instead_of_cemetery(self);
+    }
+
     pub(crate) fn cemetery_destination(&self) -> Destination {
-        if crate::catalog::site_triggers::banish_instead_of_cemetery(self) {
+        if self.cremating || crate::catalog::site_triggers::banish_instead_of_cemetery(self) {
             Destination::Banished
         } else {
             Destination::Cemetery

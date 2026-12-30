@@ -259,6 +259,7 @@ pub(crate) fn resolve_ablaze_or_drowning<const TRACE: bool, R: ScriptRegistry>(
     match kind {
         crate::sites::rules::StartDestroyAura::SurfaceMinionsAndSites
         | crate::sites::rules::StartDestroyAura::AllAndArtifacts => {
+            state.begin_destruction();
             let everything_here = kind == crate::sites::rules::StartDestroyAura::AllAndArtifacts;
             let mut victims = smallvec::SmallVec::<[usize; 8]>::new();
             for (index, unit) in state.units.iter().enumerate() {

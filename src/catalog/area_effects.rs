@@ -315,10 +315,16 @@ pub(crate) fn genesis<const TRACE: bool, R: ScriptRegistry>(
     if !own_site {
         return true;
     }
-    let Some((site, owner)) = crate::effects::take_site_as_rubble::<TRACE>(state, ctx.sq, ctx.controller, true, trace)
+    let cremated = crate::catalog::site_triggers::banish_instead_of_cemetery(state);
+    let Some((mut site, owner)) = crate::effects::take_site_as_rubble::<TRACE>(state, ctx.sq, ctx.controller, true, trace)
     else {
         return true;
     };
+    if cremated && !crate::catalog::site_triggers::banish_instead_of_cemetery(state) {
+        // Kor Crematory banishes itself, so nothing is left to reach the cemetery.
+        state.players[usize::from(owner)].banished.push(site);
+        site = crate::generated_rule_permissions::RUBBLE_SITE;
+    }
     state.kill_credit.record(Cause::Ability, ctx.source_unit, None);
     let cells = grid.around(ctx.sq, CardinalDirection::North);
     let hits = other_units(state, *ctx, &cells);

@@ -542,6 +542,7 @@ pub(crate) fn settle<const TRACE: bool, R: ScriptRegistry>(state: &mut GameState
     let (changed, wave) = mark_wave::<TRACE, R>(state, registry, trace, credit);
     if !changed {
         state.settling_deaths = false;
+        state.cremating = false;
         return;
     }
     let mut flow = DeathFlow::new(state);
@@ -943,6 +944,7 @@ fn advance<const TRACE: bool, R: ScriptRegistry>(state: &mut GameState, mut flow
 
 fn cleanup(state: &mut GameState) {
     settle_marked_deaths(state).expect("death cleanup must preserve world invariants");
+    state.cremating = false;
     crate::catalog::sites_auras::midsummer_sba(state);
     state.refresh_ongoing_effects();
 }

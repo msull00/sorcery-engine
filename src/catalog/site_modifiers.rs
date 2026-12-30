@@ -490,6 +490,7 @@ pub(crate) fn on_site_destroyed<const TRACE: bool>(
     if destroyed_card.site_modifier() != Some(crate::sites::rules::SiteModifier::DestroyAllOnDeath) {
         return;
     }
+    state.begin_destruction();
     for sq in 0..NUM_SQUARES {
         if let Some(site) = state.sites[sq]
             && !site.card.immutable_site()

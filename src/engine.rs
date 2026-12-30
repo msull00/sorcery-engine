@@ -54,6 +54,7 @@ pub fn create_game_in_format(
         battle: None,
         summon_sites: None,
         settling_deaths: false,
+        cremating: false,
         kill_credit: Default::default(),
         prohibited_spells: Vec::new(),
         death_flow: None,

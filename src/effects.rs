@@ -1345,7 +1345,10 @@ pub(crate) fn take_site_as_rubble<const TRACE: bool>(
 pub(crate) fn destroy_site<const TRACE: bool>(
     state: &mut GameState, sq: u8, acting_player: PlayerId, trace: &mut Vec<TraceHit>,
 ) {
+    let cremated = crate::catalog::site_triggers::banish_instead_of_cemetery(state);
     if let Some((card, owner)) = take_site_as_rubble::<TRACE>(state, sq, acting_player, false, trace) {
+        // Only a Crematory that stopped with this site has to be remembered.
+        state.cremating |= cremated && !crate::catalog::site_triggers::banish_instead_of_cemetery(state);
         state.put_in_cemetery(owner, card);
         crate::catalog::site_modifiers::on_site_destroyed::<TRACE>(state, card, acting_player, trace);
     }

@@ -1240,3 +1240,85 @@ fn road_requires_a_visible_target_and_applies_the_chosen_change() {
     assert_eq!(state.unit_power(&state.units[state.unit_index(ally).unwrap()]), original - 1);
     assert!(state.units[state.unit_index(hidden).unwrap()].stealth);
 }
+
+/// Kor Crematory with 4 fire: "If a card would be placed in a cemetery, banish it instead."
+fn crematory_at(sq: u8) -> GameState {
+    let mut state = realm();
+    state.sites[usize::from(sq)] = Some(Site::played(card("Kor Crematory"), 1, sq));
+    for fire in 15..18u8 {
+        state.sites[usize::from(fire)] = Some(Site::played(card("Arid Desert"), 1, fire));
+    }
+    assert_eq!(state.thresholds_of(1).fire, 4);
+    state.gain_mana(0, 12);
+    state
+}
+
+fn cast_at(state: &mut GameState, name: &str, target_sq: Option<u8>) {
+    state.players[0].hand.push(card(name));
+    let hand_idx = state.players[0].hand.len() as u8 - 1;
+    let caster_id = state.players[0].avatar_unit_id;
+    let action = Action::CastMagic { hand_idx, caster_id, target_sq, target_unit: None };
+    act(state, &StaticScriptRegistry::build(), 0, action);
+}
+
+/// Everything destroyed by 1 effect goes together, so the Crematory still replaces it all.
+#[test]
+fn kor_crematory_banishes_itself_and_what_is_destroyed_with_it() {
+    let mut state = crematory_at(12);
+    summon_token_at(&mut state, "Field Laborers", 1, 12, Region::Surface).unwrap();
+    summon_token_at(&mut state, "Bosk Troll", 0, 3, Region::Surface).unwrap();
+    sorcery_engine::effects::conjure_artifact_for(&mut state, "Toolbox", 1, 13, Region::Surface, None);
+    for (sq, name) in ["Arid Desert", "Remote Desert", "Pond", "Spring River", "Cloud City", "Dark Tower"].iter().enumerate() {
+        state.sites[sq + 4] = Some(Site::played(card(name), 0, sq as u8 + 4));
+    }
+    cast_at(&mut state, "Armageddon", None);
+    assert!(state.sites[12].unwrap().is_rubble);
+    for player in &state.players {
+        assert!(player.cemetery.is_empty(), "{:?}", player.cemetery);
+    }
+    for name in ["Kor Crematory", "Field Laborers", "Arid Desert", "Valley"] {
+        assert!(state.players[1].banished.contains(&card(name)), "{name}");
+    }
+    assert!(state.players[0].banished.contains(&card("Bosk Troll")));
+
+    // Craterize destroys it and kills the minion there at the same moment.
+    let mut state = crematory_at(12);
+    state.players[0].hand = vec![card("Pond")];
+    summon_token_at(&mut state, "Field Laborers", 1, 12, Region::Surface).unwrap();
+    cast_at(&mut state, "Craterize", Some(12));
+    assert!(state.players[1].cemetery.is_empty());
+    assert_eq!(state.players[1].banished, [card("Kor Crematory"), card("Field Laborers")]);
+
+    // It has gone, so later cards reach the cemetery.
+    state.players[1].spellbook.push(card("Blink"));
+    sorcery_engine::effects::mill_spellbook(&mut state, 1, 1);
+    assert_eq!(state.players[1].cemetery.as_slice(), [card("Blink")]);
+}
+
+/// A fire site that kept the Crematory at 4 fire is destroyed while it still works.
+#[test]
+fn kor_crematory_banishes_the_fire_site_it_needed() {
+    let mut state = crematory_at(12);
+    state.players[0].hand = vec![card("Pond")];
+    cast_at(&mut state, "Craterize", Some(15));
+    assert_eq!(state.players[1].banished, [card("Arid Desert")]);
+    state.players[1].spellbook.push(card("Blink"));
+    sorcery_engine::effects::mill_spellbook(&mut state, 1, 1);
+    assert_eq!(state.players[1].cemetery.as_slice(), [card("Blink")]);
+}
+
+#[test]
+fn a_sacrificed_kor_crematory_is_banished() {
+    let registry = StaticScriptRegistry::build();
+    let mut state = crematory_at(12);
+    for site in state.sites.iter_mut().flatten() {
+        (site.owner, site.controller) = (0, 0);
+    }
+    state.players[0].hand = vec![card("King Krakalak")];
+    let cast = expand_actions_with(&state, 0, &registry).into_iter()
+        .find(|action| matches!(action, Action::CastMinion { sq: 12, .. })).unwrap();
+    act(&mut state, &registry, 0, cast);
+    assert!(state.sites[12].unwrap().is_rubble);
+    assert_eq!(state.players[0].banished, [card("Kor Crematory")]);
+    assert!(state.players[0].cemetery.is_empty());
+}

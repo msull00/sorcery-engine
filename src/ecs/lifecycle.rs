@@ -830,6 +830,8 @@ pub(crate) fn settle_marked_deaths_except(
         reserve_stolen_returns(world, &removed, [0; 2])?;
     }
 
+    // They all go at once, so a dying minion's own threshold still counts for the rest.
+    let dest = world.cemetery_destination();
     let mut index = 0;
     while index < world.units.len() {
         if retained.contains(&world.units[index].id) {
@@ -847,7 +849,6 @@ pub(crate) fn settle_marked_deaths_except(
                         .banished
                         .push(card);
                 } else if !crate::catalog::permanent_actions::escapes_to_spellbook(world, &unit, card) {
-                    let dest = world.cemetery_destination();
                     let seat = &mut world.players[usize::from(unit.owner)];
                     if let Some(slot) = dest.place(seat, card)
                         && card.def().cast_type() == crate::cards::CardType::Minion

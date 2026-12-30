@@ -640,6 +640,7 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
             if let Some(id) = ctx.target_unit
                 && let Some(idx) = state.unit_index(id)
             {
+                state.begin_destruction();
                 let sq = state.units[idx].sq;
                 let region = state.units[idx].region;
                 let mut i = 0;

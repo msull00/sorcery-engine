@@ -456,6 +456,7 @@ pub(crate) fn run<const TRACE: bool, R: ScriptRegistry>(
             });
         }
         MagicRule::DestroyEverything => {
+            state.begin_destruction();
             mark_minions_where(state, |_, _| true);
             destroy_artifacts_where(state, |_, _| true);
             dispel_auras_where(state, |_| true);
@@ -464,6 +465,7 @@ pub(crate) fn run<const TRACE: bool, R: ScriptRegistry>(
             }
         }
         MagicRule::DestroyUniqueOrElite => {
+            state.begin_destruction();
             let is_unique_or_elite = |r: Rarity| matches!(r, Rarity::Unique | Rarity::Elite);
             mark_minions_where(state, |_, u| is_unique_or_elite(u.card.def().rarity));
             destroy_artifacts_where(state, |_, a| is_unique_or_elite(a.card.def().rarity));
