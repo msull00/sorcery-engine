@@ -297,6 +297,43 @@ fn a_protected_minion_ignores_burrowing_from_a_site() {
     assert!(burrows(&state, far));
 }
 
+// Ring of Morrigan: "Whenever this unit casts a spell, they may deal 1 damage". The unit deals it.
+#[test]
+fn an_enemy_ring_bearer_damages_a_protected_ally() {
+    let registry = StaticScriptRegistry::build();
+    let mut state = realm();
+    for sq in 15..20 {
+        state.sites[sq] = Some(Site::played(card(if sq < 17 { "Valley" } else { "Pond" }), 1, sq as u8));
+    }
+    let ally = summon_token_at(&mut state, "Bosk Troll", 0, 5, Region::Surface).unwrap();
+    let other = summon_token_at(&mut state, "Bosk Troll", 1, 15, Region::Surface).unwrap();
+    establish_protection(&mut state, &registry);
+    let caster_id = state.players[1].avatar_unit_id;
+    let slot = state.unit_index(caster_id).unwrap();
+    state.units[slot].sq = 10;
+    state.units[slot].life = 15;
+    state.artifacts.push(Artifact {
+        id: 900,
+        card: card("Ring of Morrigan"),
+        owner: 1,
+        controller: 1,
+        sq: 10,
+        region: Region::Surface,
+        carried_by: Some(caster_id),
+        tapped: false,
+        facing: 0,
+    });
+    start_next_turn(&mut state, &registry);
+    state.players[1].hand = vec![card("Invigorate")];
+    act(&mut state, &registry, Action::CastMagic {
+        hand_idx: 0, caster_id, target_sq: Some(15), target_unit: Some(other),
+    });
+    act(&mut state, &registry, Action::ChooseTarget { target_id: Some(ally) });
+    assert_eq!(state.units[state.unit_index(ally).unwrap()].damage, 1);
+    // 3 from Invigorate, 1 from the Ring.
+    assert_eq!(state.avatar_of(1).unwrap().life, 19);
+}
+
 // Ring of Morrigan: "Bearer has ...", so the unit has the ability, and units get past the protection.
 #[test]
 fn a_protected_avatar_still_gains_life_from_its_ring_of_morrigan() {

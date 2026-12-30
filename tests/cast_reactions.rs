@@ -820,6 +820,23 @@ fn poisonous_dagger_makes_the_ring_bearers_damage_lethal() {
     assert_eq!(state.players[0].cemetery.as_slice(), &[card("Zap!")]);
 }
 
+/// Ring of Morrigan: "Whenever this unit casts a spell, they may deal 1 damage", so the bearer deals it.
+/// Panpipes of Pnom: "Damage caused by nearby units is increased to 2."
+#[test]
+fn panpipes_of_pnom_raises_the_ring_bearers_damage() {
+    let mut state = realm();
+    let caster = move_avatar(&mut state, 7);
+    attach_ring(&mut state, caster);
+    let victim = summon(&mut state, "Bosk Troll", 1, 8);
+    let other = summon(&mut state, "Bosk Troll", 1, 6);
+    let id = attach_ring(&mut state, caster);
+    let pipes = state.artifacts.iter_mut().find(|artifact| artifact.id == id).unwrap();
+    (pipes.card, pipes.carried_by) = (card("Panpipes of Pnom"), None);
+    act(&mut state, 0, zap(caster, other), &NoopRegistry);
+    act(&mut state, 0, ring_target(victim), &NoopRegistry);
+    assert_eq!(unit(&state, victim).damage, 2);
+}
+
 #[test]
 fn ring_settles_a_death_from_lost_ward_before_the_paid_magic() {
     struct WardOnDeath;
