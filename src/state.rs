@@ -1755,6 +1755,12 @@ impl GameState {
     /// Computes terrain, traversal and summoning restrictions for the current realm.
     #[inline]
     pub fn terrain_masks(&self) -> TerrainMasks {
+        TerrainMasks { all_minions_burrow: crate::casting::minion::all_minions_burrow(self), ..self.terrain_without_burrowing() }
+    }
+
+    /// The terrain, leaving `all_minions_burrow` false. Kingdom of Agartha's threshold can depend on The Empyrean, which
+    /// asks for unit types and so for protection. Finding where a unit is can't ask for that threshold again.
+    pub(crate) fn terrain_without_burrowing(&self) -> TerrainMasks {
         let disabled = crate::courts::disabled_sites(self);
         let mut land = 0u32;
         let mut water = 0u32;
@@ -1831,7 +1837,7 @@ impl GameState {
             summon_bans,
             ground_borders,
             air_borders,
-            all_minions_burrow: crate::casting::minion::all_minions_burrow(self),
+            all_minions_burrow: false,
             wrap,
         }
     }

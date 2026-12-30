@@ -463,3 +463,47 @@ fn protected_bearers_still_deal_doubled_and_splashed_strike_damage() {
         assert_eq!((damage(target), damage(other)), (struck, beside), "{item}");
     }
 }
+
+// The Empyrean: "Provides (A)(E)(F)(W) if you control a nearby Angel or Ward." Codex, Protected from X: a protected Key
+// bearer still counts, and its player still has The Empyrean's threshold. Kingdom of Agartha: "(E)(E)(E) — All minions
+// have Burrowing." It asks for that threshold while the engine works out the terrain that protection needs.
+#[test]
+fn a_protected_angel_or_ward_still_powers_the_empyrean() {
+    let registry = StaticScriptRegistry::build();
+    // Square 7 is nearby both sites. Square 3 is nearby only The Empyrean. Mountain Giant takes 4 squares.
+    for (name, ward, sq, powered) in [
+        ("Guardian Angel", false, 7, true),
+        ("Guardian Angel", false, 3, true),
+        ("Bosk Troll", true, 7, true),
+        ("Bosk Troll", true, 3, true),
+        ("Bosk Troll", false, 7, false),
+        ("Bosk Troll", false, 3, false),
+        ("Mountain Giant", true, 7, true),
+        ("Mountain Giant", false, 7, false),
+    ] {
+        let mut state = realm();
+        // The Kingdom and the Hummocks give 1 earth each.
+        for site in state.sites.iter_mut().flatten() {
+            if site.card == card("Valley") {
+                site.card = card("Spire");
+            }
+        }
+        state.sites[7] = Some(Site::played(card("The Empyrean"), 0, 7));
+        state.sites[8] = Some(Site::played(card("Spire"), 0, 8));
+        state.sites[17] = Some(Site::played(card("Kingdom of Agartha"), 0, 17));
+        let ally = summon_token_at(&mut state, name, 0, sq, Region::Surface).unwrap();
+        let far = summon_token_at(&mut state, "Bosk Troll", 0, 19, Region::Surface).unwrap();
+        let slot = state.unit_index(ally).unwrap();
+        state.units[slot].ward = ward;
+        let earth = |state: &GameState| state.thresholds_of(0).earth;
+        assert_eq!(earth(&state), 1 + u8::from(powered), "{name} {ward} {sq}");
+        establish_protection(&mut state, &registry);
+        assert_eq!(protected(&state, ally), sq == 7);
+        assert!(!protected(&state, far));
+        assert_eq!(earth(&state), 2 + u8::from(powered), "{name} {ward} {sq}");
+        assert_eq!(state.terrain_masks().all_minions_burrow, powered);
+        let burrows = |id| state.unit_keywords(&state.units[state.unit_index(id).unwrap()]).has(Keywords::BURROWING);
+        assert_eq!(burrows(far), powered);
+        assert!(sq == 3 || !burrows(ally));
+    }
+}

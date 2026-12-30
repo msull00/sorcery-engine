@@ -707,7 +707,7 @@ fn footprint_locations(state: &GameState, unit: &Unit) -> impl Iterator<Item = L
         sq: unit.sq,
         region: unit.region,
     };
-    let terrain = unit.footprint.map(|_| state.terrain_masks());
+    let terrain = unit.footprint.map(|_| state.terrain_without_burrowing());
     let every = unit.footprint == Some(Footprint::EveryLocation);
     // An everywhere unit also holds each subsurface, and the void half of The Void.
     let beneath = terrain.filter(|_| every).into_iter().flat_map(|terrain| {

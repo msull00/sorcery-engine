@@ -1220,7 +1220,7 @@ impl GameState {
             let subsurface = geometry::portion_location(
                 sq,
                 Loc { sq, region: Region::Underground },
-                self.terrain_masks(),
+                self.terrain_without_burrowing(),
             );
             geometry::overlaps_area(self, unit, subsurface, area)
         })
