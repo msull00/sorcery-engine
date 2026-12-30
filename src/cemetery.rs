@@ -146,6 +146,13 @@ impl GameState {
         self.cemetery_destination().reserve(&mut self.players[usize::from(owner)], count)
     }
 
+    /// A Magic goes to the cemetery after resolving (Codex, Magic), so a Crematory it destroyed has gone.
+    pub(crate) fn put_resolved_spell(&mut self, owner: PlayerId, card: CardId) {
+        let cremating = std::mem::take(&mut self.cremating);
+        self.put_in_cemetery(owner, card);
+        self.cremating = cremating;
+    }
+
     /// Cemetery control affects access. Incoming cards still go to their
     /// physical owner's pile, including while the two cemeteries are swapped.
     pub(crate) fn put_in_cemetery(&mut self, owner: PlayerId, card: CardId) {

@@ -440,7 +440,8 @@ fn scorched_earth_on_kor_crematory_banishes_everything_destroyed() {
     choose(&mut state, 0, NO_SITE);
     assert_eq!(names(&state.players[0].banished).iter().filter(|name| *name == "Valley").count(), 2);
     assert!(state.players[0].banished.contains(&card("Kor Crematory")));
-    assert!(!in_cemetery(&state, 0, "Valley"));
+    // The spell gets there after resolving, when the Crematory has gone.
+    assert_eq!(names(&state.players[0].cemetery), ["Scorched Earth"]);
     assert_eq!(names(&state.players[1].banished), ["Bosk Troll"; 3]);
     assert!(state.players[1].cemetery.is_empty());
 }

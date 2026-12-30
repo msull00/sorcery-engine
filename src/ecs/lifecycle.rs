@@ -465,6 +465,8 @@ fn commit_artifact_removal(
     destination: ArtifactDestination,
     order: ArtifactOrder,
 ) -> Artifact {
+    // A Core that gives Kor Crematory its fire is still here as it's destroyed.
+    let cemetery = world.cemetery_destination();
     let artifact = match order {
         ArtifactOrder::KeepOrder => world.artifacts.remove(index),
         ArtifactOrder::Swap => world.artifacts.swap_remove(index),
@@ -480,7 +482,9 @@ fn commit_artifact_removal(
     crate::catalog::permanent_actions::artifact_left(world, &artifact);
     let owner = usize::from(artifact.owner);
     match destination {
-        ArtifactDestination::Cemetery => world.put_in_cemetery(artifact.owner, artifact.card),
+        ArtifactDestination::Cemetery => {
+            cemetery.place(&mut world.players[owner], artifact.card);
+        }
         ArtifactDestination::Banished => world.players[owner].banished.push(artifact.card),
         ArtifactDestination::Hand => world.players[owner].hand.push(artifact.card),
         ArtifactDestination::Gone => {}

@@ -1288,6 +1288,9 @@ fn kor_crematory_banishes_itself_and_what_is_destroyed_with_it() {
     cast_at(&mut state, "Craterize", Some(12));
     assert!(state.players[1].cemetery.is_empty());
     assert_eq!(state.players[1].banished, [card("Kor Crematory"), card("Field Laborers")]);
+    // The spell gets there after resolving, when the Crematory has gone. Its cost was paid before.
+    assert_eq!(state.players[0].cemetery.as_slice(), [card("Craterize")]);
+    assert_eq!(state.players[0].banished, [card("Pond")]);
 
     // It has gone, so later cards reach the cemetery.
     state.players[1].spellbook.push(card("Blink"));
@@ -1305,6 +1308,22 @@ fn kor_crematory_banishes_the_fire_site_it_needed() {
     state.players[1].spellbook.push(card("Blink"));
     sorcery_engine::effects::mill_spellbook(&mut state, 1, 1);
     assert_eq!(state.players[1].cemetery.as_slice(), [card("Blink")]);
+}
+
+#[test]
+fn kor_crematory_banishes_the_ruby_core_it_needed() {
+    let mut state = crematory_at(12);
+    state.sites[17] = Some(Site::played(card("Valley"), 1, 17));
+    let sq = state.units[state.unit_index(state.players[0].avatar_unit_id).unwrap()].sq;
+    let bearer = summon_token_at(&mut state, "Bosk Troll", 1, sq, Region::Surface).unwrap();
+    sorcery_engine::effects::conjure_artifact_for(&mut state, "Ruby Core", 1, sq, Region::Surface, Some(bearer));
+    assert_eq!(state.thresholds_of(1).fire, 4);
+    for near in 4..6 {
+        state.sites[near] = Some(Site::played(card("Cloud City"), 0, near as u8));
+    }
+    cast_at(&mut state, "Disenchant", Some(sq));
+    assert_eq!(state.thresholds_of(1).fire, 3);
+    assert_eq!(state.players[1].banished, [card("Ruby Core")]);
 }
 
 #[test]

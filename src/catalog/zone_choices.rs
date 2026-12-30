@@ -569,7 +569,7 @@ fn open(state: &mut GameState, ctx: EffectCtx, step: Step) -> bool {
 
 fn release_paid(state: &mut GameState) {
     if let Some((card, owner)) = state.zone_choices.physical.take() {
-        state.put_in_cemetery(owner, card);
+        state.put_resolved_spell(owner, card);
     }
     state.zone_choices.picks.clear();
 }

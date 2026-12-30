@@ -362,7 +362,7 @@ fn finish<const TRACE: bool, R: ScriptRegistry>(
     trace: &mut Vec<TraceHit>,
 ) {
     if let Some((card, owner)) = state.damage_allocation.physical.take() {
-        state.put_in_cemetery(owner, card);
+        state.put_resolved_spell(owner, card);
     }
     state.damage_allocation.picks.clear();
     if state.phase != Phase::Over {
@@ -373,7 +373,7 @@ fn finish<const TRACE: bool, R: ScriptRegistry>(
 pub(crate) fn cancel(state: &mut GameState) {
     state.damage_allocation.prompt = None;
     if let Some((card, owner)) = state.damage_allocation.physical.take() {
-        state.put_in_cemetery(owner, card);
+        state.put_resolved_spell(owner, card);
     }
     state.damage_allocation.picks.clear();
 }
@@ -516,7 +516,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
 /// Carrionette's entry owns settlement; the spell card is already resolved.
 fn hold_physical_for_entry(state: &mut GameState) {
     if let Some((card, owner)) = state.damage_allocation.physical.take() {
-        state.put_in_cemetery(owner, card);
+        state.put_resolved_spell(owner, card);
     }
 }
 
