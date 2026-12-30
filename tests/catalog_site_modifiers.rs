@@ -1469,6 +1469,58 @@ fn a_kill_with_damage_redirected_by_city_of_souls_counts_as_attacks_and_kills() 
     }
 }
 
+// Tvinnax Berserker and Screaming Skull untap the attacker, and Battlemage draws, on the same terms as Sea Raider.
+#[test]
+fn a_redirected_attack_kill_untaps_or_draws() {
+    let registry = StaticScriptRegistry::build();
+    let redirect = |state: &mut GameState| {
+        let id = state.units.iter().find(|u| u.card == card("Raal Dromedary")).unwrap().id;
+        act(state, &registry, 1, Action::ChooseEntity { entity_id: Some(id) });
+        id
+    };
+    for (striker, skull, owner, tapped) in [
+        ("Tvinnax Berserker", false, 0, false),
+        ("Tvinnax Berserker", false, 1, true),
+        ("Amazon Warriors", false, 0, true),
+        ("Amazon Warriors", true, 0, false),
+        ("Amazon Warriors", true, 1, true),
+    ] {
+        let mut state = struck_city_by(striker, "City of Souls", "Valley", |state| {
+            summon_token_at(state, "Raal Dromedary", owner, 17, Region::Surface).unwrap();
+            if skull {
+                let bearer = state.units.iter().find(|u| u.card == card(striker)).unwrap().id;
+                let id = state.alloc_id();
+                state.artifacts.push(Artifact {
+                    id, card: card("Screaming Skull"), owner: 1, controller: 1, sq: 3, region: Region::Surface,
+                    carried_by: Some(bearer), tapped: false, facing: 0,
+                });
+            }
+        });
+        let victim = redirect(&mut state);
+        assert!(state.unit_index(victim).is_none());
+        let unit = state.units.iter().find(|u| u.card == card(striker)).unwrap();
+        assert_eq!(unit.tapped, tapped, "{striker}, skull {skull}, owner {owner}");
+    }
+
+    let mut state = realm();
+    for sq in 0..10u8 {
+        state.sites[sq as usize] = Some(Site::played(card("Valley"), 0, sq));
+    }
+    state.sites[3] = Some(Site::played(card("City of Souls"), 0, 3));
+    state.active_player = 1;
+    summon_token_at(&mut state, "Raal Dromedary", 0, 8, Region::Surface).unwrap();
+    let mage = state.players[1].avatar_unit_id;
+    let index = state.unit_index(mage).unwrap();
+    (state.units[index].card, state.units[index].sq, state.units[index].tapped) = (card("Battlemage"), 3, false);
+    act(&mut state, &registry, 1, Action::AttackSite { attacker_id: mage, sq: 3 });
+    let victim_id = redirect(&mut state);
+    let offers = expand_actions_with(&state, 1, &registry);
+    let draw = Action::ChooseKillDraw { source_id: mage, victim_id, draw: true };
+    assert!(offers.contains(&draw), "{offers:?}");
+    act(&mut state, &registry, 1, draw);
+    assert!(state.unit_index(victim_id).is_none());
+}
+
 #[test]
 fn damage_redirected_by_city_of_souls_keeps_its_source() {
     let redirect = |striker: &str, victim: &str| {
