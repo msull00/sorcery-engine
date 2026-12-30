@@ -189,7 +189,7 @@ pub(super) fn finish<const TRACE: bool, R: ScriptRegistry>(
         } else {
             remaining
         };
-        damage_site(s, b.at.sq, remaining, &crate::effects::EffectCtx::from_unit(&attacker));
+        crate::effects::damage_site_from(s, b.at.sq, remaining, &crate::effects::EffectCtx::from_unit(&attacker), true);
         crate::effects::deal_strikes_from(s, source, hits);
         crate::effects::deal_strikes_from(s, site.card, [(id, own.saturating_add(retaliation))]);
     } else {
@@ -199,7 +199,7 @@ pub(super) fn finish<const TRACE: bool, R: ScriptRegistry>(
             if !u.is_disabled() && !crate::catalog::minion_combat::doesnt_strike_back_while_defending(u)
             {
                 let power = crate::catalog::equipment_rules::site_strike_damage(s, u, s.unit_attack(u));
-                damage_site(s, site.sq, power, &source)
+                crate::effects::damage_site(s, site.sq, power, &source)
             }
         }
         let hits: Vec<(u16, i16)> = b.assignments.iter()

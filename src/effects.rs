@@ -771,6 +771,11 @@ pub(crate) fn gain_life_from_artifact(state: &mut GameState, player: PlayerId, a
 
 /// The controller of `source` answers for a site it destroys.
 pub(crate) fn damage_site(state: &mut GameState, sq: u8, amount: i16, source: &EffectCtx) {
+    damage_site_from(state, sq, amount, source, false);
+}
+
+/// `attack` is set when the source is the attacker, for "attacks and kills".
+pub(crate) fn damage_site_from(state: &mut GameState, sq: u8, amount: i16, source: &EffectCtx, attack: bool) {
     if amount <= 0 || state.phase == Phase::Over {
         return;
     }
@@ -781,7 +786,7 @@ pub(crate) fn damage_site(state: &mut GameState, sq: u8, amount: i16, source: &E
     if site.ward {
         site.ward = false;
     } else if crate::catalog::site_modifiers::on_site_damaged(state, sq, source.controller)
-        || crate::catalog::site_triggers::on_site_damaged(state, sq, amount, source)
+        || crate::catalog::site_triggers::on_site_damaged(state, sq, amount, source, attack)
     {
     } else {
         let Some(site) = state.sites.get(sq as usize).and_then(Option::as_ref) else {

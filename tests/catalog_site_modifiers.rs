@@ -1452,6 +1452,23 @@ fn a_kill_with_damage_redirected_by_city_of_souls_is_the_strikers() {
     assert!(state.units.iter().any(|u| u.card == card("Skeleton") && (u.controller, u.sq) == (1, 8)));
 }
 
+// Sea Raider FAQ: "As long as your attacking unit used the Move and Attack ability and then got kill credit,
+// this ability is satisfied."
+#[test]
+fn a_kill_with_damage_redirected_by_city_of_souls_counts_as_attacks_and_kills() {
+    for (owner, discards) in [(0, 1), (1, 0)] {
+        let mut state = struck_city_by("Sea Raider", "City of Souls", "Valley", |state| {
+            summon_token_at(state, "Raal Dromedary", owner, 8, Region::Surface).unwrap();
+            state.players[0].spellbook = vec![card("Zap!"); 3].into();
+            state.players[1].spellbook = vec![card("Zap!"); 3].into();
+        });
+        let id = state.units.iter().find(|u| u.card == card("Raal Dromedary")).unwrap().id;
+        act(&mut state, &StaticScriptRegistry::build(), 1, Action::ChooseEntity { entity_id: Some(id) });
+        assert!(state.unit_index(id).is_none());
+        assert_eq!((state.players[0].spellbook.len(), state.players[1].spellbook.len()), (3 - discards, 3), "owner {owner}");
+    }
+}
+
 #[test]
 fn damage_redirected_by_city_of_souls_keeps_its_source() {
     let redirect = |striker: &str, victim: &str| {

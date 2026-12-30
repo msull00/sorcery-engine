@@ -7,7 +7,6 @@ pub(crate) mod strike_modifiers;
 use crate::cards::{CardId, Keywords};
 use crate::ecs::frame::{DecisionId, FrameId};
 use crate::ecs::geometry;
-use crate::effects::damage_site;
 use crate::generated_rule_permissions::BattleRule;
 use crate::grid::{Loc, Region, NUM_SQUARES, adjacent_mask, bit, nearby_mask};
 use crate::combat::magic::{self as combat_magic, PaidResponse};
@@ -1866,7 +1865,7 @@ fn strike_undefended_site<const TRACE: bool, R: ScriptRegistry>(
         let life = |state: &GameState| victim.and_then(|player| state.avatar_of(player)).map(|avatar| avatar.life);
         let before = life(state);
         let ward = TRACE.then(|| state.sites[battle.at.sq as usize]).flatten().filter(|site| site.ward);
-        damage_site(state, battle.at.sq, power, &source);
+        crate::effects::damage_site_from(state, battle.at.sq, power, &source, true);
         if let Some(site) = ward && power > 0
             && state.sites[battle.at.sq as usize].is_some_and(|s| !s.ward)
         {
