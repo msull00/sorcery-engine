@@ -288,9 +288,26 @@ pub(crate) fn derived_grants(state: &GameState, unit: &Unit, out: &mut CardList)
     }
 }
 
+/// Vivien has the Genesis of each caster, so 2 copies of a card give her both. These are the copies
+/// after the first, which `abilities_layer::granted` leaves out. No printed Spellcaster has a Deathrite.
+fn repeated_grants(state: &GameState, unit: &Unit) -> CardList {
+    let mut seen = CardList::new();
+    let mut repeats = CardList::new();
+    if is_vivien(unit) && !unit.silenced {
+        for card in vivien_cards(state, unit) {
+            if seen.contains(&card) { repeats.push(card) } else { seen.push(card) }
+        }
+    }
+    repeats
+}
+
 /// Cards whose Genesis `unit` has as it enters, besides its own. Avatars print none.
 pub(crate) fn entry_grants(state: &GameState, unit: &Unit) -> CardList {
-    let mut out = if is_vivien(unit) { crate::abilities_layer::granted(state, unit) } else { CardList::new() };
+    let mut out = CardList::new();
+    if is_vivien(unit) {
+        out = crate::abilities_layer::granted(state, unit);
+        out.extend(repeated_grants(state, unit));
+    }
     out.retain(|card| card.def().card_type == CardType::Minion && unit.inherited.is_none_or(|(_, own)| own != *card));
     out
 }
@@ -676,14 +693,14 @@ fn is_vivien(unit: &Unit) -> bool {
     matches!(unit.card.borrowing(), Some(PrintedInRealm { .. }))
 }
 
-/// Cards of the other Avatars and printed Spellcasters in the realm, wherever Vivien is.
+/// Cards of the other Avatars and printed Spellcasters in the realm, wherever Vivien is, 1 for each unit.
 fn vivien_cards(state: &GameState, vivien: &Unit) -> CardList {
     let mut out = CardList::new();
     let Some(PrintedInRealm { avatars, spellcasters }) = vivien.card.borrowing() else { return out };
     for other in &state.units {
         let card = other.card;
         let printed_spellcaster = card.def().keywords.has(crate::cards::Keywords::SPELLCASTER);
-        if other.id != vivien.id && !is_vivien(other) && ((avatars && other.is_avatar) || (spellcasters && printed_spellcaster)) && !out.contains(&card) {
+        if other.id != vivien.id && !is_vivien(other) && ((avatars && other.is_avatar) || (spellcasters && printed_spellcaster)) {
             out.push(card);
         }
     }

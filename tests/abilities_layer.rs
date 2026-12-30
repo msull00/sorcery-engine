@@ -924,10 +924,13 @@ fn vivien_has_each_casters_genesis_as_she_enters() {
         (&["Grandmaster Wizard"][..], 3),
         (&["Grandmaster Wizard", "Apprentice Wizard"][..], 4),
         (&["Mage Slayer"][..], 0),
+        // 1 for each caster, not for each name.
+        (&["Apprentice Wizard", "Apprentice Wizard"][..], 2),
+        (&["Apprentice Wizard", "Grandmaster Wizard", "Apprentice Wizard"][..], 5),
     ] {
         let mut state = realm();
         for (at, name) in casters.iter().enumerate() {
-            put(&mut state, name, at as u8, 11 + at as u8, Region::Surface);
+            put(&mut state, name, at as u8 % 2, 11 + at as u8, Region::Surface);
         }
         state.players[0].spellbook.clear();
         for _ in 0..6 {
