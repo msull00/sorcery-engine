@@ -74,6 +74,8 @@ struct Puppet {
     victim: u16,
     gained: PlayerId,
     prev: PlayerId,
+    /// When the effect began.
+    began: u16,
 }
 
 /// `restricted`'s units cannot attack what `protected` controls during `restricted`'s next turn.
@@ -504,20 +506,21 @@ fn puppeteer(state: &mut GameState, master: u16, controller: PlayerId, here: Loc
         })
         .map(|u| (u.id, u.base_controller()))
         .collect();
+    let began = state.latest_entry();
     for (victim, prev) in victims {
-        state.identity_control.puppets.push(Puppet { master, victim, gained: controller, prev });
+        state.identity_control.puppets.push(Puppet { master, victim, gained: controller, prev, began });
     }
     state.refresh_ongoing_effects();
 }
 
-/// Puppets stay controlled while their master is in the realm.
-pub(crate) fn hold_puppets(state: &mut GameState) {
-    for idx in 0..state.identity_control.puppets.len() {
-        let puppet = state.identity_control.puppets[idx];
-        if state.unit_index(puppet.master).is_some() && let Some(slot) = state.unit_index(puppet.victim) {
-            state.units[slot].controller = puppet.gained;
-        }
-    }
+/// Minions held by a master in the realm, with their controller and when that began.
+pub(crate) fn held_puppets(state: &GameState) -> impl Iterator<Item = (u16, PlayerId, u16)> + '_ {
+    state
+        .identity_control
+        .puppets
+        .iter()
+        .filter(|puppet| state.unit_index(puppet.master).is_some())
+        .map(|puppet| (puppet.victim, puppet.gained, puppet.began))
 }
 
 /// Releases puppets whose master has left the realm.

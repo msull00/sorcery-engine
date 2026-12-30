@@ -164,6 +164,15 @@ pub(crate) fn minion_types_are_evil(types: u32) -> bool {
     types & (DEMON_MINION_TYPE | MONSTER_MINION_TYPE | UNDEAD_MINION_TYPE) != 0
 }
 
+/// A control effect in Codex layer 4.
+#[derive(Clone, Copy)]
+enum ControlEffect {
+    /// The unit's passive ability controls others.
+    Others(Selector),
+    /// Something gave this unit to a player.
+    This(PlayerId),
+}
+
 impl GameState {
     pub(crate) fn saint_redeems_minions(&self) -> bool {
         self.units.iter().any(|unit| {
@@ -410,7 +419,7 @@ impl GameState {
             if std::mem::take(&mut unit.ongoing_silence) {
                 unit.silenced = unit.temp_silence;
             }
-            if let Some((new_ctrl, _)) = unit.temp_control {
+            if let Some((new_ctrl, ..)) = unit.temp_control {
                 unit.controller = new_ctrl;
             }
             unit.suppress_disables = self.immediate_magic.empowerment[usize::from(unit.controller)] > 0;
@@ -445,17 +454,10 @@ impl GameState {
             self.refresh_silence();
         }
         self.refresh_disables(&[]);
-        if !control.is_empty() {
-            self.refresh_control(&control);
+        let taken = self.taken_units();
+        if !control.is_empty() || !taken.is_empty() {
+            self.refresh_control(&control, &taken);
         }
-        // Codex layer 4, so before control that reads power and before King Arthur.
-        for index in 0..self.immediate_magic.control_while_stealthed.len() {
-            let (id, controller, _) = self.immediate_magic.control_while_stealthed[index];
-            if let Some(slot) = self.unit_index(id) {
-                self.units[slot].controller = controller;
-            }
-        }
-        crate::catalog::identity_control::hold_puppets(self);
         // Conditional disables depend on grants from the new controller.
         if !bound.is_empty() {
             self.refresh_disables(&bound);
@@ -501,7 +503,7 @@ impl GameState {
         let mut released = false;
         let mut idx = 0;
         while idx < self.immediate_magic.control_while_stealthed.len() {
-            let (id, _, prev) = self.immediate_magic.control_while_stealthed[idx];
+            let (id, _, prev, _) = self.immediate_magic.control_while_stealthed[idx];
             let slot = self.unit_index(id);
             if slot.is_some_and(|slot| self.units[slot].stealth) {
                 idx += 1;
@@ -656,32 +658,56 @@ impl GameState {
         }
     }
 
-    fn refresh_control(&mut self, sources: &[(usize, Option<Selector>)]) {
+    /// The newest realm id, which dates an effect that begins now. Every card
+    /// already in the realm is older, and every later one is newer.
+    pub(crate) fn latest_entry(&self) -> u16 {
+        self.next_id.wrapping_sub(1)
+    }
+
+    /// Units that Infiltrate, Betrayal, Puppet Master or Love Potion took, with
+    /// their controller and when that began.
+    fn taken_units(&self) -> SmallVec<[(usize, PlayerId, u16); 4]> {
+        let slot = |(id, controller, began)| Some((self.unit_index(id)?, controller, began));
+        crate::catalog::identity_control::held_puppets(self)
+            .chain(self.equipment_rules.love_potion_controls.iter().map(|&(id, _, player, _, began)| (id, player, began)))
+            .chain(self.immediate_magic.control_while_stealthed.iter().map(|&(id, player, _, began)| (id, player, began)))
+            .filter_map(slot)
+            .chain(self.units.iter().enumerate().filter_map(|(index, unit)| {
+                unit.temp_control.map(|(player, _, began)| (index, player, began))
+            }))
+            .collect()
+    }
+
+    fn refresh_control(&mut self, sources: &[(usize, Option<Selector>)], taken: &[(usize, PlayerId, u16)]) {
         // Sort grants by entry time. A direct grant on a control source is
         // independent of that source, so apply it before reading its controller.
         // Competing Kings depend on one another and retain timestamp order.
-        let mut effects = SmallVec::<[(u32, usize, Option<Selector>); 4]>::new();
+        let mut effects = SmallVec::<[(u32, usize, ControlEffect); 4]>::new();
+        let mut direct: SmallVec<[(usize, PlayerId, u16); 4]> = taken.iter().copied().collect();
         let mut previous = None;
         for &(index, selector) in sources {
             let unit = &self.units[index];
-            let entry = u32::from(unit.passive_order()) * 2;
-            let active = selector.is_some() && !unit.silenced && !unit.is_disabled();
-            if active {
-                effects.push((entry, index, selector));
+            if let Some(selector) = selector && !unit.silenced && !unit.is_disabled() {
+                effects.push((u32::from(unit.passive_order()) * 2, index, ControlEffect::Others(selector)));
             }
             // Multiple clauses on one source share a single direct grant.
-            if previous != Some(index) && let Some((_, after)) = unit.mesmerism {
-                let time = u32::from(after) * 2 + 1;
-                effects.push((if active { time.min(entry.saturating_sub(1)) } else { time }, index, None));
+            if previous != Some(index) && let Some((controller, after)) = unit.mesmerism {
+                direct.push((index, controller, after));
             }
             previous = Some(index);
         }
+        let grants = effects.len();
+        for (index, controller, after) in direct {
+            let source = effects[..grants].iter().find(|effect| effect.1 == index).map(|effect| effect.0);
+            let time = u32::from(after) * 2 + 1;
+            let time = source.map_or(time, |entry| time.min(entry.saturating_sub(1)));
+            effects.push((time, index, ControlEffect::This(controller)));
+        }
         effects.sort_by_key(|&(time, index, _)| (time, index));
-        for (_, index, selector) in effects {
-            if let Some(selector) = selector {
-                self.apply_control_grant(index, selector, None);
-            } else {
-                self.set_control(index, self.units[index].mesmerism.unwrap().0);
+        for (_, index, effect) in effects {
+            match effect {
+                ControlEffect::Others(selector) => self.apply_control_grant(index, selector, None),
+                ControlEffect::This(controller) => self.set_control(index, controller),
             }
         }
     }
@@ -1522,7 +1548,7 @@ impl GameState {
             if std::mem::take(&mut unit.temp_silence) {
                 unit.silenced = false;
             }
-            if let Some((_, prev_ctrl)) = unit.temp_control.take() {
+            if let Some((_, prev_ctrl, _)) = unit.temp_control.take() {
                 unit.set_base_control(prev_ctrl);
                 returned = true;
             }

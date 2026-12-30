@@ -423,6 +423,50 @@ fn infiltrate_takes_no_minion_from_its_owner_while_king_arthur_is_here() {
     assert_eq!(controller(&state, soldier), 0);
 }
 
+/// Codex, Timestamp Order: control effects apply from oldest to newest.
+#[test]
+fn king_of_the_realm_takes_turns_with_infiltrate_and_betrayal() {
+    for spell in ["Infiltrate", "Betrayal"] {
+        for owner in [0, 1] {
+            let mut state = realm(spell);
+            let mortal = summon_token_at(&mut state, "Foot Soldier", owner, 1, Region::Surface).unwrap();
+            let king = summon_token_at(&mut state, "King of the Realm", 1, 12, Region::Surface).unwrap();
+            assert_eq!(controller(&state, mortal), 1);
+            cast(&mut state, None, Some(mortal));
+            assert_eq!(controller(&state, mortal), 0, "{spell} is newer than the King");
+
+            // A second King is newer than the spell, until it leaves.
+            let mut newer = state.clone();
+            leave(&mut newer, king);
+            let second = summon_token_at(&mut newer, "King of the Realm", 1, 13, Region::Surface).unwrap();
+            assert_eq!(controller(&newer, mortal), 1, "the second King is newer than {spell}");
+            leave(&mut newer, second);
+            assert_eq!(controller(&newer, mortal), 0, "{spell} still lasts");
+
+            if spell == "Betrayal" {
+                end_turn(&mut state);
+            } else {
+                let index = state.unit_index(mortal).unwrap();
+                state.units[index].stealth = false;
+                sorcery_engine::engine::check_state_based_with::<false, _>(&mut state, &StaticScriptRegistry::build(), &mut Vec::new());
+            }
+            assert_eq!(controller(&state, mortal), 1);
+            leave(&mut state, king);
+            assert_eq!(controller(&state, mortal), owner, "{spell}, owner {owner}");
+        }
+    }
+}
+
+/// Codex, Dependencies in Control Effects: a grant on the King applies before the King's own ability.
+#[test]
+fn infiltrating_a_king_of_the_realm_takes_its_mortals_too() {
+    let mut state = realm("Infiltrate");
+    let mortal = summon_token_at(&mut state, "Foot Soldier", 1, 13, Region::Surface).unwrap();
+    let king = summon_token_at(&mut state, "King of the Realm", 1, 1, Region::Surface).unwrap();
+    cast(&mut state, None, Some(king));
+    assert_eq!((controller(&state, king), controller(&state, mortal)), (0, 0));
+}
+
 /// FAQ, Infiltrate: "Once the infiltrated minion no longer has stealth, you lose control of it."
 #[test]
 fn infiltrate_reverts_when_an_ability_breaks_stealth() {

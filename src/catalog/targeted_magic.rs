@@ -440,7 +440,8 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
                     && !state.unit_cannot_be_modified(&state.units[idx])
                 {
                     let prev = state.units[idx].base_controller();
-                    state.units[idx].temp_control = Some((ctx.controller, prev));
+                    let began = state.latest_entry();
+                    state.units[idx].temp_control = Some((ctx.controller, prev, began));
                     state.units[idx].set_base_control(ctx.controller);
                     if untap {
                         state.untap_at(idx);

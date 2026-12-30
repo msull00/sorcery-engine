@@ -865,10 +865,8 @@ fn apply_operation<const TRACE: bool>(
                     return;
                 }
                 if matches!(op, Operation::ControlChosen) {
-                    // All active realm IDs precede the next entry. Successive
-                    // unconditional grants on this target supersede each other.
-                    state.units[index].mesmerism =
-                        Some((ctx.controller, state.next_id.wrapping_sub(1)));
+                    // Successive unconditional grants on this target supersede each other.
+                    state.units[index].mesmerism = Some((ctx.controller, state.latest_entry()));
                 } else {
                     *state.units[index].shrink_until.get_or_insert(0) |= 1 << ctx.controller;
                 }

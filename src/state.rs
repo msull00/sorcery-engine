@@ -388,7 +388,8 @@ pub struct Unit {
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "zero_i8"))]
     pub(crate) temp_movement: i8,
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
-    pub(crate) temp_control: Option<(PlayerId, PlayerId)>,
+    /// New controller, earlier controller, and when the effect began.
+    pub(crate) temp_control: Option<(PlayerId, PlayerId, u16)>,
 }
 
 #[cfg(feature = "ecs-replay")]

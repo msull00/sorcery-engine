@@ -32,8 +32,8 @@ pub(crate) struct ImmediateMagic {
     pub(crate) strike_doublings: [u8; 2],
     /// Strike source and player receiving life for damage dealt.
     pub(crate) heal_on_strike: Vec<(u16, PlayerId)>,
-    /// Stealthed unit, new controller and original controller.
-    pub(crate) control_while_stealthed: Vec<(u16, PlayerId, PlayerId)>,
+    /// Stealthed unit, new controller, earlier controller, and when the effect began.
+    pub(crate) control_while_stealthed: Vec<(u16, PlayerId, PlayerId, u16)>,
     /// Allied power bonus with Charge and suppression of adverse effects this turn.
     pub(crate) empowerment: [u8; 2],
     /// Damage prevented per other nearby ally until the controller's next turn.
@@ -442,15 +442,16 @@ pub(crate) fn apply_rule<const TRACE: bool, R: ScriptRegistry>(
         ImmediateMagicRule::StealMinionWhileStealthed => {
             if let Some((id, idx)) = unblocked_target(state, &ctx) {
                 let prev = state.units[idx].base_controller();
+                let began = state.latest_entry();
                 state.units[idx].tapped = true;
                 if !state.unit_cannot_be_modified(&state.units[idx]) {
                     state.units[idx].stealth = true;
                     state.units[idx].set_base_control(ctx.controller);
-                    state.immediate_magic.control_while_stealthed.retain(|(uid, _, _)| *uid != id);
+                    state.immediate_magic.control_while_stealthed.retain(|&(unit, ..)| unit != id);
                     state
                         .immediate_magic
                         .control_while_stealthed
-                        .push((id, ctx.controller, prev));
+                        .push((id, ctx.controller, prev, began));
                 }
                 state.refresh_ongoing_effects();
             }

@@ -30,7 +30,8 @@ pub(crate) struct Effects {
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
     pub merlins_staff_casts: Vec<(u16, u16)>,
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
-    pub love_potion_controls: Vec<(u16, u16, PlayerId)>,
+    /// Taken minion, the unit that took it, new and earlier controllers, and when it began.
+    pub love_potion_controls: Vec<(u16, u16, PlayerId, PlayerId, u16)>,
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
     pub immortal_throne_levels: Vec<(u16, u16)>,
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Vec::is_empty"))]
@@ -424,7 +425,7 @@ pub(crate) fn check_immortal_throne_winner(state: &GameState) -> Option<PlayerId
 pub(crate) fn on_equipped_unit_departure(state: &mut GameState, unit_id: u16) {
     let mut i = 0;
     while i < state.equipment_rules.love_potion_controls.len() {
-        let (stolen_id, source_id, orig_ctrl) = state.equipment_rules.love_potion_controls[i];
+        let (stolen_id, source_id, _, orig_ctrl, _) = state.equipment_rules.love_potion_controls[i];
         if source_id == unit_id || stolen_id == unit_id {
             state.equipment_rules.love_potion_controls.swap_remove(i);
             if source_id == unit_id
@@ -905,11 +906,12 @@ pub(crate) fn activate_artifact_ability(
                     return Ok(());
                 }
                 let orig = state.units[ti].base_controller();
+                let began = state.latest_entry();
                 state.units[ti].set_base_control(player);
                 state
                     .equipment_rules
                     .love_potion_controls
-                    .push((target_id, bearer_id, orig));
+                    .push((target_id, bearer_id, player, orig, began));
             }
         }
         (Equipment::LaunchDeadMinion | Equipment::LaunchDiscard,
