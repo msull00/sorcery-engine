@@ -442,7 +442,7 @@ pub(crate) fn apply_rule<const TRACE: bool, R: ScriptRegistry>(
         ImmediateMagicRule::StealMinionWhileStealthed => {
             if let Some((id, idx)) = unblocked_target(state, &ctx) {
                 let prev = state.units[idx].base_controller();
-                let began = state.latest_entry();
+                let began = state.date_effect();
                 state.units[idx].tapped = true;
                 if !state.unit_cannot_be_modified(&state.units[idx]) {
                     state.units[idx].stealth = true;

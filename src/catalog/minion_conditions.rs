@@ -510,9 +510,12 @@ pub fn set_proceed_to_end_phase(state: &mut GameState) {
     state.minion_conditions.proceed_to_end_phase = true;
 }
 
+/// Changes control for good, dated now so that it takes its turn with other control effects.
 pub fn set_unit_controller(state: &mut GameState, unit_id: u16, new_controller: PlayerId) {
-    if let Some(idx) = state.unit_index(unit_id) {
-        state.units[idx].set_base_control(new_controller);
+    if state.unit_index(unit_id).is_some() {
+        let began = state.date_effect();
+        let index = state.unit_index(unit_id).unwrap();
+        state.units[index].mesmerism = Some((new_controller, began));
     }
     state.refresh_ongoing_effects();
 }

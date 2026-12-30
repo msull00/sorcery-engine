@@ -457,6 +457,71 @@ fn king_of_the_realm_takes_turns_with_infiltrate_and_betrayal() {
     }
 }
 
+/// `player` casts `spell` on `target`, on a turn when they have every site and the mana for it.
+fn cast_as(state: &mut GameState, player: u8, spell: &str, target: u16) {
+    state.active_player = player;
+    for site in state.sites.iter_mut().flatten() {
+        (site.owner, site.controller) = (player, player);
+    }
+    state.gain_mana(player, 10);
+    state.players[usize::from(player)].hand = vec![card_by_name(spell).unwrap()];
+    let action = expand_actions_without_hooks(state, player)
+        .into_iter()
+        .find(|action| matches!(action, Action::CastMagic { target_unit: Some(id), .. } if *id == target))
+        .unwrap_or_else(|| panic!("{spell}"));
+    apply(state, player, action).unwrap();
+}
+
+/// 2 effects that began with no card entering between them still have an order, on a King of the Realm too.
+#[test]
+fn the_newest_control_spell_wins_with_or_without_a_card_between() {
+    for victim in ["Foot Soldier", "King of the Realm"] {
+        for older in ["Mesmerism", "Betrayal"] {
+            for newer in ["Mesmerism", "Infiltrate", "Betrayal"] {
+                for between in [false, true] {
+                    let mut state = realm(older);
+                    for player in [0, 1] {
+                        let slot = state.unit_index(state.players[player].avatar_unit_id).unwrap();
+                        state.units[slot].sq = 1;
+                    }
+                    let id = summon_token_at(&mut state, victim, 1, 1, Region::Surface).unwrap();
+                    cast_as(&mut state, 0, older, id);
+                    assert_eq!(controller(&state, id), 0, "{older}");
+                    if between {
+                        summon_token_at(&mut state, "Foot Soldier", 0, 13, Region::Surface).unwrap();
+                    }
+                    cast_as(&mut state, 1, newer, id);
+                    assert_eq!(controller(&state, id), 1, "{older}, then {newer} on {victim}, a card between: {between}");
+                }
+            }
+        }
+    }
+}
+
+/// Bane of Aventis and Seasoned Sellsword change control for good, dated like any other effect.
+#[test]
+fn lasting_control_from_an_ability_is_dated_too() {
+    for (older, between) in [("Mesmerism", false), ("Mesmerism", true), ("King of the Realm", false)] {
+        let mut state = realm("Mesmerism");
+        let slot = state.unit_index(state.players[1].avatar_unit_id).unwrap();
+        state.units[slot].sq = 1;
+        let id = summon_token_at(&mut state, "Foot Soldier", 0, 1, Region::Surface).unwrap();
+        if older == "Mesmerism" {
+            cast_as(&mut state, 1, older, id);
+        } else {
+            summon_token_at(&mut state, older, 1, 13, Region::Surface).unwrap();
+        }
+        assert_eq!(controller(&state, id), 1);
+        if between {
+            summon_token_at(&mut state, "Wild Boars", 1, 13, Region::Surface).unwrap();
+        }
+        sorcery_engine::catalog::minion_conditions::set_unit_controller(&mut state, id, 0);
+        assert_eq!(controller(&state, id), 0, "after {older}, a card between: {between}");
+        summon_token_at(&mut state, "King of the Realm", 1, 13, Region::Surface).unwrap();
+        assert_eq!(controller(&state, id), 1, "a newer King takes it back");
+    }
+}
+
 /// Codex, Dependencies in Control Effects: a grant on the King applies before the King's own ability.
 #[test]
 fn infiltrating_a_king_of_the_realm_takes_its_mortals_too() {

@@ -915,7 +915,7 @@ pub(crate) fn activate_artifact_ability(
                     return Ok(());
                 }
                 let orig = state.units[ti].base_controller();
-                let began = state.latest_entry();
+                let began = state.date_effect();
                 state.units[ti].set_base_control(player);
                 state
                     .equipment_rules

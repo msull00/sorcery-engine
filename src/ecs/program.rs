@@ -866,7 +866,8 @@ fn apply_operation<const TRACE: bool>(
                 }
                 if matches!(op, Operation::ControlChosen) {
                     // Successive unconditional grants on this target supersede each other.
-                    state.units[index].mesmerism = Some((ctx.controller, state.latest_entry()));
+                    let began = state.date_effect();
+                    state.units[index].mesmerism = Some((ctx.controller, began));
                 } else {
                     *state.units[index].shrink_until.get_or_insert(0) |= 1 << ctx.controller;
                 }

@@ -658,10 +658,10 @@ impl GameState {
         }
     }
 
-    /// The newest realm id, which dates an effect that begins now. Every card
-    /// already in the realm is older, and every later one is newer.
-    pub(crate) fn latest_entry(&self) -> u16 {
-        self.next_id.wrapping_sub(1)
+    /// Dates an effect that begins now. It takes a realm id of its own, so every
+    /// card and effect already here is older, and every later one is newer.
+    pub(crate) fn date_effect(&mut self) -> u16 {
+        if self.next_id == 0 { u16::MAX } else { self.alloc_id() }
     }
 
     /// Units that Infiltrate, Betrayal, Puppet Master or Love Potion took, with
@@ -682,13 +682,13 @@ impl GameState {
         // Sort grants by entry time. A direct grant on a control source is
         // independent of that source, so apply it before reading its controller.
         // Competing Kings depend on one another and retain timestamp order.
-        let mut effects = SmallVec::<[(u32, usize, ControlEffect); 4]>::new();
+        let mut effects = SmallVec::<[(u32, usize, u16, ControlEffect); 4]>::new();
         let mut direct: SmallVec<[(usize, PlayerId, u16); 4]> = taken.iter().copied().collect();
         let mut previous = None;
         for &(index, selector) in sources {
             let unit = &self.units[index];
             if let Some(selector) = selector && !unit.silenced && !unit.is_disabled() {
-                effects.push((u32::from(unit.passive_order()) * 2, index, ControlEffect::Others(selector)));
+                effects.push((u32::from(unit.passive_order()) * 2, index, 0, ControlEffect::Others(selector)));
             }
             // Multiple clauses on one source share a single direct grant.
             if previous != Some(index) && let Some((controller, after)) = unit.mesmerism {
@@ -701,10 +701,11 @@ impl GameState {
             let source = effects[..grants].iter().find(|effect| effect.1 == index).map(|effect| effect.0);
             let time = u32::from(after) * 2 + 1;
             let time = source.map_or(time, |entry| time.min(entry.saturating_sub(1)));
-            effects.push((time, index, ControlEffect::This(controller)));
+            effects.push((time, index, after, ControlEffect::This(controller)));
         }
-        effects.sort_by_key(|&(time, index, _)| (time, index));
-        for (_, index, effect) in effects {
+        // Grants held back to just before a source on the same unit keep their own order.
+        effects.sort_by_key(|&(time, index, after, _)| (time, index, after));
+        for (_, index, _, effect) in effects {
             match effect {
                 ControlEffect::Others(selector) => self.apply_control_grant(index, selector, None),
                 ControlEffect::This(controller) => self.set_control(index, controller),

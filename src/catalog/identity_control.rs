@@ -506,7 +506,7 @@ fn puppeteer(state: &mut GameState, master: u16, controller: PlayerId, here: Loc
         })
         .map(|u| (u.id, u.base_controller()))
         .collect();
-    let began = state.latest_entry();
+    let began = state.date_effect();
     for (victim, prev) in victims {
         state.identity_control.puppets.push(Puppet { master, victim, gained: controller, prev, began });
     }
