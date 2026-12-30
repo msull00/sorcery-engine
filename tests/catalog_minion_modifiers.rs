@@ -362,11 +362,14 @@ fn profane_and_revered_revenant_have_zero_power_without_condition() {
         let profane = summon_token_at(&mut state, "Profane Revenant", player, 6, Region::Surface).unwrap();
         let revered = summon_token_at(&mut state, "Revered Revenant", player, 13, Region::Surface).unwrap();
         for id in [profane, revered] {
-            unit_mut(&mut state, id).power_mod = 1;
             assert_eq!(stats(&state, id), (0, 0));
+            // Power is set before it's added to.
+            unit_mut(&mut state, id).power_mod = 1;
+            assert_eq!(stats(&state, id), (1, 1));
             unit_mut(&mut state, id).silenced = true;
             assert_eq!(stats(&state, id), (4, 4));
             unit_mut(&mut state, id).silenced = false;
+            unit_mut(&mut state, id).power_mod = 0;
         }
 
         // Square 7 borders only the first source, 12 only the second.
@@ -377,8 +380,8 @@ fn profane_and_revered_revenant_have_zero_power_without_condition() {
         assert_eq!(stats(&state, revered), (0, 0));
         unit_mut(&mut state, evil).controller = player;
         unit_mut(&mut state, ward).controller = player;
-        assert_eq!(stats(&state, profane), (4, 4));
-        assert_eq!(stats(&state, revered), (4, 4));
+        assert_eq!(stats(&state, profane), (3, 3));
+        assert_eq!(stats(&state, revered), (3, 3));
         unit_mut(&mut state, ward).disabled = true;
         assert_eq!(stats(&state, revered), (0, 0));
         unit_mut(&mut state, ward).disabled = false;
@@ -392,9 +395,35 @@ fn profane_and_revered_revenant_have_zero_power_without_condition() {
         site.controller = 1 - player;
         assert_eq!(stats(&state, revered), (0, 0));
         state.sites[14].as_mut().unwrap().controller = player;
-        assert_eq!(stats(&state, revered), (4, 4));
+        assert_eq!(stats(&state, revered), (3, 3));
         state.sites[14].as_mut().unwrap().is_rubble = true;
         assert_eq!(stats(&state, revered), (0, 0));
+    }
+}
+
+#[test]
+fn area_auras_raise_a_revenant_from_zero_to_one() {
+    for (aura, revenant) in [
+        ("Crusade", "Revered Revenant"),
+        ("Jihad", "Profane Revenant"),
+    ] {
+        let mut state = realm();
+        let id = summon_token_at(&mut state, revenant, 0, 6, Region::Surface).unwrap();
+        let aura_id = state.alloc_id();
+        state.auras.push(sorcery_engine::state::Aura {
+            mesmerism: None,
+            id: aura_id,
+            card: card(aura),
+            owner: 0,
+            controller: 0,
+            sq_mask: bit(6),
+            entered_turn: 1,
+            entered_at: 1,
+            border: None,
+            animation: None,
+            copied_from: None,
+        });
+        assert_eq!(state.effective_stats(&state.units[state.unit_index(id).unwrap()]), (1, 1), "{aura}");
     }
 }
 

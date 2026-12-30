@@ -40,7 +40,7 @@ pub(crate) enum AdjacentAlly {
     Ward,
 }
 
-// Final power override. Adjacency uses the original square mask, not
+// Sets the power that additions then raise. Adjacency uses the original square mask, not
 // nearby (which would include the source location and check regions).
 pub(crate) fn zero_power(state: &GameState, unit: &Unit) -> bool {
     let Some(requirement) = unit.card.zero_unless_adjacent() else {

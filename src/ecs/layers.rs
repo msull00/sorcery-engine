@@ -1416,7 +1416,7 @@ impl GameState {
         if self.unit_cannot_be_modified(unit) {
             return printed;
         }
-        let base = if unit.shrink_until.is_some() {
+        let base = if unit.shrink_until.is_some() || crate::catalog::minion_modifiers::zero_power(self, unit) {
             (0, 0)
         } else {
             printed
@@ -1478,7 +1478,6 @@ impl GameState {
             stats.1 = stats.1.saturating_mul(multiplier);
         }
         if crate::catalog::sites_auras::site_sets_zero_power(self, unit)
-            || crate::catalog::minion_modifiers::zero_power(self, unit)
         {
             return (0, 0);
         }
