@@ -12,8 +12,8 @@ fn fixture() -> (GameState, Run) {
     let deck = || DeckSpec { avatar: card("Sorcerer"), atlas: vec![], spellbook: vec![], collection: vec![] };
     let mut state = create_game_in_format([deck(), deck()], 7, 0, GameFormat::Constructed);
     state.phase = Phase::Main;
-    for sq in 0..3 {
-        state.sites[sq] = Some(Site::played(card("Valley"), 0, sq as u8));
+    for (sq, site) in state.sites.iter_mut().enumerate().take(3) {
+        *site = Some(Site::played(card("Valley"), 0, sq as u8));
     }
     let id = state.players[0].avatar_unit_id;
     let slot = state.unit_index(id).unwrap();

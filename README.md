@@ -8,6 +8,9 @@ The engine resolves each effect and decides who acts next.
 
 [Integrator guide](docs/integration.md) · [Action reference](docs/actions.md) · [WASM & TypeScript](docs/wasm.md) · [Runnable examples](examples/) · [Rules and coverage](spec/README.md) · [Card DSL](codegen/README.md) · [Changelog](CHANGELOG.md)
 
+> **Pre-release:** The API is unstable until 1.0.0. Any release before then can
+> contain breaking changes, so pin a tag or commit.
+
 ## What you can build
 
 - **Deck builder:** Validate an imported deck in one call. The engine enforces

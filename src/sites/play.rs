@@ -1340,7 +1340,9 @@ pub(crate) fn offer_rubble(state: &GameState, out: &mut Vec<Action>) {
 
 /// A new site hasn't used anything yet, whatever the last site here did.
 fn forget_uses(state: &mut GameState, sq: u8) {
-    state.site_modifiers.dark_alley_first.retain(|&(at, _)| at != sq);
+    if let Some(mods) = state.site_modifiers.as_mut() {
+        mods.dark_alley_first.retain(|&(at, _)| at != sq);
+    }
 }
 
 /// A site now fills the void at `sq`, so what was in the void is atop it.

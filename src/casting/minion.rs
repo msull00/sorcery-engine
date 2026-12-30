@@ -527,6 +527,7 @@ pub(crate) struct HandCasts<'a> {
     terrain: &'a TerrainMasks,
     own_sites: u32,
     mana: u16,
+    thresholds: crate::cards::Thresholds,
     casters: SmallVec<[&'a Unit; 4]>,
 }
 
@@ -536,12 +537,14 @@ impl<'a> HandCasts<'a> {
         player: PlayerId,
         terrain: &'a TerrainMasks,
         mana: u16,
+        thresholds: crate::cards::Thresholds,
     ) -> Self {
         Self {
             state,
             player,
             terrain,
             mana,
+            thresholds,
             own_sites: state.site_owner_mask(player),
             casters: hand_casters(state, player),
         }
@@ -554,6 +557,7 @@ impl<'a> HandCasts<'a> {
             terrain,
             own_sites,
             mana,
+            thresholds,
             ..
         } = *self;
         if state.next_id == 0 {
@@ -562,7 +566,7 @@ impl<'a> HandCasts<'a> {
         let areas = locations(state, player, card, own_sites, terrain);
         let marked = marked_locations(state, player, card, own_sites, terrain);
         let discount = marked_cast_discount(state, player);
-        let base_threshold_met = state.thresholds_of(player).meets(card.def().thresholds);
+        let base_threshold_met = thresholds.meets(card.def().thresholds);
         for caster in &self.casters {
             let threshold_met = base_threshold_met
                 || crate::catalog::artifacts_avatars::mix_ignores_threshold(

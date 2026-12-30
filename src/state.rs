@@ -270,27 +270,77 @@ impl Mutation {
 
 /// Sparse checkpoints for derived control. Unit.controller is the published
 /// result. Ownership never participates in restoring the input to the pass.
-#[derive(Clone, Copy, Debug, Default)]
-#[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
-pub(crate) struct ControlLayers {
-    #[cfg_attr(feature = "ecs-replay", serde(rename = "pre_king", skip_serializing_if = "Option::is_none"))]
-    base: Option<PlayerId>,
-    #[cfg_attr(feature = "ecs-replay", serde(rename = "pre_piper", skip_serializing_if = "Option::is_none"))]
-    at_power: Option<PlayerId>,
+/// Packed into 1 byte: bits 0..2 = base (0=None, 1=Some(0), 2=Some(1)),
+/// bits 2..4 = at_power (0=None, 1=Some(0), 2=Some(1)).
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) struct ControlLayers(u8);
+
+impl ControlLayers {
+    #[inline(always)]
+    fn decode(bits: u8) -> Option<PlayerId> {
+        match bits & 0b11 {
+            1 => Some(0),
+            2 => Some(1),
+            _ => None,
+        }
+    }
+
+    #[inline(always)]
+    fn encode(player: PlayerId) -> u8 {
+        debug_assert!(player < 2);
+        player + 1
+    }
+
+    #[inline(always)]
+    fn base(self) -> Option<PlayerId> {
+        Self::decode(self.0)
+    }
+
+    #[inline(always)]
+    fn at_power(self) -> Option<PlayerId> {
+        Self::decode(self.0 >> 2)
+    }
+
+    #[inline(always)]
+    fn set_base(&mut self, player: PlayerId) {
+        self.0 = (self.0 & !0b0011) | Self::encode(player);
+    }
+
+    #[inline(always)]
+    fn set_at_power_if_none(&mut self, player: PlayerId) {
+        if self.0 & 0b1100 == 0 {
+            self.0 |= Self::encode(player) << 2;
+        }
+    }
+}
+
+#[cfg(feature = "ecs-replay")]
+impl serde::Serialize for ControlLayers {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeMap;
+        let mut map = serializer.serialize_map(None)?;
+        if let Some(base) = self.base() {
+            map.serialize_entry("pre_king", &base)?;
+        }
+        if let Some(at_power) = self.at_power() {
+            map.serialize_entry("pre_piper", &at_power)?;
+        }
+        map.end()
+    }
 }
 
 impl Unit {
     pub(crate) fn base_controller(&self) -> PlayerId {
-        self.control.base.unwrap_or(self.before_conditional_control())
+        self.control.base().unwrap_or(self.before_conditional_control())
     }
 
     pub(crate) fn before_conditional_control(&self) -> PlayerId {
-        self.control.at_power.unwrap_or(self.controller)
+        self.control.at_power().unwrap_or(self.controller)
     }
 
     /// Pied Piper gave this unit to its current controller.
     pub(crate) fn conditionally_controlled(&self) -> bool {
-        self.control.at_power.is_some()
+        self.control.at_power().is_some()
     }
 
     pub(crate) fn reset_control(&mut self) {
@@ -300,13 +350,30 @@ impl Unit {
 
     pub(crate) fn apply_control(&mut self, controller: PlayerId) {
         let base = self.base_controller();
-        self.control.base = Some(base);
+        self.control.set_base(base);
         self.controller = controller;
     }
 
     pub(crate) fn apply_conditional_control(&mut self, controller: PlayerId) {
-        self.control.at_power.get_or_insert(self.controller);
+        self.control.set_at_power_if_none(self.controller);
         self.controller = controller;
+    }
+
+    #[inline(always)]
+    pub(crate) fn disable_until_start_mask(&self) -> u8 {
+        self.disable_until_start.map_or(0, std::num::NonZeroU8::get)
+    }
+
+    #[inline(always)]
+    pub(crate) fn add_disable_until_start(&mut self, expiry_bits: u8) {
+        let mask = self.disable_until_start_mask() | expiry_bits;
+        self.disable_until_start = std::num::NonZeroU8::new(mask);
+    }
+
+    #[inline(always)]
+    pub(crate) fn add_shrink_until(&mut self, expiry_bits: u8) {
+        let mask = self.shrink_until.map_or(0, std::num::NonZeroU8::get) | expiry_bits;
+        self.shrink_until = std::num::NonZeroU8::new(mask);
     }
 }
 
@@ -367,7 +434,7 @@ pub struct Unit {
     pub(crate) cage_disabled: bool,
     /// One bit per player whose next turn ends an applied disable.
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
-    pub(crate) disable_until_start: Option<u8>,
+    pub(crate) disable_until_start: Option<std::num::NonZeroU8>,
     pub(crate) turn_actions: u8,
     /// Element symbols on spells this occurrence has actually cast this turn.
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "zero_elements"))]
@@ -380,11 +447,11 @@ pub struct Unit {
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
     pub(crate) copied_from: Option<CardId>,
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
-    pub(crate) twin_of: Option<u16>,
+    pub(crate) twin_of: Option<std::num::NonZeroU16>,
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
-    pub(crate) constricted_by: Option<u16>,
+    pub(crate) constricted_by: Option<std::num::NonZeroU16>,
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
-    pub(crate) inherited: Option<(u16, CardId)>,
+    pub(crate) inherited: Option<(std::num::NonZeroU16, CardId)>,
     #[cfg_attr(feature="ecs-replay",serde(skip_serializing_if="Option::is_none"))]
     pub(crate) cast_effect: Option<crate::summon::CastEffect>,
     // A continuous source can go away. Never erase an independent silence.
@@ -416,12 +483,12 @@ pub struct Unit {
     pub(crate) mesmerism: Option<(PlayerId, u16)>,
     // Simultaneous entries may have a different passive order from their Genesis order.
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
-    pub(crate) passive_timestamp: Option<u16>,
+    pub(crate) passive_timestamp: Option<std::num::NonZeroU16>,
     #[cfg_attr(feature = "ecs-replay", serde(flatten))]
     pub(crate) control: ControlLayers,
     // One expiry bit per casting player. Multiple Shrinks can overlap.
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Option::is_none"))]
-    pub(crate) shrink_until: Option<u8>,
+    pub(crate) shrink_until: Option<std::num::NonZeroU8>,
     pub(crate) burrowed_safely: bool,
     #[cfg_attr(feature = "ecs-replay", serde(flatten))]
     pub(crate) sleep: SleepState,
@@ -634,7 +701,8 @@ impl Unit {
 
     fn has_disable_effect(&self) -> bool {
         self.disabled
-            || (self.constricted_by.is_some() && self.constricted_by == self.carried_by)
+            || (self.constricted_by.is_some()
+                && self.constricted_by.map(std::num::NonZeroU16::get) == self.carried_by)
             || self.court_disabled
             || self.cage_disabled
             || self.disable_until_start.is_some()
@@ -1124,6 +1192,178 @@ fn no_draws(counts: &[u16; 2]) -> bool { *counts == [0; 2] }
 #[cfg(feature = "ecs-replay")]
 fn no_non_fire_casts(casts: &[bool; 2]) -> bool { *casts == [false; 2] }
 
+/// Shared empty sentinel for lazily-allocated cold state on [`GameState`].
+pub(crate) trait StaticEmpty: Default + Send + Sync + 'static {
+    const EMPTY: &'static Self;
+}
+
+#[cfg(feature = "ecs-replay")]
+pub(crate) trait ReplayEmpty: StaticEmpty {
+    fn is_empty(&self) -> bool;
+}
+
+/// Lazily heap-allocated cold state. Stays `None` (8 bytes, zero allocations,
+/// single null-pointer check on clone) until mutated.
+pub(crate) struct Cold<T: StaticEmpty>(Option<Box<T>>);
+
+impl<T: StaticEmpty> Default for Cold<T> {
+    #[inline(always)]
+    fn default() -> Self {
+        Self(None)
+    }
+}
+
+impl<T: StaticEmpty + Clone> Clone for Cold<T> {
+    #[inline]
+    fn clone(&self) -> Self {
+        Self(self.0.clone())
+    }
+
+    #[inline]
+    fn clone_from(&mut self, source: &Self) {
+        match (&mut self.0, &source.0) {
+            (Some(dst), Some(src)) => (**dst).clone_from(src),
+            (dst, Some(src)) => *dst = Some(src.clone()),
+            (dst, None) => *dst = None,
+        }
+    }
+}
+
+impl<T: StaticEmpty> std::ops::Deref for Cold<T> {
+    type Target = T;
+
+    #[inline(always)]
+    fn deref(&self) -> &T {
+        match &self.0 {
+            Some(boxed) => boxed,
+            None => T::EMPTY,
+        }
+    }
+}
+
+impl<T: StaticEmpty> std::ops::DerefMut for Cold<T> {
+    #[inline(always)]
+    fn deref_mut(&mut self) -> &mut T {
+        self.0.get_or_insert_with(|| Box::new(T::default()))
+    }
+}
+
+impl<T: StaticEmpty + std::fmt::Debug> std::fmt::Debug for Cold<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        (**self).fmt(f)
+    }
+}
+
+#[cfg(feature = "ecs-replay")]
+impl<T: StaticEmpty + serde::Serialize> serde::Serialize for Cold<T> {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        (**self).serialize(serializer)
+    }
+}
+
+impl<T: StaticEmpty> Cold<T> {
+    #[inline(always)]
+    pub(crate) fn is_allocated(&self) -> bool {
+        self.0.is_some()
+    }
+
+    #[inline(always)]
+    pub(crate) fn as_ref(&self) -> Option<&T> {
+        self.0.as_deref()
+    }
+
+    #[inline(always)]
+    pub(crate) fn as_mut(&mut self) -> Option<&mut T> {
+        self.0.as_deref_mut()
+    }
+
+    #[cfg(feature = "ecs-replay")]
+    #[inline(always)]
+    pub(crate) fn is_empty(&self) -> bool
+    where
+        T: ReplayEmpty,
+    {
+        self.0.as_deref().is_none_or(ReplayEmpty::is_empty)
+    }
+}
+
+macro_rules! impl_static_empty {
+    ($($ty:ty),* $(,)?) => {
+        $(
+            impl StaticEmpty for $ty {
+                const EMPTY: &'static Self = &<$ty>::EMPTY;
+            }
+        )*
+    };
+}
+
+macro_rules! impl_replay_empty {
+    ($($ty:ty),* $(,)?) => {
+        $(
+            #[cfg(feature = "ecs-replay")]
+            impl ReplayEmpty for $ty {
+                #[inline(always)]
+                fn is_empty(&self) -> bool {
+                    <$ty>::is_empty(self)
+                }
+            }
+        )*
+    };
+}
+
+impl_static_empty!(
+    crate::catalog::witch::Curses,
+    crate::catalog::site_modifiers::SiteModifiers,
+    crate::catalog::minion_conditions::Effects,
+    crate::catalog::immediate_magic::ImmediateMagic,
+    crate::catalog::equipment_rules::Effects,
+    crate::catalog::site_triggers::Effects,
+    crate::catalog::collection_access::CollectionAccess,
+    crate::catalog::minion_entry::Effects,
+    crate::catalog::damage_allocation::DamageAllocation,
+    crate::catalog::zone_choices::Effects,
+    crate::catalog::forced_travel::Effects,
+    crate::catalog::minion_turn_choices::Effects,
+    crate::catalog::genesis_zones::Effects,
+    crate::catalog::minion_triggers::Effects,
+    crate::catalog::identity_control::Effects,
+    crate::catalog::permanent_actions::Effects,
+    crate::catalog::minion_drags::Effects,
+    crate::abilities_layer::Effects,
+    crate::catalog::borrowed_abilities::Effects,
+    crate::catalog::area_effects::Effects,
+    crate::catalog::minion_flights::Effects,
+    crate::catalog::spell_sequences::Effects,
+    crate::catalog::special_actions::SpecialActions,
+    crate::casting::costs::CastCosts,
+);
+
+impl_replay_empty!(
+    crate::catalog::site_modifiers::SiteModifiers,
+    crate::catalog::minion_conditions::Effects,
+    crate::catalog::immediate_magic::ImmediateMagic,
+    crate::catalog::equipment_rules::Effects,
+    crate::catalog::site_triggers::Effects,
+    crate::catalog::collection_access::CollectionAccess,
+    crate::catalog::minion_entry::Effects,
+    crate::catalog::damage_allocation::DamageAllocation,
+    crate::catalog::zone_choices::Effects,
+    crate::catalog::forced_travel::Effects,
+    crate::catalog::minion_turn_choices::Effects,
+    crate::catalog::genesis_zones::Effects,
+    crate::catalog::minion_triggers::Effects,
+    crate::catalog::identity_control::Effects,
+    crate::catalog::permanent_actions::Effects,
+    crate::catalog::minion_drags::Effects,
+    crate::abilities_layer::Effects,
+    crate::catalog::borrowed_abilities::Effects,
+    crate::catalog::area_effects::Effects,
+    crate::catalog::minion_flights::Effects,
+    crate::catalog::spell_sequences::Effects,
+    crate::catalog::special_actions::SpecialActions,
+    crate::casting::costs::CastCosts,
+);
+
 #[derive(Debug)]
 #[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
 pub struct GameState {
@@ -1142,7 +1382,7 @@ pub struct GameState {
     pub(crate) drawn_this_turn: [u16; 2],
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "no_non_fire_casts"))]
     pub(crate) non_fire_casts: [bool; 2],
-    pub(crate) battle: Option<Battle>,
+    pub(crate) battle: Option<Box<Battle>>,
     pub(crate) settling_deaths: bool,
     /// Kor Crematory was at work when the destruction still settling began.
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::ops::Not::not"))]
@@ -1154,7 +1394,7 @@ pub struct GameState {
     pub(crate) prohibited_spells: Vec<(PlayerId, CardId)>,
     pub(crate) death_flow: Option<Box<crate::resolution::death::DeathFlow>>,
     #[cfg_attr(feature = "ecs-replay", serde(skip))]
-    pub(crate) executing_death_wave: Option<crate::resolution::death::ExecutingWave>,
+    pub(crate) executing_death_wave: Option<Box<crate::resolution::death::ExecutingWave>>,
     #[cfg_attr(feature = "ecs-replay", serde(rename = "death_frame_ids"))]
     pub(crate) frame_ids: crate::ecs::driver::DriverIds,
     pub(crate) random_prompt: Option<crate::random::RandomPrompt>,
@@ -1205,7 +1445,7 @@ pub struct GameState {
     pub(crate) archive: Option<Box<crate::archive::Archive>>,
     #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "std::collections::VecDeque::is_empty"))]
     pub(crate) stitching: std::collections::VecDeque<crate::catalog::stitch::Decision>,
-    pub(crate) declared_draw: Option<crate::resolution::declared_draw::DeclaredDraw>,
+    pub(crate) declared_draw: Option<Box<crate::resolution::declared_draw::DeclaredDraw>>,
     pub(crate) vault_order: Option<Box<crate::catalog::vaults::VaultOrderPrompt>>,
     pub(crate) declared_draw_queue: Vec<crate::resolution::declared_draw::DeclaredDraw>,
     pub(crate) skipped_turns: [u8; 2],
@@ -1250,53 +1490,53 @@ pub struct GameState {
     pub(crate) flood_choice: Option<crate::sites::flood::FloodChoice>,
     pub magellan_wrap: bool,
     pub persecutor_used: bool,
-    pub(crate) witch_curses: crate::catalog::witch::Curses,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "crate::catalog::site_modifiers::SiteModifiers::is_empty"))]
-    pub(crate) site_modifiers: crate::catalog::site_modifiers::SiteModifiers,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "crate::catalog::minion_conditions::Effects::is_empty"))]
-    pub(crate) minion_conditions: crate::catalog::minion_conditions::Effects,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "crate::catalog::immediate_magic::ImmediateMagic::is_empty"))]
-    pub(crate) immediate_magic: crate::catalog::immediate_magic::ImmediateMagic,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "crate::catalog::equipment_rules::Effects::is_empty"))]
-    pub(crate) equipment_rules: crate::catalog::equipment_rules::Effects,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "crate::catalog::site_triggers::Effects::is_empty"))]
-    pub(crate) site_triggers: crate::catalog::site_triggers::Effects,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "crate::catalog::collection_access::CollectionAccess::is_empty"))]
-    pub(crate) collection_access: crate::catalog::collection_access::CollectionAccess,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "crate::catalog::minion_entry::Effects::is_empty"))]
-    pub(crate) minion_entry: crate::catalog::minion_entry::Effects,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "crate::catalog::damage_allocation::DamageAllocation::is_empty"))]
-    pub(crate) damage_allocation: crate::catalog::damage_allocation::DamageAllocation,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "crate::catalog::zone_choices::Effects::is_empty"))]
-    pub(crate) zone_choices: crate::catalog::zone_choices::Effects,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "crate::catalog::forced_travel::Effects::is_empty"))]
-    pub(crate) forced_travel: crate::catalog::forced_travel::Effects,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "crate::catalog::minion_turn_choices::Effects::is_empty"))]
-    pub(crate) minion_turn_choices: crate::catalog::minion_turn_choices::Effects,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "crate::catalog::genesis_zones::Effects::is_empty"))]
-    pub(crate) genesis_zones: crate::catalog::genesis_zones::Effects,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "crate::catalog::minion_triggers::Effects::is_empty"))]
-    pub(crate) minion_triggers: crate::catalog::minion_triggers::Effects,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "crate::catalog::identity_control::Effects::is_empty"))]
-    pub(crate) identity_control: crate::catalog::identity_control::Effects,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "crate::catalog::permanent_actions::Effects::is_empty"))]
-    pub(crate) permanent_actions: crate::catalog::permanent_actions::Effects,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "crate::catalog::minion_drags::Effects::is_empty"))]
-    pub(crate) minion_drags: crate::catalog::minion_drags::Effects,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "crate::abilities_layer::Effects::is_empty"))]
-    pub(crate) abilities_layer: crate::abilities_layer::Effects,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "crate::catalog::borrowed_abilities::Effects::is_empty"))]
-    pub(crate) borrowed_abilities: crate::catalog::borrowed_abilities::Effects,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "crate::catalog::area_effects::Effects::is_empty"))]
-    pub(crate) area_effects: crate::catalog::area_effects::Effects,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "crate::catalog::minion_flights::Effects::is_empty"))]
-    pub(crate) minion_flights: crate::catalog::minion_flights::Effects,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "crate::catalog::spell_sequences::Effects::is_empty"))]
-    pub(crate) spell_sequences: crate::catalog::spell_sequences::Effects,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "crate::catalog::special_actions::SpecialActions::is_empty"))]
-    pub(crate) special_actions: crate::catalog::special_actions::SpecialActions,
-    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "crate::casting::costs::CastCosts::is_empty"))]
-    pub(crate) cast_costs: crate::casting::costs::CastCosts,
+    pub(crate) witch_curses: Cold<crate::catalog::witch::Curses>,
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Cold::is_empty"))]
+    pub(crate) site_modifiers: Cold<crate::catalog::site_modifiers::SiteModifiers>,
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Cold::is_empty"))]
+    pub(crate) minion_conditions: Cold<crate::catalog::minion_conditions::Effects>,
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Cold::is_empty"))]
+    pub(crate) immediate_magic: Cold<crate::catalog::immediate_magic::ImmediateMagic>,
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Cold::is_empty"))]
+    pub(crate) equipment_rules: Cold<crate::catalog::equipment_rules::Effects>,
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Cold::is_empty"))]
+    pub(crate) site_triggers: Cold<crate::catalog::site_triggers::Effects>,
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Cold::is_empty"))]
+    pub(crate) collection_access: Cold<crate::catalog::collection_access::CollectionAccess>,
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Cold::is_empty"))]
+    pub(crate) minion_entry: Cold<crate::catalog::minion_entry::Effects>,
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Cold::is_empty"))]
+    pub(crate) damage_allocation: Cold<crate::catalog::damage_allocation::DamageAllocation>,
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Cold::is_empty"))]
+    pub(crate) zone_choices: Cold<crate::catalog::zone_choices::Effects>,
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Cold::is_empty"))]
+    pub(crate) forced_travel: Cold<crate::catalog::forced_travel::Effects>,
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Cold::is_empty"))]
+    pub(crate) minion_turn_choices: Cold<crate::catalog::minion_turn_choices::Effects>,
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Cold::is_empty"))]
+    pub(crate) genesis_zones: Cold<crate::catalog::genesis_zones::Effects>,
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Cold::is_empty"))]
+    pub(crate) minion_triggers: Cold<crate::catalog::minion_triggers::Effects>,
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Cold::is_empty"))]
+    pub(crate) identity_control: Cold<crate::catalog::identity_control::Effects>,
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Cold::is_empty"))]
+    pub(crate) permanent_actions: Cold<crate::catalog::permanent_actions::Effects>,
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Cold::is_empty"))]
+    pub(crate) minion_drags: Cold<crate::catalog::minion_drags::Effects>,
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Cold::is_empty"))]
+    pub(crate) abilities_layer: Cold<crate::abilities_layer::Effects>,
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Cold::is_empty"))]
+    pub(crate) borrowed_abilities: Cold<crate::catalog::borrowed_abilities::Effects>,
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Cold::is_empty"))]
+    pub(crate) area_effects: Cold<crate::catalog::area_effects::Effects>,
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Cold::is_empty"))]
+    pub(crate) minion_flights: Cold<crate::catalog::minion_flights::Effects>,
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Cold::is_empty"))]
+    pub(crate) spell_sequences: Cold<crate::catalog::spell_sequences::Effects>,
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Cold::is_empty"))]
+    pub(crate) special_actions: Cold<crate::catalog::special_actions::SpecialActions>,
+    #[cfg_attr(feature = "ecs-replay", serde(skip_serializing_if = "Cold::is_empty"))]
+    pub(crate) cast_costs: Cold<crate::casting::costs::CastCosts>,
     pub persecutor_brand: Option<u16>,
     pub harbinger_squares: [u32; 2],
     pub(crate) harbinger_used_turn: [Option<u16>; 2],
@@ -1777,11 +2017,11 @@ impl GameState {
     }
 
     pub fn pending_attack(&self) -> Option<(u16, crate::combat::AttackTarget, Loc)> {
-        self.battle.as_ref().and_then(Battle::attack)
+        self.battle.as_deref().and_then(Battle::attack)
     }
 
     pub fn pending_intercept(&self) -> Option<u16> {
-        self.battle.as_ref().and_then(Battle::intercept_mover)
+        self.battle.as_deref().and_then(Battle::intercept_mover)
     }
     pub(crate) fn intrinsically_evil(&self, unit: &Unit) -> bool {
         !unit.is_avatar

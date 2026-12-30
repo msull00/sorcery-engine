@@ -324,22 +324,42 @@ pub(crate) fn destinations(state: &GameState, unit: &Unit, terrain: TerrainMasks
 /// A movement ability can disappear or come back when a mover crosses
 /// a silence or disable boundary. Re-evaluate ongoing effects at hypothetical
 /// positions without firing arrival triggers or mutating the actual game.
-fn changing_abilities(state: &GameState, unit: &Unit) -> bool {
-    !unit.is_avatar && (unit.ongoing_silence
-        || state.auras.iter().any(|a| a.card.silences_area())
-        || state.site_modifiers.area_mask(crate::sites::rules::NearbySiteEffect::SilenceMinionsAtop) != 0
-        || state.units.iter().any(|u| u.card.silences_by_timestamp())
-        || state.movement_may_disable(unit))
-}
-
-fn projected(state: &GameState, unit: Unit, changing: bool) -> Unit {
-    if !changing { return unit; }
-    let Some(slot) = state.unit_index(unit.id) else { return unit };
-    let mut preview = state.clone();
-    preview.units[slot] = unit;
-    crate::resting::mark(&mut preview, unit.id);
-    preview.refresh_ongoing_effects();
-    preview.units[slot]
+fn projected(
+    state: &GameState,
+    mut unit: Unit,
+    projection: crate::ecs::layers::MovementProjection,
+    terrain: TerrainMasks,
+    scratch: &mut Option<GameState>,
+) -> Unit {
+    use crate::ecs::layers::MovementProjection;
+    match projection {
+        MovementProjection::None => unit,
+        MovementProjection::BoundOnly(keywords) => {
+            let occupied = geometry::occupied_squares(&unit);
+            let disabled = (keywords.has(Keywords::WATERBOUND) && terrain.water & occupied == 0)
+                || (keywords.has(Keywords::LANDBOUND) && terrain.land & occupied == 0);
+            unit.location_disabled = disabled;
+            if disabled {
+                unit.ward = false;
+                unit.stealth = false;
+            }
+            unit
+        }
+        MovementProjection::Full => {
+            let Some(slot) = state.unit_index(unit.id) else { return unit };
+            let preview = match scratch {
+                Some(buf) => {
+                    buf.clone_from(state);
+                    buf
+                }
+                None => scratch.insert(state.clone()),
+            };
+            preview.units[slot] = unit;
+            crate::resting::mark(preview, unit.id);
+            preview.refresh_ongoing_effects();
+            preview.units[slot]
+        }
+    }
 }
 
 /// Route selection can cross a Gate before the real unit has moved.
@@ -366,23 +386,37 @@ impl RoutePreview {
         steps.fold(Self::new(unit), |here, step| here.step(state, step))
     }
 
-    fn mover(self, state: &GameState, changing: bool) -> Unit {
+    fn mover(
+        self,
+        state: &GameState,
+        projection: crate::ecs::layers::MovementProjection,
+        terrain: TerrainMasks,
+        scratch: &mut Option<GameState>,
+    ) -> Unit {
         let mut unit = self.unit;
         if self.gate {
             unit.temp_keywords.0 |= Keywords::VOIDWALK;
         }
-        projected(state, unit, changing)
+        projected(state, unit, projection, terrain, scratch)
     }
 }
 
-fn route_endpoint(state: &GameState, unit: &Unit, dest: Loc, path: MovePath, changing: bool) -> Unit {
+fn route_endpoint(
+    state: &GameState,
+    unit: &Unit,
+    dest: Loc,
+    path: MovePath,
+    projection: crate::ecs::layers::MovementProjection,
+    terrain: TerrainMasks,
+    scratch: &mut Option<GameState>,
+) -> Unit {
     if path.is_empty() { return *unit; }
     // An ordinary endpoint cannot retain a Gate grant. No need to
     // replay the preceding edges for each branch of the move menu.
     if dest.region == Region::Void || geometry::is_void_site(state, dest.sq) {
-        RoutePreview::along(state, *unit, path.steps()).mover(state, changing)
+        RoutePreview::along(state, *unit, path.steps()).mover(state, projection, terrain, scratch)
     } else {
-        projected(state, along_path(unit, dest, path), changing)
+        projected(state, along_path(unit, dest, path), projection, terrain, scratch)
     }
 }
 
@@ -399,11 +433,14 @@ fn step_cost(state: &GameState, unit: &Unit, dest: Loc) -> u8 {
 /// Visit locations in order of their distance, each with a shortest path to it.
 /// Offers and moves share this search, so a unit can always make a move it is offered.
 fn explore(state: &GameState, unit: &Unit, terrain: TerrainMasks, mut visit: impl FnMut(MovePath, Loc) -> bool) {
+    use crate::ecs::layers::MovementProjection;
     let start = at(unit);
-    let changing = changing_abilities(state, unit);
-    let free_steps = changing || crate::catalog::artifacts_avatars::may_step_freely(state, unit)
+    let projection = state.movement_projection(unit);
+    let full = projection == MovementProjection::Full;
+    let free_steps = full || crate::catalog::artifacts_avatars::may_step_freely(state, unit)
         || crate::catalog::site_triggers::updraft_ridge_in(state, unit, terrain.land | terrain.water);
     let allowance = usize::from(state.movement_range(unit));
+    let mut scratch = None;
     // A free step can reach a location again with more movement left.
     let mut queue = smallvec::SmallVec::<[(Loc, MovePath, usize); 24]>::new();
     let mut visited = [usize::MAX; NUM_SQUARES * 4];
@@ -413,8 +450,8 @@ fn explore(state: &GameState, unit: &Unit, terrain: TerrainMasks, mut visit: imp
     while next < queue.len() {
         let (from, path, spent) = queue[next];
         next += 1;
-        let unit_here = route_endpoint(state, unit, from, path, changing);
-        let range = if changing { usize::from(state.movement_range(&unit_here)) } else { allowance };
+        let unit_here = route_endpoint(state, unit, from, path, projection, terrain, &mut scratch);
+        let range = if full { usize::from(state.movement_range(&unit_here)) } else { allowance };
         // Only a free step can follow once the movement is spent.
         if spent >= range && !free_steps {
             continue;
@@ -433,7 +470,9 @@ fn explore(state: &GameState, unit: &Unit, terrain: TerrainMasks, mut visit: imp
                 return;
             }
             visited[key] = next_spent;
-            queue.push((step, path, next_spent));
+            if full || free_steps || next_spent < allowance {
+                queue.push((step, path, next_spent));
+            }
         }
     }
 }
@@ -448,9 +487,12 @@ pub(crate) fn offer_paths(
     range: u8,
     mut offer: impl FnMut(MovePath),
 ) {
+    use crate::ecs::layers::MovementProjection;
     const ALTERNATIVES: usize = 200;
     let start = at(unit);
-    let changing = changing_abilities(state, unit);
+    let projection = state.movement_projection(unit);
+    let full = projection == MovementProjection::Full;
+    let mut scratch = None;
     type Edges = smallvec::SmallVec<[(Loc, u8); 8]>;
     let mut edges: [Option<(u8, Edges)>; NUM_SQUARES * 4 + 1] = [const { None }; NUM_SQUARES * 4 + 1];
     let mut best = [u8::MAX; NUM_SQUARES * 4];
@@ -463,7 +505,7 @@ pub(crate) fn offer_paths(
         // Each extension changes the footprint and hence the next set of origins.
         if geometry::expands(unit) { edges[key] = None; }
         let (limit, steps) = edges[key].get_or_insert_with(|| {
-            let mut placed = route_endpoint(state, unit, from, path, changing);
+            let mut placed = route_endpoint(state, unit, from, path, projection, terrain, &mut scratch);
             if !path.is_empty() { placed.carried_by = None; }
             let mut choices: Edges = voluntary_steps(state, &placed, terrain)
                 .map(|step| (step, step_cost(state, &placed, step)))
@@ -473,7 +515,7 @@ pub(crate) fn offer_paths(
             if unit.controller == 1 {
                 choices.sort_unstable_by_key(|(step, _)| (step.region as u8, std::cmp::Reverse(step.sq)));
             }
-            (if changing { state.movement_range(&placed) } else { range }, choices)
+            (if full { state.movement_range(&placed) } else { range }, choices)
         });
         for &(step, cost) in steps.iter() {
             let spent = spent + cost;
@@ -517,9 +559,10 @@ fn prefix_state(state: &GameState, unit: &Unit, path: MovePath) -> Option<(Unit,
 }
 
 fn project_path(state: &GameState, mut route: RoutePreview, path: MovePath, mut spent: u8) -> Option<(Unit, u8)> {
-    let changing = changing_abilities(state, &route.unit);
+    let projection = state.movement_projection(&route.unit);
     let terrain = state.terrain_masks();
-    let mut placed = route.mover(state, changing);
+    let mut scratch = None;
+    let mut placed = route.mover(state, projection, terrain, &mut scratch);
     for step in path.steps() {
         if !voluntary_steps(state, &placed, terrain).any(|option| option == step) {
             return None;
@@ -527,7 +570,7 @@ fn project_path(state: &GameState, mut route: RoutePreview, path: MovePath, mut 
         spent = spent.checked_add(step_cost(state, &placed, step))?;
         if spent > state.movement_range(&placed) { return None; }
         route = route.step(state, step);
-        placed = route.mover(state, changing);
+        placed = route.mover(state, projection, terrain, &mut scratch);
     }
     Some((placed, spent))
 }
@@ -544,8 +587,10 @@ fn new_steps<'a>(
 /// A grant counts steps itself, independently of printed movement and free steps.
 pub(crate) fn granted_steps(state: &GameState, id: u16, path: MovePath, offer: impl FnMut(Loc)) {
     let Some(unit) = state.live_unit(id) else { return };
+    let terrain = state.terrain_masks();
+    let mut scratch = None;
     let placed = RoutePreview::along(state, unit, path.steps())
-        .mover(state, changing_abilities(state, &unit));
+        .mover(state, state.movement_projection(&unit), terrain, &mut scratch);
     new_steps(state, &unit, &placed, path).for_each(offer);
 }
 

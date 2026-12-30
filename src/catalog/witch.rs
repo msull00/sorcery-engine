@@ -10,6 +10,14 @@ pub(crate) struct Curses {
     power: Vec<PowerCurse>,
 }
 
+impl Curses {
+    pub(crate) const EMPTY: Self = Self {
+        pending_tax: [0; 2],
+        active_tax: [0; 2],
+        power: Vec::new(),
+    };
+}
+
 #[derive(Clone, Debug)]
 #[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
 struct PowerCurse {

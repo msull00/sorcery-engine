@@ -115,7 +115,7 @@ fn activate(state: &mut GameState, mut draw: DeclaredDraw, caller: Option<Contin
     if let Some(continuation) = caller {
         draw.suspend(continuation);
     }
-    state.declared_draw = Some(draw);
+    state.declared_draw = Some(Box::new(draw));
     ask(state);
 }
 
@@ -229,7 +229,7 @@ pub(crate) fn open_chains(state: &mut GameState, candidates: &[u16]) -> bool {
     let ids = state.frame_ids;
     let Some(frames) = state
         .declared_draw
-        .as_mut()
+        .as_deref_mut()
         .and_then(DeclaredDraw::frames_mut)
     else {
         return false;
@@ -269,7 +269,7 @@ pub(crate) fn chains_choices(state: &GameState, player: PlayerId) -> Option<&[Ch
 pub(crate) fn park_chains(state: &mut GameState, draw: crate::resolution::draw::DrawFlow) {
     state
         .declared_draw
-        .as_mut()
+        .as_deref_mut()
         .and_then(DeclaredDraw::frames_mut)
         .expect("active framed draw")
         .park_chains(draw);
@@ -282,7 +282,7 @@ pub(crate) fn take_chains(
 ) -> Result<crate::resolution::draw::DrawFlow, &'static str> {
     state
         .declared_draw
-        .as_mut()
+        .as_deref_mut()
         .and_then(DeclaredDraw::frames_mut)
         .expect("active framed draw")
         .take_chains(player, unit_id)
@@ -381,7 +381,7 @@ pub(crate) fn resume<const TRACE: bool, R: ScriptRegistry>(
     if !matches!(draw.stage(), Stage::Complete) {
         return;
     }
-    let draw = state.declared_draw.take().unwrap();
+    let draw = *state.declared_draw.take().unwrap();
     // Resolve the rest of the ability before checking for victory or resuming
     // an interrupted movement, combat or death wave.
     if state.phase != Phase::Over {

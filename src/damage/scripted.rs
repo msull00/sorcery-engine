@@ -479,7 +479,10 @@ pub(crate) fn start_strikes<const TRACE: bool, R: ScriptRegistry>(
     };
     first.take_healing(state);
     let index = state.unit_index(striker).expect("prepared striker");
-    state.immediate_magic.spend_strike_doublings(state.units[index].controller);
+    let controller = state.units[index].controller;
+    if let Some(magic) = state.immediate_magic.as_mut() {
+        magic.spend_strike_doublings(controller);
+    }
     let first = strikes[0];
     let source = Source {
         card: first.source(),

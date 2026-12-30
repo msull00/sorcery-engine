@@ -192,7 +192,7 @@ pub(crate) fn observe(s: &mut GameState) {
         let p = q.p;
         match q.choice {
             Waiting(book) => {
-                if index(s, p, book).is_none() || s.site_owner_mask(p) == 0 {
+                if index(s, p, book).is_none() {
                     continue;
                 }
                 push(s, p, Summon(book))
@@ -296,23 +296,16 @@ pub(crate) fn offer<R: ScriptRegistry>(s: &GameState, r: &R, out: &mut Vec<Actio
                 } else {
                     seat.hand[i]
                 };
-                let terrain = s.terrain_masks();
-                out.extend(
-                    s.sites
-                        .iter()
-                        .flatten()
-                        .filter(|site| {
-                            let dest = Loc {
-                                sq: site.sq,
-                                region: Region::Surface,
-                            };
-                            site.controller == p
-                                && !site.is_rubble
-                                && crate::casting::minion::summon_allowed(s, p, card, dest, &terrain)
-                                && crate::summon::MinionEntry::prepare(s, card, p, p, dest).is_ok()
-                        })
-                        .map(|site| Action::SummonRevealed { card, sq: site.sq }),
-                )
+                let allowed = crate::casting::minion::effect_locations(s, p, card, &s.terrain_masks());
+                for (region, mask) in crate::casting::minion::REGIONS.into_iter().zip(allowed) {
+                    out.extend(
+                        crate::ecs::geometry::squares(mask)
+                            .filter(|&sq| {
+                                crate::summon::MinionEntry::prepare(s, card, p, p, Loc { sq, region }).is_ok()
+                            })
+                            .map(|sq| Action::SummonRevealed { card, sq, region }),
+                    );
+                }
             }
             out.push(finish)
         }
@@ -414,7 +407,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
             let card = seat.remove_hand_card(index);
             seat.banished.push(card)
         }
-        (Summon(book), Action::SummonRevealed { sq, .. }) => {
+        (Summon(book), Action::SummonRevealed { sq, region, .. }) => {
             let i = index(s, p, book).unwrap();
             let seat = &mut s.players[p as usize];
             let card = if book {
@@ -423,10 +416,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
             } else {
                 seat.remove_hand_card(i)
             };
-            let dest = Loc {
-                sq,
-                region: Region::Surface,
-            };
+            let dest = Loc { sq, region };
             // This placement was just validated. Entry owns the physical
             // card even if a replacement banishes it before Genesis.
             let entry = crate::summon::MinionEntry::prepare(s, card, p, p, dest)

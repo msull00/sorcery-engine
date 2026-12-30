@@ -103,7 +103,16 @@ pub(super) fn own_shortest_routes_until(
         if routes.first().is_some_and(|first: &MovePath| path.len() > first.len()) {
             break;
         }
-        let placed = super::route_endpoint(state, &unit, here, path, false);
+        let mut scratch = None;
+        let placed = super::route_endpoint(
+            state,
+            &unit,
+            here,
+            path,
+            crate::ecs::layers::MovementProjection::None,
+            terrain,
+            &mut scratch,
+        );
         if reached(&placed) {
             routes.push(path);
             continue;

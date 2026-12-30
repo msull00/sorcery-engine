@@ -539,8 +539,10 @@ fn finish_terminal<const TRACE: bool, R: ScriptRegistry>(
     }
     state.summon_sites = None;
     state.cemetery_prompt = None;
-    state.site_triggers.prompt = None;
-    state.site_triggers.deferred.clear();
+    if let Some(triggers) = state.site_triggers.as_mut() {
+        triggers.prompt = None;
+        triggers.deferred.clear();
+    }
     crate::catalog::collection_access::cancel_prompt(state);
     crate::catalog::damage_allocation::cancel(state);
     crate::catalog::zone_choices::cancel(state);
@@ -1482,10 +1484,18 @@ pub(crate) fn finish_end_turn<const TRACE: bool, R: ScriptRegistry>(
         return;
     }
     state.expire_end_effects();
-    crate::catalog::minion_conditions::on_turn_end(state, state.active_player);
-    crate::catalog::minion_entry::on_turn_end(state, state.active_player);
-    crate::catalog::minion_turn_choices::on_turn_end(state);
-    crate::casting::costs::on_turn_end(state);
+    if state.minion_conditions.is_allocated() {
+        crate::catalog::minion_conditions::on_turn_end(state, state.active_player);
+    }
+    if state.minion_entry.is_allocated() {
+        crate::catalog::minion_entry::on_turn_end(state, state.active_player);
+    }
+    if state.minion_turn_choices.is_allocated() {
+        crate::catalog::minion_turn_choices::on_turn_end(state);
+    }
+    if state.cast_costs.is_allocated() {
+        crate::casting::costs::on_turn_end(state);
+    }
     check_state_based_with::<TRACE, R>(state, registry, trace);
     if state.death_flow.is_some() {
         crate::resolution::death::attach_caller(state, owner, crate::resolution::death::Continuation::AfterTurn);
@@ -1711,7 +1721,10 @@ impl PreparedStrike {
 
     /// Spend the effects waiting for this unit's next strike, even if no damage gets through.
     pub(crate) fn take_healing(&mut self, state: &mut GameState) {
-        self.next_strike_healing = state.immediate_magic.take_strike_healing(self.source_id);
+        self.next_strike_healing = state
+            .immediate_magic
+            .as_mut()
+            .map_or([0; 2], |m| m.take_strike_healing(self.source_id));
     }
 
     pub(crate) fn prepare(state: &GameState, source_id: u16, target_id: u16) -> Option<Self> {
@@ -1862,7 +1875,10 @@ pub(crate) fn strike_units_together(state: &mut GameState, source_id: u16, targe
         crate::catalog::identity_control::note_strike(state, source_id, strike.target_id);
         crate::catalog::area_effects::note_strike(state, source_id, strike.target_id);
     }
-    state.immediate_magic.spend_strike_doublings(state.units[source].controller);
+    let controller = state.units[source].controller;
+    if let Some(magic) = state.immediate_magic.as_mut() {
+        magic.spend_strike_doublings(controller);
+    }
     // The whole group is one event, and the first strike heals for all of its damage.
     strikes[0].take_healing(state);
     // The bonus was sampled for every target, but only one strike breaks the Lance.
@@ -1922,10 +1938,18 @@ fn begin_turn<const TRACE: bool, R: ScriptRegistry>(
     trace: &mut Vec<TraceHit>,
 ) {
     state.expire_start_effects(player);
-    crate::catalog::minion_conditions::on_turn_start(state, player);
-    crate::catalog::minion_entry::on_turn_start(state, player);
-    crate::catalog::identity_control::on_turn_start(state, player);
-    crate::catalog::minion_drags::on_turn_start(state);
+    if state.minion_conditions.is_allocated() {
+        crate::catalog::minion_conditions::on_turn_start(state, player);
+    }
+    if state.minion_entry.is_allocated() {
+        crate::catalog::minion_entry::on_turn_start(state, player);
+    }
+    if state.identity_control.is_allocated() {
+        crate::catalog::identity_control::on_turn_start(state, player);
+    }
+    if state.minion_drags.is_allocated() {
+        crate::catalog::minion_drags::on_turn_start(state);
+    }
     crate::catalog::equipment_rules::sync_opponent_turn_artifacts(state, player);
     for index in 0..state.units.len() {
         let unit = &mut state.units[index];
@@ -1952,7 +1976,9 @@ fn begin_turn<const TRACE: bool, R: ScriptRegistry>(
     let p = &mut state.players[player as usize];
     p.mana_spent = 0;
     p.mana_gained = 0;
-    crate::catalog::minion_flights::on_mana_reset(state, player);
+    if state.minion_flights.is_allocated() {
+        crate::catalog::minion_flights::on_mana_reset(state, player);
+    }
 
     state.phase = Phase::Start;
     crate::turn::start::start::<TRACE, R>(state, registry, trace);

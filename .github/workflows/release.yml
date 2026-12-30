@@ -9,36 +9,104 @@ on:
         required: true
         type: string
 
-permissions:
-  contents: write
+permissions: {}
 
 concurrency:
   group: publish-release
   cancel-in-progress: false
 
 jobs:
-  release:
+  verify:
+    name: Lean 4 verification
     runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read # check out the source
+    outputs:
+      sha: ${{ steps.source.outputs.sha }}
     env:
       TAG: ${{ inputs.tag || github.ref_name }}
     steps:
-      - uses: actions/checkout@v4
+      # No caches here: a release should not build from artifacts saved by other runs.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: main
           fetch-depth: 0
-      - name: Generate notes from commits on main
+          persist-credentials: false
+      - name: Select the commit to release
+        id: source
         shell: bash
         run: |
           if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
             echo "Invalid version tag" >&2
             exit 1
           fi
+          if git show-ref --verify --quiet "refs/tags/$TAG"; then
+            git merge-base --is-ancestor "refs/tags/$TAG" HEAD
+            git checkout --detach "refs/tags/$TAG"
+          fi
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update
+          rustup default stable
+      - name: Install elan and Lean toolchain
+        env:
+          # Update both together; the digest is listed on the elan release page.
+          ELAN_VERSION: v4.5.0
+          ELAN_SHA256: 797beeb1244d07a6887942f85b32b5c03339c5a69adbb24ffa6ca747eb6bd5e4
+        run: |
+          archive="$RUNNER_TEMP/elan.tar.gz"
+          curl --proto '=https' --tlsv1.2 -sSfL --retry 3 -o "$archive" \
+            "https://github.com/leanprover/elan/releases/download/$ELAN_VERSION/elan-x86_64-unknown-linux-gnu.tar.gz"
+          echo "$ELAN_SHA256  $archive" | sha256sum --check --strict
+          tar -xzf "$archive" -C "$RUNNER_TEMP" elan-init
+          "$RUNNER_TEMP/elan-init" -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          "$HOME/.elan/bin/elan" toolchain install "$(cat verification/lean-toolchain)"
+      - name: Build Lean models
+        working-directory: verification
+        run: lake build
+      - name: Run Lean/engine equivalence suite
+        env:
+          CARGO_INCREMENTAL: 0
+          CARGO_PROFILE_DEV_DEBUG: 0
+          CARGO_PROFILE_DEV_OPT_LEVEL: 2 # about four times faster; debug assertions stay on
+        run: cargo test --locked --features ecs-replay --test lean
+
+  release:
+    name: Publish release
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # push the tag and changelog, and create the release
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+      VERIFIED_SHA: ${{ needs.verify.outputs.sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false # only the steps that push get the token
+      - name: Tag the verified commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]] && ! git show-ref --verify --quiet "refs/tags/$TAG"; then
-            git tag "$TAG"
+            git tag "$TAG" "$VERIFIED_SHA"
+            gh auth setup-git
             git push origin "refs/tags/$TAG"
           fi
-          git merge-base --is-ancestor "refs/tags/$TAG" HEAD
-          python3 verification/changelog.py "$TAG" > "$RUNNER_TEMP/notes.md"
+          if [[ "$(git rev-parse "refs/tags/$TAG^{commit}")" != "$VERIFIED_SHA" ]]; then
+            echo "$TAG does not point at the verified commit" >&2
+            exit 1
+          fi
+          git merge-base --is-ancestor "$VERIFIED_SHA" HEAD
+      - name: Generate notes from commits on main
+        run: python3 verification/changelog.py "$TAG" > "$RUNNER_TEMP/notes.md"
       - name: Publish GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -52,6 +120,8 @@ jobs:
           gh release create "$TAG" --verify-tag --title "$TAG" \
             --notes-file "$RUNNER_TEMP/notes.md" --generate-notes "${flags[@]}"
       - name: Record release in changelog
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           git add CHANGELOG.md
           if git diff --cached --quiet; then exit 0; fi
@@ -59,5 +129,6 @@ jobs:
           domain="users.noreply.github.com"
           git config user.email "41898282+github-actions[bot]@$domain"
           git commit -m "docs: update changelog for $TAG"
+          gh auth setup-git
           git pull --rebase origin main
           git push origin HEAD:main

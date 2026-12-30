@@ -389,53 +389,53 @@ impl GameState {
         if let Some(prompt) = &self.cemetery_prompt {
             return Some(prompt.decision(CatalogRoute::Cemetery));
         }
-        if let Some(prompt) = &self.collection_access.prompt {
+        if let Some(prompt) = self.collection_access.as_ref().and_then(|c| c.prompt.as_ref()) {
             return Some(prompt.decision(CatalogRoute::CollectionAccess));
         }
-        if let Some(prompt) = &self.damage_allocation.prompt {
+        if let Some(prompt) = self.damage_allocation.as_ref().and_then(|c| c.prompt.as_ref()) {
             return Some(prompt.decision(CatalogRoute::DamageAllocation));
         }
         // A site entered during a spell interrupts the rest of that spell.
-        if let Some(prompt) = &self.site_triggers.prompt {
+        if let Some(prompt) = self.site_triggers.as_ref().and_then(|c| c.prompt.as_ref()) {
             return Some(prompt.decision(CatalogRoute::SiteTrigger));
         }
-        if let Some(prompt) = &self.zone_choices.prompt {
+        if let Some(prompt) = self.zone_choices.as_ref().and_then(|c| c.prompt.as_ref()) {
             return Some(prompt.decision(CatalogRoute::ZoneChoices));
         }
-        if let Some(prompt) = &self.forced_travel.prompt {
+        if let Some(prompt) = self.forced_travel.as_ref().and_then(|c| c.prompt.as_ref()) {
             return Some(prompt.decision(CatalogRoute::ForcedTravel));
         }
-        if let Some(prompt) = &self.special_actions.prompt {
+        if let Some(prompt) = self.special_actions.as_ref().and_then(|c| c.prompt.as_ref()) {
             return Some(prompt.decision(CatalogRoute::SpecialAction));
         }
-        if let Some(prompt) = &self.minion_turn_choices.prompt {
+        if let Some(prompt) = self.minion_turn_choices.as_ref().and_then(|c| c.prompt.as_ref()) {
             return Some(prompt.decision(CatalogRoute::MinionTurnChoices));
         }
-        if let Some(prompt) = &self.genesis_zones.prompt {
+        if let Some(prompt) = self.genesis_zones.as_ref().and_then(|c| c.prompt.as_ref()) {
             return Some(prompt.decision(CatalogRoute::GenesisZones));
         }
-        if let Some(prompt) = &self.minion_triggers.prompt {
+        if let Some(prompt) = self.minion_triggers.as_ref().and_then(|c| c.prompt.as_ref()) {
             return Some(prompt.decision(CatalogRoute::MinionTriggers));
         }
-        if let Some(prompt) = &self.permanent_actions.prompt {
+        if let Some(prompt) = self.permanent_actions.as_ref().and_then(|c| c.prompt.as_ref()) {
             return Some(prompt.decision(CatalogRoute::PermanentActions));
         }
-        if let Some(prompt) = &self.identity_control.prompt {
+        if let Some(prompt) = self.identity_control.as_ref().and_then(|c| c.prompt.as_ref()) {
             return Some(prompt.decision(CatalogRoute::IdentityControl));
         }
-        if let Some(prompt) = &self.minion_drags.prompt {
+        if let Some(prompt) = self.minion_drags.as_ref().and_then(|c| c.prompt.as_ref()) {
             return Some(prompt.decision(CatalogRoute::MinionDrags));
         }
-        if let Some(prompt) = &self.borrowed_abilities.prompt {
+        if let Some(prompt) = self.borrowed_abilities.as_ref().and_then(|c| c.prompt.as_ref()) {
             return Some(prompt.decision(CatalogRoute::BorrowedAbilities));
         }
-        if let Some(prompt) = &self.area_effects.prompt {
+        if let Some(prompt) = self.area_effects.as_ref().and_then(|c| c.prompt.as_ref()) {
             return Some(prompt.decision(CatalogRoute::AreaEffects));
         }
-        if let Some(prompt) = &self.minion_flights.prompt {
+        if let Some(prompt) = self.minion_flights.as_ref().and_then(|c| c.prompt.as_ref()) {
             return Some(prompt.decision(CatalogRoute::MinionFlights));
         }
-        if let Some(prompt) = &self.spell_sequences.prompt {
+        if let Some(prompt) = self.spell_sequences.as_ref().and_then(|c| c.prompt.as_ref()) {
             return Some(prompt.decision(CatalogRoute::SpellSequences));
         }
         None
@@ -706,8 +706,8 @@ mod tests {
             let mut state = crate::engine::create_game_with_first([deck(), deck()], 42, cast % 2);
             state.phase = Phase::Main;
             state.turn = 5;
-            for sq in 0..20 {
-                state.sites[sq] = Some(crate::state::Site::played(
+            for (sq, site) in state.sites.iter_mut().enumerate() {
+                *site = Some(crate::state::Site::played(
                     card_by_name("Spire").unwrap(), (sq >= 10) as u8, sq as u8,
                 ));
             }

@@ -109,13 +109,19 @@ pub(crate) enum AfterEntry {
     Banish(u16),
     Flip(u16),
     ShuffleIntoSpellbook(u16),
+    DrawSpells { player: PlayerId, count: u8 },
 }
 
 impl AfterEntry {
     /// An occurrence ID survives compaction, unlike a slot. Never fetch a
     /// replacement printing from another zone if the original already left.
-    pub(crate) fn apply(self, state: &mut GameState) -> bool {
+    pub(crate) fn apply<const TRACE: bool>(self, state: &mut GameState, trace: &mut Vec<TraceHit>) -> bool {
         match self {
+            Self::DrawSpells { player, count } => {
+                let deck = crate::engine::DeckChoice::Spellbook;
+                crate::resolution::draw::cards::<TRACE>(state, player, deck, usize::from(count), trace);
+                true
+            }
             Self::Banish(id) => banish_pending_entry_copy(state, id),
             Self::Flip(id) => {
                 if let Some(i) = state.unit_index(id) {
@@ -525,13 +531,13 @@ impl MinionEntry {
         state: &GameState, card: CardId, owner: PlayerId, player: PlayerId, dest: Loc, ally: u16, inherited: CardId,
     ) -> Result<Self, SpawnFault> {
         let mut unit = entry_unit(state, card, owner, player, dest);
-        unit.inherited = Some((ally, inherited));
+        unit.inherited = std::num::NonZeroU16::new(ally).map(|id| (id, inherited));
         SpawnPlan::prepare(state, NewEntity::Unit(unit)).map(Self)
     }
 
     pub(crate) fn offering(self) -> Option<u16> {
         let NewEntity::Unit(unit) = self.0.entry() else { unreachable!("minion entry plan") };
-        unit.inherited.map(|(id, _)| id)
+        unit.inherited.map(|(id, _)| id.get())
     }
 
     pub(crate) fn sylvan_sites(self) -> u32 {
@@ -613,7 +619,7 @@ impl MinionEntry {
         let mut unit = entry_unit(state, form.unwrap_or(card), owner, controller, dest);
         unit.copied_from = form.map(|_| card);
         if card.copies_enemy_on_entry() {
-            unit.twin_of = original;
+            unit.twin_of = original.and_then(std::num::NonZeroU16::new);
         }
         SpawnPlan::prepare(state, NewEntity::Unit(unit)).map(Self)
     }
@@ -860,6 +866,18 @@ impl EntryBatch {
         self.dawn = Some((player, self.pending.iter().copied().collect()));
     }
 
+    /// Draw once every entry has finished.
+    pub(crate) fn draw_after_entry(&mut self, player: PlayerId, count: u8) {
+        debug_assert!(self.finish.is_none());
+        self.finish = Some(AfterEntry::DrawSpells { player, count });
+    }
+
+    /// Put the spell in its cemetery once every entry has finished.
+    pub(crate) fn finishing(mut self, spell: Option<(CardId, PlayerId)>) -> Self {
+        self.spell = spell;
+        self
+    }
+
     pub(crate) fn for_spell(spell: Option<(CardId, PlayerId)>) -> Self {
         Self { spell, ..Self::default() }
     }
@@ -1009,6 +1027,19 @@ impl EntryBatch {
         crate::resolution::death::wait_for_arrival(state)
     }
 
+    /// Finish a summon effect, including one that placed nothing.
+    pub(crate) fn settle<const TRACE: bool, R: ScriptRegistry>(
+        self,
+        state: &mut GameState,
+        registry: &R,
+        trace: &mut Vec<TraceHit>,
+    ) {
+        if self.pending.is_empty() {
+            check_state_based_with::<TRACE, R>(state, registry, trace);
+        }
+        self.resume::<TRACE, R>(state, registry, trace);
+    }
+
     pub(crate) fn resume<const TRACE: bool, R: ScriptRegistry>(
         mut self,
         state: &mut GameState,
@@ -1127,7 +1158,7 @@ impl EntryBatch {
                     check_state_based_with::<TRACE, R>(state, registry, trace);
                 }
             } else if let Some(effect) = self.finish.take() {
-                if effect.apply(state) {
+                if effect.apply::<TRACE>(state, trace) {
                     check_state_based_with::<TRACE, R>(state, registry, trace);
                 }
             } else {
@@ -1332,10 +1363,7 @@ fn place_tokens<const TRACE: bool, R: ScriptRegistry>(
             }
         }
     }
-    if entered.pending.is_empty() {
-        check_state_based_with::<TRACE, R>(state, registry, trace);
-    }
-    entered.resume::<TRACE, R>(state, registry, trace);
+    entered.settle::<TRACE, R>(state, registry, trace);
 }
 
 #[test]

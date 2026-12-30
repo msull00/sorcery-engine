@@ -27,6 +27,16 @@ pub(crate) struct CollectionAccess {
     pub prompt: Option<AccessPrompt<CollectionPrompt>>,
 }
 
+impl CollectionAccess {
+    pub(crate) const EMPTY: Self = Self {
+        flame_stops: Vec::new(),
+        flames_carried_by_site: Vec::new(),
+        thaw_casts: Vec::new(),
+        collection_grant: None,
+        prompt: None,
+    };
+}
+
 impl GameState {
     /// The spell selected for a bearer, until its cast or refusal is committed.
     pub fn pending_collection_spell(&self) -> Option<CardId> {

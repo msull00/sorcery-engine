@@ -50,6 +50,20 @@ pub(crate) struct Effects {
 }
 
 impl Effects {
+    pub(crate) const EMPTY: Self = Self {
+        activation_sacrifices: Vec::new(),
+        fire_site_spell_turn: [0; 2],
+        encased_units: Vec::new(),
+        stored_sacrifice_power: Vec::new(),
+        bearer_magic_casts: Vec::new(),
+        control_until_bearer_leaves: Vec::new(),
+        artifact_levels: Vec::new(),
+        flame_last_site: Vec::new(),
+        bladedancer_first_attack_turn: Vec::new(),
+    };
+}
+
+impl Effects {
     #[allow(dead_code)]
     pub(crate) fn is_empty(&self) -> bool {
         self.activation_sacrifices.is_empty()

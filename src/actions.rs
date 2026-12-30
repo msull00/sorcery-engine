@@ -773,7 +773,7 @@ fn expand_without_priority<'a, R: ScriptRegistry>(
                         state, player, card, idx, registry, out,
                     );
                     let casts = minion_casts.get_or_insert_with(|| {
-                        crate::casting::minion::HandCasts::new(state, player, &terrain, mana)
+                        crate::casting::minion::HandCasts::new(state, player, &terrain, mana, th)
                     });
                     casts.offer(idx, card, out);
                 }

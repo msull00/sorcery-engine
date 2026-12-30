@@ -114,6 +114,7 @@ fn a_revealed_summon_replaced_by_banish_has_one_destination() {
         Action::SummonRevealed {
             card: revealed,
             sq: 19,
+            region: Region::Surface,
         },
     );
     assert_eq!(s.players[1].banished.as_slice(), [revealed]);

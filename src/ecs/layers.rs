@@ -176,7 +176,7 @@ fn bound_disabled(state: &GameState, unit: &Unit, terrain: TerrainMasks) -> bool
 
 impl Unit {
     pub(crate) fn passive_order(&self) -> u16 {
-        self.passive_timestamp.unwrap_or(self.id)
+        self.passive_timestamp.map_or(self.id, std::num::NonZeroU16::get)
     }
 }
 
@@ -384,7 +384,7 @@ impl GameState {
                     let unit = &mut self.units[index];
                     let original = unit.base_controller();
                     if original == player {
-                        unit.passive_timestamp = order.next();
+                        unit.passive_timestamp = order.next().and_then(std::num::NonZeroU16::new);
                     }
                 }
             }
@@ -408,8 +408,12 @@ impl GameState {
     /// feed the previous pass's controller or passive silence into a new pass.
     pub(crate) fn refresh_ongoing_effects(&mut self) {
         self.realm.owner_control = false;
-        crate::catalog::special_actions::prune_voidwalk(self);
-        crate::catalog::identity_control::release_puppets(self);
+        if self.special_actions.is_allocated() {
+            crate::catalog::special_actions::prune_voidwalk(self);
+        }
+        if self.identity_control.is_allocated() {
+            crate::catalog::identity_control::release_puppets(self);
+        }
         crate::ecs::forms::sync_auras(self);
         let banned = self.artifact_carrying_bans();
         if banned != [0; 4] {
@@ -522,14 +526,16 @@ impl GameState {
             }
         }
         self.refresh_enemy_stealth();
-        let mut infiltrators = std::mem::take(&mut self.immediate_magic.control_while_stealthed);
-        let before = infiltrators.len();
-        infiltrators.retain(|&(id, ..)| self.unit_index(id).is_some_and(|slot| self.units[slot].stealth));
-        let revealed = infiltrators.len() != before;
-        self.immediate_magic.control_while_stealthed = infiltrators;
-        if revealed {
-            // Losing Stealth ended a control effect. Settle again without it.
-            return self.refresh_ongoing_effects();
+        if self.immediate_magic.is_allocated() && !self.immediate_magic.control_while_stealthed.is_empty() {
+            let mut infiltrators = std::mem::take(&mut self.immediate_magic.control_while_stealthed);
+            let before = infiltrators.len();
+            infiltrators.retain(|&(id, ..)| self.unit_index(id).is_some_and(|slot| self.units[slot].stealth));
+            let revealed = infiltrators.len() != before;
+            self.immediate_magic.control_while_stealthed = infiltrators;
+            if revealed {
+                // Losing Stealth ended a control effect. Settle again without it.
+                return self.refresh_ongoing_effects();
+            }
         }
         // Control can change after the first pass. Keep every disable cause
         // intact so sleep, timed and continuous effects expire independently.
@@ -1067,21 +1073,82 @@ impl GameState {
         })
     }
 
+}
+
+/// How a unit's silence or disable state can change along a movement preview.
+#[derive(Clone, Copy, Eq, PartialEq)]
+pub(crate) enum MovementProjection {
+    /// Moving cannot change silence or location-based disables.
+    None,
+    /// Only WATERBOUND / LANDBOUND terrain membership can change `location_disabled`,
+    /// and moving the unit cannot change the realm's terrain masks.
+    BoundOnly(Keywords),
+    /// Full passive-layer preview is required.
+    Full,
+}
+
+impl GameState {
+    fn unit_affects_terrain(&self, unit: &Unit) -> bool {
+        unit.granted_flood
+            || unit.granted_suppresses_affinity
+            || unit.granted_angel
+            || crate::catalog::minion_modifiers::floods_occupied_sites(unit.card)
+            || crate::catalog::minion_combat::suppresses_affinity(unit.card)
+            || crate::generated_effects::affinity_bonus(unit.card).is_some()
+            || unit.card.site_transform().is_some()
+            || unit.minion_types() & crate::generated_cards::ANGEL_MINION_TYPE != 0
+    }
+
     /// Only ongoing restrictions that can change with the mover's location
     /// require a preview. A unit travelling along a path is never at rest.
-    pub(crate) fn movement_may_disable(&self, unit: &Unit) -> bool {
+    pub(crate) fn movement_projection(&self, unit: &Unit) -> MovementProjection {
         use crate::catalog::sites_auras::SiteAuraStaticRule;
         use crate::sites::rules::{AuraFieldRule, NearbySiteEffect};
-        bound_keywords(self, unit).has(Keywords::WATERBOUND | Keywords::LANDBOUND)
-            || has_rule(self, unit, |card| card.requires_disable_check() || card.requires_adjacent_spellcaster())
-            || self.site_modifiers.area_mask(NearbySiteEffect::DisableMinionsAtop) != 0
+        if unit.is_avatar {
+            return MovementProjection::None;
+        }
+        let complex = unit.ongoing_silence
             || self.auras.iter().any(|aura| {
-                aura.card.site_aura_static_rule() == Some(SiteAuraStaticRule::DisableSurfacePermanents)
+                aura.card.silences_area()
+                    || aura.card.site_aura_static_rule() == Some(SiteAuraStaticRule::DisableSurfacePermanents)
                     || aura.card.aura_field_rule() == Some(AuraFieldRule::MidsummerFaerieMortal)
             })
-            || self.units.iter().any(|source| self.disables_above(source))
-            || crate::catalog::artifacts_avatars::has_cold_iron_rod(self)
+            || self.site_modifiers.area_mask(NearbySiteEffect::SilenceMinionsAtop) != 0
+            || self.site_modifiers.area_mask(NearbySiteEffect::DisableMinionsAtop) != 0
+            || self.units.iter().any(|source| {
+                source.card.silences_by_timestamp() || self.disables_above(source)
+            })
+            || has_rule(self, unit, |card| {
+                card.requires_disable_check() || card.requires_adjacent_spellcaster()
+            })
+            || crate::catalog::artifacts_avatars::has_cold_iron_rod(self);
+        if complex {
+            return MovementProjection::Full;
+        }
+        let bound = bound_keywords(self, unit);
+        if !bound.has(Keywords::WATERBOUND | Keywords::LANDBOUND) {
+            return MovementProjection::None;
+        }
+        if self.unit_cannot_be_modified(unit)
+            || crate::catalog::artifacts_avatars::cannot_be_disabled(unit)
+        {
+            return MovementProjection::None;
+        }
+        if unit.location_disabled
+            || unit.carried_by.is_some()
+            || self.realm.has_cargo(unit.id)
+            || crate::abilities_layer::may_borrow(self, unit)
+            || self.unit_affects_terrain(unit)
+            || self.units.iter().any(|u| crate::resting::watches_rest(self, u))
+            || crate::catalog::site_modifiers::bower_of_bliss_active(self)
+        {
+            return MovementProjection::Full;
+        }
+        MovementProjection::BoundOnly(bound)
     }
+}
+
+impl GameState {
 
     fn refresh_disables(&mut self, bound: &[usize]) {
         let has_bound_keywords =
@@ -1223,16 +1290,18 @@ impl GameState {
             return kw;
         }
         kw.0 |= crate::catalog::borrowed_abilities::eaten_keywords(self, u);
-        if self.bears_active(u, |card| crate::generated_cards::immobile_below(card).is_some_and(|limit| self.unit_power(u) < limit)) {
+        if !kw.has(Keywords::IMMOBILE)
+            && self.bears_active(u, |card| crate::generated_cards::immobile_below(card).is_some_and(|limit| self.unit_power(u) < limit))
+        {
             kw.0 |= Keywords::IMMOBILE;
         }
         if u.burrowed_safely && u.region == Region::Underground {
             kw.0 |= Keywords::BURROWING | Keywords::IMMOBILE;
         }
-        if burrowing(u) {
+        if !kw.has(Keywords::BURROWING) && burrowing(u) {
             kw.0 |= Keywords::BURROWING;
         }
-        if crate::catalog::special_actions::temporary_voidwalk(self, u) {
+        if !kw.has(Keywords::VOIDWALK) && crate::catalog::special_actions::temporary_voidwalk(self, u) {
             kw.0 |= Keywords::VOIDWALK;
         }
         kw.0 |= crate::catalog::site_modifiers::site_granted_keywords(self, u, board.map(|view| view.hellmouth)).0;
@@ -1253,7 +1322,9 @@ impl GameState {
             }
         }
         self.apply_keyword_losses(u, &mut kw);
-        if crate::abilities_layer::has_active_rule(self, u, crate::catalog::minion_combat::immune_to_immobilization_and_disable) {
+        if kw.has(Keywords::IMMOBILE)
+            && crate::abilities_layer::has_active_rule(self, u, crate::catalog::minion_combat::immune_to_immobilization_and_disable)
+        {
             kw.0 &= !Keywords::IMMOBILE;
         }
         if self.immediate_magic.empowerment[usize::from(u.before_conditional_control())] > 0 {
@@ -1614,15 +1685,17 @@ impl GameState {
     }
 
     pub(crate) fn expire_end_effects(&mut self) {
-        crate::catalog::minion_drags::expire_end(self);
+        if self.minion_drags.is_allocated() {
+            crate::catalog::minion_drags::expire_end(self);
+        }
         self.warps.clear();
         self.destination_cast_grants.clear();
-        self.site_modifiers.expire_end();
-        self.immediate_magic.expire_end();
-        self.equipment_rules.expire_end();
-        self.site_triggers.expire_end();
-        self.collection_access.expire_end();
-        self.zone_choices.expire_end();
+        if let Some(m) = self.site_modifiers.as_mut() { m.expire_end(); }
+        if let Some(m) = self.immediate_magic.as_mut() { m.expire_end(); }
+        if let Some(m) = self.equipment_rules.as_mut() { m.expire_end(); }
+        if let Some(m) = self.site_triggers.as_mut() { m.expire_end(); }
+        if let Some(m) = self.collection_access.as_mut() { m.expire_end(); }
+        if let Some(m) = self.zone_choices.as_mut() { m.expire_end(); }
         // Clear damage before expiring power bonuses or resolving after-turn hooks.
         for site in self.sites.iter_mut().flatten() {
             site.temporary_affinity = Thresholds::default();
@@ -1654,32 +1727,34 @@ impl GameState {
     pub(crate) fn expire_start_effects(&mut self, player: PlayerId) {
         self.expire_redirects(player);
         crate::ecs::forms::expire(self, player);
-        if self.site_modifiers.expire_start(player)
+        if self.site_modifiers.as_mut().is_some_and(|m| m.expire_start(player))
             && let Some(avatar) = self.avatar_of_mut(player)
             && avatar.life > 0
         {
             avatar.deaths_door = false;
             avatar.door_turn = 0;
         }
-        self.immediate_magic.expire_start(player);
+        if let Some(m) = self.immediate_magic.as_mut() { m.expire_start(player); }
         let permafrost = crate::catalog::site_triggers::permafrost_mask(self);
-        self.equipment_rules.expire_start(&mut self.realm.units, player, permafrost);
+        if let Some(m) = self.equipment_rules.as_mut() {
+            m.expire_start(&mut self.realm.units, player, permafrost);
+        }
         self.nearby_protection.retain(|protection| protection.controller != player);
-        self.witch_curses.begin_turn(player);
+        if let Some(w) = self.witch_curses.as_mut() { w.begin_turn(player); }
         crate::courts::expire(self, player);
         for unit in &mut self.units {
             if let Some(mask) = unit.disable_until_start
                 && !crate::catalog::site_triggers::holds_disable_in(permafrost, unit)
             {
-                let remaining = mask & !(1 << player);
-                unit.disable_until_start = (remaining != 0).then_some(remaining);
+                let remaining = mask.get() & !(1 << player);
+                unit.disable_until_start = std::num::NonZeroU8::new(remaining);
             }
             if let Some(mask) = unit.airborne_until_start {
                 unit.airborne_until_start = std::num::NonZeroU8::new(mask.get() & !(1 << player));
             }
             if let Some(mask) = unit.shrink_until {
-                let remaining = mask & !(1 << player);
-                unit.shrink_until = (remaining != 0).then_some(remaining);
+                let remaining = mask.get() & !(1 << player);
+                unit.shrink_until = std::num::NonZeroU8::new(remaining);
             }
         }
         self.refresh_ongoing_effects();

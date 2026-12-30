@@ -1224,7 +1224,7 @@ fn look_at_a_hand_is_private_triggers_sight_and_hides_subsequent_draws() {
     assert_eq!(view(&state, 0).players[1].revealed_hand, viewed);
     assert!(public_hands(&state)[1].0.is_empty());
     assert!(view(&state, 1).players[1].revealed_hand.is_empty());
-    assert!(view(&state, 1).visible_choices.contains(&Action::SummonRevealed { card: viewed[1], sq: 19 }));
+    assert!(view(&state, 1).visible_choices.contains(&Action::SummonRevealed { card: viewed[1], sq: 19, region: Region::Surface }));
     assert!(view(&state, 0).visible_choices.is_empty());
     state.players[1].hand.push(card("Polar Bears"));
     assert_eq!(view(&state, 0).players[1].revealed_hand, viewed);

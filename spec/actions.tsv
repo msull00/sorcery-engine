@@ -126,7 +126,7 @@ DefendWithSite	combat/site	-
 StrikeDefendingSite	combat/site	-
 TapForReveal	revelation	{ unit_id: u16 }
 HideArtifact	revelation	{ artifact_id: u16 }
-SummonRevealed	summon	{ card: CardId, sq: u8 }
+SummonRevealed	summon	{ card: CardId, sq: u8, region: Region }
 BanishRevealed	revelation	{ index: usize }
 BottomRevealed	revelation	{ card: CardId }
 CastFree	revelation	{ card: CardId, caster_id: u16, origin: Option<Loc>, target: CastTarget }

@@ -301,6 +301,16 @@ pub(crate) struct CastCosts {
     last_price: u16,
 }
 
+impl CastCosts {
+    pub(crate) const EMPTY: Self = Self {
+        pending: None,
+        declared: None,
+        locked: Vec::new(),
+        blood_mana: [0; 2],
+        last_price: 0,
+    };
+}
+
 #[cfg(feature = "ecs-replay")]
 fn is_unarmed(armed: &[u8; 2]) -> bool {
     *armed == [0;2]

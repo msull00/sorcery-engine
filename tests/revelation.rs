@@ -290,7 +290,7 @@ fn inquisition_opponent_can_summon_after_reveal_once() {
     s.players[0].hand.push(card("Field Laborers"));
     play(&mut s, &r, "The Inquisition", 6);
     act(&mut s, &r, Action::FinishSelection);
-    let a = Action::SummonRevealed { card: card("The Inquisition"), sq: 19 };
+    let a = Action::SummonRevealed { card: card("The Inquisition"), sq: 19, region: Region::Surface };
     assert!(expand_actions_with(&s, 1, &r).contains(&a));
     apply_action_with::<false, _>(&mut s, 1, a, &r, &mut vec![]).unwrap();
     apply_action_with::<false, _>(
@@ -303,6 +303,63 @@ fn inquisition_opponent_can_summon_after_reveal_once() {
     .unwrap();
     assert!(s.players[0].banished.contains(&card("Field Laborers")));
     assert!(s.players[1].hand.is_empty());
+}
+/// Player 1 may summon The Inquisition from a hand player 0 has just seen.
+fn revealed_inquisition(change: impl FnOnce(&mut GameState)) -> (GameState, StaticScriptRegistry, Vec<Loc>) {
+    let mut s = realm();
+    let r = StaticScriptRegistry::build();
+    for sq in 10..13 {
+        s.sites[sq] = Some(Site::played(card("Red Desert"), 0, sq as u8))
+    }
+    change(&mut s);
+    s.players[1].hand.push(card("The Inquisition"));
+    play(&mut s, &r, "The Inquisition", 6);
+    act(&mut s, &r, Action::FinishSelection);
+    let offered = expand_actions_with(&s, 1, &r)
+        .into_iter()
+        .filter_map(|action| match action {
+            Action::SummonRevealed { sq, region, .. } => Some(Loc { sq, region }),
+            _ => None,
+        })
+        .collect();
+    (s, r, offered)
+}
+#[test]
+fn inquisition_may_be_summoned_to_any_location_in_any_region() {
+    let (mut s, r, offered) = revealed_inquisition(|s| {
+        s.sites[19] = Some(Site::played(card("Fertile Earth"), 1, 19));
+        let mut rubble = Site::played(card("Fertile Earth"), 1, 7);
+        rubble.is_rubble = true;
+        s.sites[7] = Some(rubble);
+        s.sites[8] = None;
+    });
+    // An enemy site, its own site, Rubble, underground and the void.
+    for at in [
+        surface(6),
+        surface(19),
+        surface(7),
+        Loc { sq: 6, region: Region::Underground },
+        Loc { sq: 8, region: Region::Void },
+    ] {
+        assert!(offered.contains(&at), "missing {at:?}");
+    }
+    let inquisition = card("The Inquisition");
+    let summon = Action::SummonRevealed { card: inquisition, sq: 5, region: Region::Surface };
+    apply_action_with::<false, _>(&mut s, 1, summon, &r, &mut vec![]).unwrap();
+    assert!(s.units.iter().any(|u| u.card == inquisition && u.controller == 1 && (u.sq, u.region) == (5, Region::Surface)));
+}
+#[test]
+fn inquisition_needs_no_site_of_its_own() {
+    let (_, _, offered) = revealed_inquisition(|_| {});
+    assert!(offered.contains(&surface(19)));
+}
+#[test]
+fn inquisition_omits_locations_that_forbid_summoning() {
+    let (_, _, offered) = revealed_inquisition(|s| {
+        s.sites[7] = Some(Site::played(card("No Man's Land"), 1, 7));
+    });
+    assert!(offered.contains(&surface(6)));
+    assert!(!offered.contains(&surface(7)));
 }
 #[test]
 fn golem_steps_on_either_turn_without_tapping() {
@@ -403,7 +460,7 @@ fn poachers_only_trigger_after_searching_the_opponents_book() {
         s.sites[19] = Some(Site::played(card("Fertile Earth"), 1, 19));
         s.players[1].spellbook.push(card("The Inquisition"));
         play(&mut s, &r, "Kingswood Poachers", 6);
-        let action = Action::SummonRevealed { card: card("The Inquisition"), sq: 19 };
+        let action = Action::SummonRevealed { card: card("The Inquisition"), sq: 19, region: Region::Surface };
         assert!(!expand_actions_with(&s, 1, &r).contains(&action));
         act(
             &mut s,

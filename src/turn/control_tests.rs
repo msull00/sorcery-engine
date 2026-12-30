@@ -21,9 +21,9 @@ fn turn_control_routes_private_choices_and_waits_for_actual_turns() {
         let mut s = create_game_with_first([deck.clone(), deck], 42, 0);
         s.phase = Phase::Main;
         s.turn = 3;
-        for sq in 0..20 {
+        for (sq, site) in s.sites.iter_mut().enumerate() {
             let player = (sq >= 10) as u8;
-            s.sites[sq] = Some(Site::played(
+            *site = Some(Site::played(
                 card(if sq % 10 == 1 {
                     "Spire"
                 } else {

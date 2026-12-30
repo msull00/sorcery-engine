@@ -44,6 +44,24 @@ pub(crate) struct Effects {
     pub splash_after_strike: Vec<crate::damage::splash::Splash>,
 }
 
+impl Effects {
+    pub(crate) const EMPTY: Self = Self {
+        life_lost_this_turn: [false; 2],
+        ally_died_this_turn: [false; 2],
+        ally_died_last_turn: [false; 2],
+        mortal_died_this_turn: [false; 2],
+        gnarled_untapped_this_turn: Vec::new(),
+        castle_haunt_sites: Vec::new(),
+        hollow_one_enabled: Vec::new(),
+        silencing_snow: Vec::new(),
+        blunderbore_banish: Vec::new(),
+        proceed_to_end_phase: false,
+        in_end_phase: false,
+        healing_after_damage: Vec::new(),
+        splash_after_strike: Vec::new(),
+    };
+}
+
 #[cfg(feature = "ecs-replay")]
 fn empty_bools(b: &[bool; 2]) -> bool {
     *b == [false, false]

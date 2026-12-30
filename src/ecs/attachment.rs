@@ -60,7 +60,7 @@ impl UnitTransport {
             return false;
         }
         if self == Self::Constricted {
-            return rider.constricted_by == Some(carrier.id) && !rider.is_avatar;
+            return rider.constricted_by.map(std::num::NonZeroU16::get) == Some(carrier.id) && !rider.is_avatar;
         }
         if matches!(self,Self::AdjacentEnemies{..}) {
             return carrier.controller != rider.controller && !rider.is_avatar;

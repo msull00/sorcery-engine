@@ -30,6 +30,15 @@ pub(crate) struct Effects {
     blazing: Vec<Blaze>,
 }
 
+impl Effects {
+    pub(crate) const EMPTY: Self = Self {
+        prompt: None,
+        queued: None,
+        entering: smallvec::SmallVec::new_const(),
+        blazing: Vec::new(),
+    };
+}
+
 #[derive(Clone, Debug)]
 #[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
 enum Queued {

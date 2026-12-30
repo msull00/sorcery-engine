@@ -49,6 +49,13 @@ pub(crate) struct Effects {
 }
 
 impl Effects {
+    pub(crate) const EMPTY: Self = Self {
+        grants: Vec::new(),
+        suspended: false,
+    };
+}
+
+impl Effects {
     pub(crate) fn restore(&mut self, saved: &Self, ids: &[u16], then: u16, now: u16) {
         self.grants.retain(|g| !ids.contains(&g.unit));
         self.grants.extend(saved.grants.iter().copied().filter(|g| ids.contains(&g.unit)).map(|mut g| {
@@ -309,6 +316,9 @@ fn borrowed_actions<R: ScriptRegistry>(
 pub(crate) fn offer_borrowed<R: ScriptRegistry>(
     state: &GameState, player: PlayerId, registry: &R, out: &mut Vec<Action>,
 ) {
+    if !any_active(state) {
+        return;
+    }
     for (action, ..) in borrowed_actions(state, player, registry) {
         if !out.contains(&action) {
             out.push(action);

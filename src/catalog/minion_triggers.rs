@@ -28,6 +28,14 @@ pub(crate) struct Effects {
 }
 
 impl Effects {
+    pub(crate) const EMPTY: Self = Self {
+        prompt: None,
+        entry: None,
+        demons: Vec::new(),
+    };
+}
+
+impl Effects {
     #[allow(dead_code)]
     pub(crate) fn is_empty(&self) -> bool {
         self.prompt.is_none() && self.entry.is_none() && self.demons.is_empty()

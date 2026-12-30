@@ -9,6 +9,7 @@ repository = "https://github.com/caspiano/sorcery-engine"
 keywords = ["sorcery", "tcg", "rules-engine", "game-engine", "wasm"]
 categories = ["games", "simulation"]
 exclude = [
+    "benches/",
     "verification/",
     "spec/audit/",
     "codegen/",
@@ -24,7 +25,7 @@ ecs-replay = ["dep:serde", "dep:serde_json", "smallvec/serde"]
 [dependencies]
 serde = { version = "1", features = ["derive"], optional = true }
 serde_json = { version = "1", optional = true }
-smallvec = { version = "1.16", features = ["const_generics"] }
+smallvec = { version = "1.16", features = ["const_generics", "const_new"] }
 
 [dev-dependencies]
 regex = "1"
@@ -50,3 +51,19 @@ required-features = ["catalogue"]
 [[example]]
 name = "codegen"
 path = "codegen/main.rs"
+
+[[bench]]
+name = "state_clone"
+harness = false
+
+[[bench]]
+name = "action_expansion"
+harness = false
+
+[[bench]]
+name = "rollout"
+harness = false
+
+[[bench]]
+name = "session"
+harness = false

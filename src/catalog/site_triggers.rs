@@ -389,6 +389,17 @@ pub(crate) struct Effects {
 }
 
 impl Effects {
+    pub(crate) const EMPTY: Self = Self {
+        permafrost_disabled: Vec::new(),
+        fleeing: Vec::new(),
+        road_to_perdition_mods: Vec::new(),
+        one_step_origin: None,
+        prompt: None,
+        deferred: Vec::new(),
+    };
+}
+
+impl Effects {
     #[allow(dead_code)]
     pub(crate) fn is_empty(&self) -> bool {
         self.permafrost_disabled.is_empty()
@@ -1713,9 +1724,9 @@ pub(crate) fn on_avatar_deaths_door(state: &mut GameState, player: PlayerId) {
         )
             && s.controller == player
             && site_active(state, s)
-    });
-    if let Some(site) = sanctuary {
-        state.site_triggers.fleeing.push((player, site.card, Loc { sq: site.sq, region: Region::Surface }));
+    }).map(|s| (s.card, s.sq));
+    if let Some((card, sq)) = sanctuary {
+        state.site_triggers.fleeing.push((player, card, Loc { sq, region: Region::Surface }));
     }
 }
 

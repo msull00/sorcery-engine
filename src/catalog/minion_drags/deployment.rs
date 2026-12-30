@@ -127,7 +127,7 @@ impl Deployment {
             seen.push(card);
             match site {
                 Some(sq) if self.can_place(state, slot, sq) => {
-                    offer(Action::SummonRevealed { card, sq })
+                    offer(Action::SummonRevealed { card, sq, region: Region::Surface })
                 }
                 Some(_) => {}
                 None => offer(Action::BottomRevealed { card }),
@@ -146,7 +146,7 @@ impl Deployment {
         // the first free occurrence and remain separate physical spells.
         match action {
             Action::FinishSelection => self.sites &= self.sites - 1,
-            Action::SummonRevealed { card, sq } => {
+            Action::SummonRevealed { card, sq, .. } => {
                 self.reserve(card, Reservation::Site(sq));
                 self.sites &= !bit(sq);
             }

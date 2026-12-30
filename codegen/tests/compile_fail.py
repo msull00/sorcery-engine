@@ -45,7 +45,7 @@ def main():
     root = Path(__file__).resolve().parents[2]
     with tempfile.TemporaryDirectory() as work:
         engine = Path(work)
-        for directory in ["src", "codegen", "examples", "cards", "spec"]:
+        for directory in ["src", "benches", "codegen", "examples", "cards", "spec"]:
             shutil.copytree(root / directory, engine / directory)
         for name in ["Cargo.toml", "Cargo.lock"]:
             shutil.copy(root / name, engine / name)

@@ -69,6 +69,19 @@ pub(crate) struct Effects {
     lies_used: Vec<(u16, u16)>,
 }
 
+impl Effects {
+    pub(crate) const EMPTY: Self = Self {
+        prompt: None,
+        busts: Vec::new(),
+        set_aside: [None; 2],
+        dragonlord_used: Vec::new(),
+        eaten: Vec::new(),
+        devour: Vec::new(),
+        blades: Vec::new(),
+        lies_used: Vec::new(),
+    };
+}
+
 #[derive(Clone, Copy, Debug)]
 #[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
 struct Blade {

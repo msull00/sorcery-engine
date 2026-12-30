@@ -103,6 +103,17 @@ pub(crate) struct Effects {
 }
 
 impl Effects {
+    pub(crate) const EMPTY: Self = Self {
+        prompt: None,
+        sinterfee: Vec::new(),
+        spent_aims: Vec::new(),
+        damion_ghouls: Vec::new(),
+        tax_pending: [0; 2],
+        tax_active: [0; 2],
+    };
+}
+
+impl Effects {
     #[allow(dead_code)]
     pub(crate) fn is_empty(&self) -> bool {
         self.prompt.is_none()

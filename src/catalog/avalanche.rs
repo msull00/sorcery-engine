@@ -53,7 +53,7 @@ fn disable_surface(state: &mut GameState, controller: PlayerId, area: u32) {
     for (index, unit) in state.units.iter().enumerate() {
         if !unit.is_avatar
             && !unit.marked_for_death
-            && unit.disable_until_start.unwrap_or(0) & expiry == 0
+            && unit.disable_until_start_mask() & expiry == 0
             && geometry::locations(state, unit)
                 .any(|at| at.region == Region::Surface && area & bit(at.sq) != 0)
             && !state.unit_cannot_be_modified(unit)
@@ -67,7 +67,7 @@ fn disable_surface(state: &mut GameState, controller: PlayerId, area: u32) {
     }
     for (index, unit) in state.units.iter_mut().enumerate() {
         if eligible & (1 << index) != 0 {
-            unit.disable_until_start = Some(unit.disable_until_start.unwrap_or(0) | expiry);
+            unit.add_disable_until_start(expiry);
             unit.ward = false;
             unit.stealth = false;
         }

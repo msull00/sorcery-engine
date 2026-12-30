@@ -41,14 +41,14 @@ impl CargoGroup<'_> {
             out.push(artifact_action(
                 self.state,
                 self.carrier,
-                items & items.wrapping_neg(),
+                items.isolate_lowest_one(),
                 self.pickup,
             ));
             items &= items - 1;
         }
         let mut riders = self.passengers;
         while riders != 0 {
-            let rider = riders & riders.wrapping_neg();
+            let rider = riders.isolate_lowest_one();
             out.push(self.passenger_action(0, rider));
             if self.single && self.artifacts != 0 {
                 out.push(self.passenger_action(self.artifacts, rider));

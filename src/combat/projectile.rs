@@ -1127,8 +1127,7 @@ fn hit<const TRACE: bool, R: ScriptRegistry>(
                 .collect();
             for idx in targets {
                 let unit = &mut state.units[idx];
-                unit.disable_until_start =
-                    Some(unit.disable_until_start.unwrap_or(0) | player_bit);
+                unit.add_disable_until_start(player_bit);
                 unit.ward = false;
                 unit.stealth = false;
             }

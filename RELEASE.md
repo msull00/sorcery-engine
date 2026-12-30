@@ -2,8 +2,10 @@
 
 After the checks below, run **Actions → Release → Run workflow** on
 `main` and enter a version such as `v0.2.0` or `v0.2.0-rc.1`. The workflow
-creates the tag at the tip of `main`. Pushing a version tag yourself also
-triggers publication. Tags with a suffix become GitHub prereleases.
+runs the Lean comparisons on the tip of `main`, then tags that commit and
+publishes it. If Lean fails, nothing is published. Pushing a version tag
+yourself also triggers this. Tags with a suffix become GitHub prereleases.
+Regular CI does not run Lean.
 
 The workflow groups commits since the previous version tag, appends GitHub's
 generated release notes, and commits the grouped changes to

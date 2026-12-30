@@ -40,6 +40,14 @@ pub(crate) struct DamageAllocation {
 }
 
 impl DamageAllocation {
+    pub(crate) const EMPTY: Self = Self {
+        prompt: None,
+        physical: None,
+        picks: Vec::new(),
+    };
+}
+
+impl DamageAllocation {
     #[cfg(feature = "ecs-replay")]
     pub(crate) fn is_empty(&self) -> bool {
         self.prompt.is_none() && self.physical.is_none() && self.picks.is_empty()

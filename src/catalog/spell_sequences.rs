@@ -120,6 +120,14 @@ pub(crate) struct Effects {
 }
 
 impl Effects {
+    pub(crate) const EMPTY: Self = Self {
+        prompt: None,
+        run: None,
+        parked: Vec::new(),
+    };
+}
+
+impl Effects {
     #[allow(dead_code)]
     pub(crate) fn is_empty(&self) -> bool {
         self.prompt.is_none() && self.run.is_none() && self.parked.is_empty()
@@ -127,6 +135,8 @@ impl Effects {
 }
 
 enum Flow {
+    /// Finish the spell with these tokens entering their site.
+    Tokens(crate::summon::EntryBatch),
     Group(Vec<crate::engine::PreparedStrike>),
     /// Run the next stage.
     Again,
@@ -585,6 +595,11 @@ pub(crate) fn after_action<const TRACE: bool, R: ScriptRegistry>(
                 run.fighting = true;
                 state.spell_sequences.run = Some(run);
                 crate::combat::spell_fight::<TRACE, R>(state, ally, target, at, registry, trace);
+            }
+            Flow::Tokens(batch) => {
+                let spell = (!run.copied).then_some((run.ctx.source_card, run.owner));
+                batch.finishing(spell).settle::<TRACE, R>(state, registry, trace);
+                return;
             }
             Flow::Enter { card, dest } => {
                 let player = run.ctx.controller;
@@ -1474,10 +1489,11 @@ fn step_ops<const TRACE: bool, R: ScriptRegistry>(
             ask_locs(run, locs, false)
         }
         Op::SummonTokens(token, count) => {
+            let mut batch = crate::summon::EntryBatch::default();
             if let Some(Loc { sq, region }) = picked_loc(run) {
-                super::targeted_magic::summon_tokens_at(state, token, controller, sq, region, count);
+                super::targeted_magic::summon_tokens_at(state, &mut batch, token, controller, sq, region, count);
             }
-            Flow::Done
+            Flow::Tokens(batch)
         }
         Op::SubmergeHere => {
             let Op::ChooseHand(HandFilter::SubmersibleArtifact(water)) = ops[cursor - 1] else { return Flow::Done };

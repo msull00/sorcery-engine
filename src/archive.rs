@@ -95,7 +95,7 @@ pub(crate) fn capture(s: &mut GameState) {
         copies: s.copied_tokens.clone(),
         artifact_copies: s.artifact_copies.clone(),
         artifact_originals: s.artifact_originals.clone(),
-        grants: s.abilities_layer.clone(),
+        grants: (*s.abilities_layer).clone(),
         uses: s.artifact_used_turn.clone(),
         entries: s.artifact_entry_turns.clone(),
         counters: s.artifact_counters.clone(),

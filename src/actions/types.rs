@@ -663,7 +663,7 @@ pub enum Action {
     StrikeDefendingSite,
     TapForReveal { unit_id: u16 },
     HideArtifact { artifact_id: u16 },
-    SummonRevealed { card: CardId, sq: u8 },
+    SummonRevealed { card: CardId, sq: u8, region: Region },
     BanishRevealed { index: usize },
     BottomRevealed { card: CardId },
     CastFree { card: CardId, caster_id: u16, origin: Option<Loc>, target: CastTarget },

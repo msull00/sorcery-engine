@@ -1712,7 +1712,7 @@ fn rat_picks(state: &GameState) -> Vec<(CardId, u8)> {
     actions(state, 0)
         .into_iter()
         .filter_map(|a| match a {
-            Action::SummonRevealed { card, sq } => {
+            Action::SummonRevealed { card, sq, .. } => {
                 Some((card, sq))
             }
             _ => None,
@@ -1744,11 +1744,11 @@ fn rat_king_genesis_summons_a_revealed_ordinary_rat_to_other_adjacent_sites_and_
     assert_eq!(picks.len(), 1, "the two equal rats are one choice");
     assert!(picks.iter().all(|&(_, sq)| sq != 7), "other adjacent sites only");
     assert!(actions(&state, 0).contains(&Action::FinishSelection));
-    choose(&mut state, Action::SummonRevealed { card: picks[0].0, sq: picks[0].1 });
+    choose(&mut state, Action::SummonRevealed { card: picks[0].0, sq: picks[0].1, region: Region::Surface });
     let second = rat_picks(&state);
     assert_eq!(second.len(), 1, "the second rat is still available");
     assert_ne!(second[0].1, picks[0].1, "a different site");
-    choose(&mut state, Action::SummonRevealed { card: second[0].0, sq: second[0].1 });
+    choose(&mut state, Action::SummonRevealed { card: second[0].0, sq: second[0].1, region: Region::Surface });
     let bottom = |name| Action::BottomRevealed { card: card(name) };
     let seed = state.seed;
     assert_eq!(actions(&state, 0), [bottom("Foot Soldier"), bottom("Bosk Troll"), bottom("Apprentice Wizard")]);
@@ -1779,7 +1779,7 @@ fn rat_king_offers_each_ordinary_rat_and_never_the_elite_or_a_diagonal_site() {
         let mut offered = rat_picks(&state);
         offered.sort_by_key(|(card, _)| card.0);
         assert_eq!(offered, remaining.iter().map(|&c| (c, site)).collect::<Vec<_>>());
-        choose(&mut state, Action::SummonRevealed { card: card(name), sq: site });
+        choose(&mut state, Action::SummonRevealed { card: card(name), sq: site, region: Region::Surface });
         remaining.retain(|&c| c != card(name));
     }
     choose(&mut state, Action::BottomRevealed { card: card("Foot Soldier") });
@@ -1854,7 +1854,7 @@ fn rat_king_deathrite_repeats_the_search_around_the_site_he_died_on() {
     kill(&mut state, king);
     let picks = rat_picks(&state);
     assert!(!picks.is_empty());
-    choose(&mut state, Action::SummonRevealed { card: picks[0].0, sq: picks[0].1 });
+    choose(&mut state, Action::SummonRevealed { card: picks[0].0, sq: picks[0].1, region: Region::Surface });
     assert!(!state.has_pending_response());
     assert_eq!(plague_rats(&state).len(), 1);
 }

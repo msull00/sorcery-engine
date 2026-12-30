@@ -34,6 +34,17 @@ pub(crate) struct SpecialActions {
 }
 
 impl SpecialActions {
+    pub(crate) const EMPTY: Self = Self {
+        prompt: None,
+        physical: None,
+        fights: None,
+        dream_cast: None,
+        voidwalk_until_exit: Vec::new(),
+        serpents: Vec::new(),
+    };
+}
+
+impl SpecialActions {
     #[cfg(feature = "ecs-replay")]
     pub(crate) fn is_empty(&self) -> bool {
         self.prompt.is_none()

@@ -52,6 +52,21 @@ pub(crate) struct Effects {
     escaping: Vec<u16>,
 }
 
+impl Effects {
+    pub(crate) const EMPTY: Self = Self {
+        prompt: None,
+        altars_used: Vec::new(),
+        held_blows: None,
+        applying_blows: false,
+        souls: Vec::new(),
+        tapped: Vec::new(),
+        owed: SmallVec::new_const(),
+        toggled: Vec::new(),
+        summoned: Vec::new(),
+        escaping: Vec::new(),
+    };
+}
+
 /// An Avatar's soul hidden in a Koschei's Egg, with the player's turns spent so far.
 #[derive(Clone, Copy, Debug)]
 #[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
@@ -1229,9 +1244,7 @@ mod tests {
     #[test]
     fn loot_goblin_with_nowhere_to_step_asks_for_nothing() {
         let mut state = realm();
-        for sq in 1..20 {
-            state.sites[sq] = None;
-        }
+        state.sites[1..].fill(None);
         enter_goblin(&mut state, 0);
         assert!(state.catalog_decision().is_none());
         assert!(state.artifacts.is_empty());

@@ -26,7 +26,7 @@ pub(crate) fn on_unit_appended(state: &mut GameState, id: u16) {
     };
     let (card, _, player,disable) = state.collection_access.thaw_casts.swap_remove(pending);
     let unit = &mut state.units[slot];
-    if disable { unit.disable_until_start = Some(unit.disable_until_start.unwrap_or(0) | (1 << player)); }
+    if disable { unit.add_disable_until_start(1 << player); }
     if let Some(printing) = card.alpha_printing() {
         unit.power_mod = unit.power_mod.saturating_add(printing.power_delta);
     }

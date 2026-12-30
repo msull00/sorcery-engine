@@ -36,6 +36,16 @@ pub(crate) struct Effects {
     eye: Option<Box<Volley>>,
 }
 
+impl Effects {
+    pub(crate) const EMPTY: Self = Self {
+        prompt: None,
+        entry: None,
+        owed: Vec::new(),
+        cocooned: Vec::new(),
+        eye: None,
+    };
+}
+
 /// One Balor volley: the units still to choose among at each location, and the picks so far.
 #[derive(Clone, Debug)]
 #[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]

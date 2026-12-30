@@ -1017,7 +1017,7 @@ pub(crate) fn disable_until_next_turn(state: &mut GameState, player: PlayerId, i
             && !state.unit_cannot_be_modified(&state.units[index])
         {
             let unit = &mut state.units[index];
-            unit.disable_until_start = Some(unit.disable_until_start.unwrap_or(0) | (1 << player));
+            unit.add_disable_until_start(1 << player);
             changed = true;
         }
     }

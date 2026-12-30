@@ -2,7 +2,7 @@
 //! moves until the player commits the route. Only the next edges are
 //! enumerated, even when the remaining free-movement graph contains cycles.
 
-use super::{MovePath, RoutePreview, at, changing_abilities, step_cost, voluntary_steps};
+use super::{MovePath, RoutePreview, at, step_cost, voluntary_steps};
 use crate::ecs::geometry;
 use crate::effects::ScriptRegistry;
 use crate::engine::{Action, PromptReply};
@@ -44,7 +44,10 @@ impl Declaration {
 
     fn position(&self, state: &GameState) -> Option<Unit> {
         let route = self.preview(state)?;
-        Some(route.mover(state, changing_abilities(state, &route.unit)))
+        let projection = state.movement_projection(&route.unit);
+        let terrain = state.terrain_masks();
+        let mut scratch = None;
+        Some(route.mover(state, projection, terrain, &mut scratch))
     }
 
     fn used(&self, start: Loc, from: Loc, to: Loc) -> bool {

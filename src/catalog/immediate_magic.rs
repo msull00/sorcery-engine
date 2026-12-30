@@ -42,6 +42,17 @@ pub(crate) struct ImmediateMagic {
 }
 
 impl ImmediateMagic {
+    pub(crate) const EMPTY: Self = Self {
+        strike_doublings: [0; 2],
+        heal_on_strike: Vec::new(),
+        control_while_stealthed: Vec::new(),
+        empowerment: [0; 2],
+        prevention_per_ally: [0; 2],
+        draw_on_attack: Vec::new(),
+    };
+}
+
+impl ImmediateMagic {
     /// Each simultaneous strike has already recorded these replacement effects.
     pub(crate) fn spend_strike_doublings(&mut self, player: PlayerId) {
         self.strike_doublings[usize::from(player)] = 0;

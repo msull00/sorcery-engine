@@ -600,6 +600,23 @@ fn plague_of_frogs_summons_all_seven_to_one_chosen_location() {
 }
 
 #[test]
+fn plague_of_frogs_enters_the_chosen_site() {
+    let mut state = realm();
+    state.sites[6] = Some(Site::played(card("Bottomless Pit"), 1, 6));
+    cast_spell(&mut state, "Plague of Frogs");
+    act(&mut state, 0, go(6));
+    // All 7 trigger the site at once, so the site's player orders the triggers.
+    while let Some(order) =
+        actions(&state, 1).into_iter().find(|action| matches!(action, Action::OrderSummonSite { .. }))
+    {
+        act(&mut state, 1, order);
+    }
+    assert!(frogs(&state).is_empty());
+    assert!(in_cemetery(&state, 0, "Plague of Frogs"));
+    assert!(actions(&state, 0).contains(&Action::EndTurn), "nothing is left to choose");
+}
+
+#[test]
 fn plague_of_frogs_can_choose_a_location_where_frogs_do_not_survive() {
     for (sq, region) in [(13, Region::Void), (4, Region::Underground)] {
         let mut state = realm();

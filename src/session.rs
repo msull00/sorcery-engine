@@ -165,7 +165,9 @@ impl GameConfig {
         let mut state = crate::engine::create_game_in_format(
             self.decks, self.seed, self.first_player, self.format,
         );
-        state.borrowed_abilities.set_aside = self.references;
+        if self.references.iter().any(Option::is_some) {
+            state.borrowed_abilities.set_aside = self.references;
+        }
         state
     }
 }
@@ -186,6 +188,7 @@ pub struct Session {
     #[cfg(feature = "ecs-replay")]
     log: Option<Replay>,
     state: GameState,
+    scratch: Option<Box<GameState>>,
     atlas: Option<u16>,
     events: Vec<events::RawEvent>,
     identity: Arc<()>,
@@ -345,6 +348,7 @@ impl Session {
     fn from_deal(state: GameState) -> Self {
         Self {
             state,
+            scratch: None,
             atlas: None,
             events: Vec::new(),
             #[cfg(feature = "ecs-replay")]
@@ -517,19 +521,29 @@ impl Session {
             }
             Reply::Apply(action) => {
                 // A rejected action must preserve the commitment and the game.
-                let mut next = self.state.clone();
-                next.apply(viewer.into(), action)
-                    .map_err(SubmitError::Rejected)?;
+                let mut next = match self.scratch.take() {
+                    Some(mut buf) => {
+                        (*buf).clone_from(&self.state);
+                        buf
+                    }
+                    None => Box::new(self.state.clone()),
+                };
+                if let Err(err) = next.apply(viewer.into(), action) {
+                    self.scratch = Some(next);
+                    return Err(SubmitError::Rejected(err));
+                }
                 // An unmatched prefix is an invitation to declare more steps.
                 // It must never commit movement to an unoffered endpoint.
                 if let Choice::Route { visible, path } = choice
                     && next.route_declaration.is_none()
                     && decision.route_option(visible).is_some_and(|(_, dest)| dest != path.destination())
                 {
+                    self.scratch = Some(next);
                     return Err(SubmitError::InvalidChoice);
                 }
                 events::diff_states(revision, &self.state, &next, Some(action), &mut self.events);
-                self.state = next;
+                std::mem::swap(&mut self.state, &mut *next);
+                self.scratch = Some(next);
                 self.atlas = None;
                 Some(action)
             }

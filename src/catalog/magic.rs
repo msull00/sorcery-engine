@@ -288,8 +288,7 @@ fn freeze_units_where(
             && !state.unit_cannot_be_modified(&state.units[i])
             && !state.unit_protected_from_non_unit(&state.units[i])
         {
-            let mask = state.units[i].disable_until_start.unwrap_or(0) | expiry;
-            state.units[i].disable_until_start = Some(mask);
+            state.units[i].add_disable_until_start(expiry);
             modified = true;
         }
     }
@@ -564,8 +563,7 @@ pub(crate) fn run<const TRACE: bool, R: ScriptRegistry>(
                 && !state.unit_cannot_be_modified(&state.units[idx])
             {
                 let expiry = 1u8 << ctx.controller;
-                let mask = state.units[idx].disable_until_start.unwrap_or(0) | expiry;
-                state.units[idx].disable_until_start = Some(mask);
+                state.units[idx].add_disable_until_start(expiry);
                 state.refresh_ongoing_effects();
             }
         }

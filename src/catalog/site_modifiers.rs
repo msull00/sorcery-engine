@@ -44,6 +44,19 @@ pub(crate) struct SiteModifiers {
     pub aura_visited: Vec<(u16, u32)>,
 }
 
+impl SiteModifiers {
+    pub(crate) const EMPTY: Self = Self {
+        areas: Vec::new(),
+        temporary_deaths_door: [false; 2],
+        max_cast_power: [None; 2],
+        dark_alley_first: Vec::new(),
+        stealthed_cast: None,
+        spells_drawn_this_turn: [0; 2],
+        gained_affinity: [Thresholds { air: 0, earth: 0, fire: 0, water: 0 }; 2],
+        aura_visited: Vec::new(),
+    };
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
 enum AreaEffect {
@@ -1106,6 +1119,9 @@ fn commit_site_activation(
 }
 
 pub(crate) fn offer_aura_abilities(state: &GameState, player: PlayerId, out: &mut Vec<Action>) {
+    if state.auras.is_empty() {
+        return;
+    }
     // Homecoming: Minions here have "Tap -> Gain (1)."
     for u in &state.units {
         if tap_income(state, player, u).is_some() {

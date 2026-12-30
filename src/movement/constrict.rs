@@ -37,9 +37,11 @@ fn constriction(state: &GameState, unit: &Unit) -> Option<(crate::cards::CardId,
 
 pub(crate) fn offer(state: &GameState, p: PlayerId, out: &mut Vec<Action>) {
     for u in &state.units {
+        if u.controller != p {
+            continue;
+        }
         let Some((_, step)) = constriction(state, u) else { continue };
-        if u.controller != p
-            || !state.can_pay_tap_cost(u)
+        if !state.can_pay_tap_cost(u)
             || state.units.iter().any(|r| r.carried_by == Some(u.id))
         {
             continue;
@@ -117,7 +119,7 @@ pub(crate) fn bind<const TRACE: bool, R: ScriptRegistry>(
         let t = &mut state.units[j];
         if !crate::effects::unit_ward_blocks(t, player) {
             t.carried_by = Some(source);
-            t.constricted_by = Some(source);
+            t.constricted_by = std::num::NonZeroU16::new(source);
         }
     }
     // Finish the interaction after the optional step, even if Ward stopped the bind.
@@ -141,7 +143,7 @@ impl GameState {
             && let Some(victim) = self.realm
                 .units
                 .iter_mut()
-                .find(|t| t.constricted_by == Some(id) && t.carried_by == Some(id))
+                .find(|t| t.constricted_by.map(std::num::NonZeroU16::get) == Some(id) && t.carried_by == Some(id))
         {
             victim.request_destruction();
             self.kill_credit

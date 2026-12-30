@@ -75,6 +75,27 @@ pub(crate) struct Effects {
     monuments: Vec<u16>,
 }
 
+impl Effects {
+    pub(crate) const EMPTY: Self = Self {
+        prompt: None,
+        entry: Vec::new(),
+        deaths: Vec::new(),
+        companions: Vec::new(),
+        ice: Vec::new(),
+        pushes: Vec::new(),
+        zombies: Vec::new(),
+        returned: Vec::new(),
+        draws: Vec::new(),
+        quests: Vec::new(),
+        deployment: None,
+        horror: Vec::new(),
+        lingering: Vec::new(),
+        strikes: Vec::new(),
+        throws: Vec::new(),
+        monuments: Vec::new(),
+    };
+}
+
 mod deployment;
 pub(crate) use deployment::looked_deck;
 
@@ -666,7 +687,7 @@ fn lady_returns<const TRACE: bool, R: ScriptRegistry>(
     let finish = AfterEntry::ShuffleIntoSpellbook(source);
     if card.def().cast_type() == CardType::Artifact {
         if crate::catalog::site_triggers::conjure_broken_artifact(state, player, owner, index, at) {
-            finish.apply(state);
+            finish.apply::<TRACE>(state, trace);
         }
     } else {
         let entry = crate::cemetery::entry(state, owner, index, player, at);

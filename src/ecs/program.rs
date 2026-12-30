@@ -873,7 +873,7 @@ fn apply_operation<const TRACE: bool>(
                     let began = state.control_timestamp();
                     state.units[index].mesmerism = Some((ctx.controller, began));
                 } else {
-                    *state.units[index].shrink_until.get_or_insert(0) |= 1 << ctx.controller;
+                    state.units[index].add_shrink_until(1 << ctx.controller);
                 }
             }
         }

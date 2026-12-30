@@ -33,6 +33,14 @@ pub(crate) struct Effects {
     after: Option<Box<AfterStrike>>,
 }
 
+impl Effects {
+    pub(crate) const EMPTY: Self = Self {
+        prompt: None,
+        owed: SmallVec::new_const(),
+        after: None,
+    };
+}
+
 #[derive(Clone, Debug)]
 #[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
 pub(crate) enum AfterStrike {

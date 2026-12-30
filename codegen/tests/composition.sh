@@ -6,7 +6,7 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 engine="$work/sorcery-engine"
 mkdir -p "$engine/tests"
-cp -R src examples codegen Cargo.* "$engine/"
+cp -R src benches examples codegen Cargo.* "$engine/"
 cp cards/catalogue.json "$work/input.json"
 python3 - "$work/input.json" <<'PY'
 import json, pathlib, sys

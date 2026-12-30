@@ -249,6 +249,7 @@ pub enum EndReason {
 
 use crate::engine::Action;
 use crate::state::{GameState, Unit};
+use smallvec::SmallVec;
 
 #[derive(Clone, Debug)]
 pub(super) struct RawEvent {
@@ -314,24 +315,53 @@ struct ZoneEntry {
     zone: Zone,
 }
 
-fn multiset_diff(before: &[CardId], after: &[CardId]) -> (Vec<CardId>, Vec<CardId>) {
-    let mut rem = before.to_vec();
-    let mut added = Vec::new();
-    for &c in after {
+fn diff_pile(
+    owner: Player,
+    zone: Zone,
+    before: &[CardId],
+    after: &[CardId],
+    departures: &mut SmallVec<[ZoneEntry; 8]>,
+    arrivals: &mut SmallVec<[ZoneEntry; 8]>,
+) {
+    if before == after {
+        return;
+    }
+    let prefix = before.iter().zip(after).take_while(|(a, b)| a == b).count();
+    let b = &before[prefix..];
+    let a = &after[prefix..];
+    let suffix = b.iter().rev().zip(a.iter().rev()).take_while(|(x, y)| x == y).count();
+    let b = &b[..b.len() - suffix];
+    let a = &a[..a.len() - suffix];
+    if a.is_empty() {
+        for &card in b {
+            departures.push(ZoneEntry { owner, card, entity: None, zone });
+        }
+        return;
+    }
+    if b.is_empty() {
+        for &card in a {
+            arrivals.push(ZoneEntry { owner, card, entity: None, zone });
+        }
+        return;
+    }
+    let mut rem: SmallVec<[CardId; 16]> = SmallVec::from_slice(b);
+    for &c in a {
         if let Some(pos) = rem.iter().position(|&x| x == c) {
             rem.swap_remove(pos);
         } else {
-            added.push(c);
+            arrivals.push(ZoneEntry { owner, card: c, entity: None, zone });
         }
     }
-    (rem, added)
+    for card in rem {
+        departures.push(ZoneEntry { owner, card, entity: None, zone });
+    }
 }
 
 pub(super) fn diff_states(
     revision: u64,
     before: &GameState,
     after: &GameState,
-    action: Option<Action>,
+    _action: Option<Action>,
     out: &mut Vec<RawEvent>,
 ) {
     let push = |out: &mut Vec<RawEvent>, kind: EventKind| {
@@ -353,53 +383,28 @@ pub(super) fn diff_states(
     }
 
     // 2. Collect zone departures and arrivals across piles and realm entities.
-    let mut departures: Vec<ZoneEntry> = Vec::new();
-    let mut arrivals: Vec<ZoneEntry> = Vec::new();
+    let mut departures: SmallVec<[ZoneEntry; 8]> = SmallVec::new();
+    let mut arrivals: SmallVec<[ZoneEntry; 8]> = SmallVec::new();
 
     for seat in 0..2u8 {
         let p = player(seat);
         let bp = &before.players[seat as usize];
         let ap = &after.players[seat as usize];
 
-        // Handle Mulligan explicitly so exchanging and redrawing the same CardId is still recorded.
-        let mulligan = matches!(action, Some(Action::Mulligan { .. })) && !bp.kept_hand && ap.kept_hand;
-        if mulligan {
-            let (hand_rem, hand_add) = multiset_diff(&bp.hand, &ap.hand);
-            for c in hand_rem {
-                departures.push(ZoneEntry { owner: p, card: c, entity: None, zone: Zone::Hand });
-            }
-            for c in hand_add {
-                arrivals.push(ZoneEntry { owner: p, card: c, entity: None, zone: Zone::Hand });
-            }
-        } else {
-            let (rem, add) = multiset_diff(&bp.hand, &ap.hand);
-            for c in rem {
-                departures.push(ZoneEntry { owner: p, card: c, entity: None, zone: Zone::Hand });
-            }
-            for c in add {
-                arrivals.push(ZoneEntry { owner: p, card: c, entity: None, zone: Zone::Hand });
-            }
-        }
-
         for (zone, b_slice, a_slice) in [
+            (Zone::Hand, bp.hand.as_slice(), ap.hand.as_slice()),
             (Zone::Spellbook, bp.spellbook.as_slice(), ap.spellbook.as_slice()),
             (Zone::Atlas, bp.atlas.as_slice(), ap.atlas.as_slice()),
             (Zone::Cemetery, bp.cemetery.as_slice(), ap.cemetery.as_slice()),
             (Zone::Banished, bp.banished.as_slice(), ap.banished.as_slice()),
             (Zone::Collection, bp.collection.as_slice(), ap.collection.as_slice()),
         ] {
-            let (rem, add) = multiset_diff(b_slice, a_slice);
-            for c in rem {
-                departures.push(ZoneEntry { owner: p, card: c, entity: None, zone });
-            }
-            for c in add {
-                arrivals.push(ZoneEntry { owner: p, card: c, entity: None, zone });
-            }
+            diff_pile(p, zone, b_slice, a_slice, &mut departures, &mut arrivals);
         }
     }
 
     // Units: departures, arrivals, and in-place updates.
-    let mut entity_updates: Vec<EventKind> = Vec::new();
+    let mut entity_updates: SmallVec<[EventKind; 8]> = SmallVec::new();
     for bu in &before.units {
         if let Some(au) = after.units.iter().find(|u| u.id == bu.id) {
             let entity = EntityRef::Unit(au.id);
@@ -603,7 +608,7 @@ pub(super) fn diff_states(
     }
 
     // Pair departures with arrivals by (owner, card).
-    let mut used_arrivals = vec![false; arrivals.len()];
+    let mut used_arrivals: SmallVec<[bool; 8]> = smallvec::smallvec![false; arrivals.len()];
     for dep in &departures {
         if let Some(idx) = arrivals
             .iter()

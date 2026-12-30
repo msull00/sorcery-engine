@@ -424,7 +424,7 @@ impl DeathFlow {
     pub(crate) fn begin_local_callback(&self, state: &mut GameState) {
         if let Some(wave) = self.frames.callback_owner() {
             assert!(state.executing_death_wave.is_none(), "one executing death wave owns callback dispatch");
-            state.executing_death_wave = Some(ExecutingWave { wave, callers: Vec::new() });
+            state.executing_death_wave = Some(Box::new(ExecutingWave { wave, callers: Vec::new() }));
         }
     }
 

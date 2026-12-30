@@ -79,19 +79,19 @@ pub(crate) fn attack_permitted(
 }
 
 pub(crate) fn site_target_allowed(state: &GameState, attacker: &Unit, at: Loc) -> bool {
-    (at.region == Region::Surface
-        || (matches!(at.region, Region::Underground | Region::Underwater)
-            && crate::catalog::minion_restrictions::subsurface_site_attackable(state, at.sq)))
+    state
+        .sites
+        .get(at.sq as usize)
+        .and_then(Option::as_ref)
+        .is_some_and(|site| {
+            !site.is_rubble
+                && site.controller != attacker.controller
+                && !crate::catalog::identity_control::truce_blocks(state, attacker.controller, site.controller)
+        })
+        && (at.region == Region::Surface
+            || (matches!(at.region, Region::Underground | Region::Underwater)
+                && crate::catalog::minion_restrictions::subsurface_site_attackable(state, at.sq)))
         && !state.unit_keywords(attacker).has(Keywords::CANNOT_ATTACK_SITES)
-        && state
-            .sites
-            .get(at.sq as usize)
-            .and_then(Option::as_ref)
-            .is_some_and(|site| {
-                !site.is_rubble
-                    && site.controller != attacker.controller
-                    && !crate::catalog::identity_control::truce_blocks(state, attacker.controller, site.controller)
-            })
         && !crate::catalog::sites_auras::dome_protects_site(state, at.sq)
         && !crate::catalog::minion_restrictions::white_hart_protects_location(state, at)
         && !crate::turn::aura::blocks_combat(state, at)
@@ -650,17 +650,17 @@ fn publish(state: &mut GameState, mut battle: Battle) {
     let frame = &mut battle.combat_frame;
     assert!(frame.decision.is_none(), "previous combat decision still open");
     frame.decision = Some(state.frame_ids.allocate_decision().expect("available combat decision ID"));
-    state.battle = Some(battle);
+    state.battle = Some(Box::new(battle));
 }
 
 fn take_response(state: &mut GameState) -> Battle {
-    let mut battle = state.battle.take().expect("combat response pending");
+    let mut battle = *state.battle.take().expect("combat response pending");
     battle.combat_frame.decision.take().expect("combat decision pending");
     battle
 }
 
 pub(crate) fn resume_dodge_roll_cast(state: &mut GameState) {
-    let battle = state.battle.take().expect("Dodge Roll cast owns an attack");
+    let battle = *state.battle.take().expect("Dodge Roll cast owns an attack");
     publish_dodge_roll(state, battle);
 }
 
@@ -674,7 +674,7 @@ pub(crate) fn resume_valor_cast<const TRACE: bool, R: ScriptRegistry>(
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) {
-    let battle = state.battle.take().expect("Valor cast owns a defense");
+    let battle = *state.battle.take().expect("Valor cast owns a defense");
     finish_valor_cast::<TRACE, R>(state, battle, true, registry, trace);
 }
 
@@ -1404,7 +1404,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
                 return Ok(());
             }
             // The attack retains the paid spell while its cast trigger resolves.
-            state.battle = Some(battle);
+            state.battle = Some(Box::new(battle));
             crate::ecs::forms::cast::<TRACE, R>(
                 state, player, crate::ecs::forms::Spell::DodgeRoll, registry, trace,
             );
@@ -1575,7 +1575,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
             if let Some(reactions) = crate::casting::reactions::combat_sources(state, origin, Some(defender_id)) {
                 reactions.valor::<TRACE, R>(state, battle, registry, trace);
             } else {
-                state.battle = Some(battle);
+                state.battle = Some(Box::new(battle));
                 crate::ecs::forms::cast::<TRACE, R>(state, player, crate::ecs::forms::Spell::Valor, registry, trace);
             }
         }
@@ -2213,6 +2213,7 @@ fn strikes_in_pass(
         lance_bonus > 0
             || state.unit_keywords(unit).has(Keywords::STRIKE_FIRST)
             || (!unit.silenced && unit.twin_of.is_some_and(|original| {
+                let original = original.get();
                 if Some(unit.id) == battle.attacker {
                     battle.fighters(state).contains(&original)
                 } else {
@@ -2464,7 +2465,10 @@ fn resolve_pass<const TRACE: bool, R: ScriptRegistry>(
                 battle.first_strikers.push(id);
             }
             struck[usize::from(unit.controller)] = true;
-            let next_strike_healing = state.immediate_magic.take_strike_healing(id);
+            let next_strike_healing = state
+                .immediate_magic
+                .as_mut()
+                .map_or([0; 2], |m| m.take_strike_healing(id));
             if !battle.declared_attack || !crate::catalog::minion_combat::takes_no_damage_while_attacking(state, &attacker) {
                 let raw_power = state.unit_attack(&unit)
                     .saturating_add(crate::combat::strike_modifiers::bonus_against_unit(state, &unit, &attacker));
@@ -2509,7 +2513,10 @@ fn resolve_pass<const TRACE: bool, R: ScriptRegistry>(
         let next_strike_healing = if fighters.is_empty() {
             [0; 2]
         } else {
-            state.immediate_magic.take_strike_healing(attacker.id)
+            state
+                .immediate_magic
+                .as_mut()
+                .map_or([0; 2], |m| m.take_strike_healing(attacker.id))
         };
         for &id in &fighters {
             let target = state.unit_index(id).expect("fighter in the realm");

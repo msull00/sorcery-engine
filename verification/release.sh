@@ -15,10 +15,11 @@ import os
 import re
 from pathlib import Path
 
-root_files = {"CHANGELOG.md", ".github/workflows/release.yml", ".gitignore", "Cargo.lock", "Cargo.toml", "LICENSE", "NOTICE", "README.md", "RELEASE.md",
+root_files = {"CHANGELOG.md", ".github/workflows/ci.yml", ".github/workflows/release.yml", ".gitignore", "Cargo.lock", "Cargo.toml", "LICENSE", "NOTICE", "README.md", "RELEASE.md",
               "llms.txt", "cards/catalogue.json", "cards/printed.rs", "codegen/tests/composition.sh",
               "codegen/tests/compile_fail.py"}
 types = {
+    "benches": {".rs"},
     "codegen": {".rs", ".md"},
     "bindings": {".rs", ".toml", ".lock", ".html", ".ts"}, "docs": {".md"},
     "examples": {".rs", ".md", ".ts", ".json", ".toml", ".lock"}, "src": {".rs"}, "tests": {".rs", ".txt"},
