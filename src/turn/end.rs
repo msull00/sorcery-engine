@@ -497,8 +497,12 @@ pub(crate) fn advance<const TRACE: bool, R: ScriptRegistry>(
                     continue;
                 }
                 AuraFollowUp::Unvisited(id, owner) => {
-                    if crate::catalog::site_modifiers::unvisited_steps(state, id).is_empty() {
+                    if crate::catalog::site_modifiers::nothing_unvisited(state, id) {
                         crate::turn::aura::remove(state, id);
+                        continue;
+                    }
+                    // An animated Wildfire that can't move stays, because a location remains.
+                    if crate::catalog::site_modifiers::unvisited_steps(state, id).is_empty() {
                         continue;
                     }
                     pending.0.payload_mut().aura = Some(aura);

@@ -357,6 +357,27 @@ fn entangle_terrain_reaches_below_affected_sites_and_ends_with_its_third_counter
     );
 }
 
+/// "If none remain": the locations count, not whether an animated Wildfire can move there.
+#[test]
+fn an_animated_wildfire_that_cannot_move_stays() {
+    let registry = StaticScriptRegistry::build();
+    for held in [true, false] {
+        let mut state = realm("Enchantress");
+        state.sites[19] = Some(Site::played(card("Bonfire"), 0, 19));
+        let id = cast_aura(&mut state, &registry, "Wildfire", 6);
+        cast_aura(&mut state, &registry, "Entangle Terrain", if held { 6 } else { 13 });
+        act(&mut state, &registry, Action::AnimateAura { aura_id: Some(id) });
+        act(&mut state, &registry, Action::EndTurn);
+        act(&mut state, &registry, Action::OrderEndTrigger { source_id: id });
+        let steps = expand_actions_with(&state, state.action_player(), &registry)
+            .into_iter()
+            .filter(|action| matches!(action, Action::ChooseStep { .. }))
+            .count();
+        assert_eq!(steps, if held { 0 } else { 4 });
+        assert!(state.unit_index(id).is_some());
+    }
+}
+
 #[test]
 fn an_animated_aura_skips_its_counter_while_silenced() {
     let registry = StaticScriptRegistry::build();
