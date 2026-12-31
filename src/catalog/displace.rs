@@ -130,6 +130,7 @@ impl DisplaceTarget {
                     };
                     if dest != from
                         && geometry::legal_placement(state, unit, dest, terrain)
+                        && geometry::translation_retains_regions(unit, dest, terrain)
                         && geometry::locations(state, &geometry::at_anchor(unit, dest))
                             .any(|part| part.region == at.region && steps & bit(part.sq) != 0)
                     {
@@ -239,6 +240,8 @@ pub(crate) struct Displace {
     target: DisplaceTarget,
     zone: FinalZone,
     facing_at: Option<Loc>,
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    parts: Option<u32>,
 }
 
 impl AccessPayload for Displace {
@@ -251,7 +254,19 @@ impl AccessPayload for Displace {
     }
 
     fn actions(self, state: &GameState, _: PlayerId, mut offer: impl FnMut(Action)) {
-        if self.facing_at.is_some() {
+        if let (Some(parts), DisplaceTarget::Minion { unit_id, .. }) = (self.parts, self.target) {
+            let Some(index) = state.unit_index(unit_id) else {
+                return;
+            };
+            for at in geometry::locations(state, &state.units[index]) {
+                if parts & bit(at.sq) != 0 {
+                    offer(Action::ChooseEntityAt {
+                        entity_id: unit_id,
+                        at,
+                    });
+                }
+            }
+        } else if self.facing_at.is_some() {
             let DisplaceTarget::Artifact(artifact_id) = self.target else {
                 unreachable!("only artifacts have a facing")
             };
@@ -274,29 +289,54 @@ pub(crate) fn start<const TRACE: bool, R: ScriptRegistry>(
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) {
+    // An aura can become a minion after declaration. No part was chosen at cast time.
+    let mut target = target;
+    let mut parts = 0;
+    if let DisplaceTarget::Aura(unit_id) = target
+        && state
+            .auras
+            .iter()
+            .any(|aura| aura.id == unit_id && aura.animation.is_some())
+        && let Some(index) = state.unit_index(unit_id)
+    {
+        for at in geometry::locations(state, &state.units[index]) {
+            let part = DisplaceTarget::Minion { unit_id, at };
+            if part.valid(zone.card(), state, caster, player, origin) {
+                if parts == 0 {
+                    target = part;
+                }
+                part.placement_choices(state, |_| parts |= bit(at.sq));
+            }
+        }
+    }
+    if !target.valid(zone.card(), state, caster, player, origin) {
+        zone.transfer(state);
+        return;
+    }
+    // An enemy's Ward protects the target as the spell resolves, even with nowhere to move it.
+    if let DisplaceTarget::Minion { unit_id, .. } = target
+        && let Some(index) = state.unit_index(unit_id)
+    {
+        if crate::effects::unit_ward_blocks(&mut state.units[index], player) {
+            // Losing the Ward can kill a minion that has more power while it's Warded.
+            crate::engine::check_state_based_with::<TRACE, R>(state, registry, trace);
+            zone.after_deaths(state);
+            return;
+        }
+        if crate::movement::protected_from_forced_move(state, player, &state.units[index]) {
+            zone.transfer(state);
+            return;
+        }
+    }
     let choice = Displace {
         player,
         target,
         zone,
         facing_at: None,
+        parts: (parts.count_ones() > 1).then_some(parts),
     };
-    // An enemy's Ward protects the target as the spell resolves, even with nowhere to move it.
-    if let DisplaceTarget::Minion { unit_id, .. } = target
-        && target.valid(zone.card(), state, caster, player, origin)
-        && let Some(index) = state.unit_index(unit_id)
-        && crate::effects::unit_ward_blocks(&mut state.units[index], player)
-    {
-        // Losing the Ward can kill a minion that has more power while it's Warded.
-        crate::engine::check_state_based_with::<TRACE, R>(state, registry, trace);
-        zone.after_deaths(state);
-        return;
-    }
-    let mut can_move = false;
-    if target.valid(zone.card(),state, caster, player, origin) {
-        target.placement_choices(state, |_| can_move = true);
-    }
-    if can_move {
-        state.spell_prompts.displace = Some(AccessPrompt::new(state, choice));
+    if let Some(prompt) = AccessPrompt::new_if(state, choice, |actions| !actions.is_empty()) {
+        state.spell_prompts.displace = Some(prompt);
     } else {
         zone.transfer(state);
     }
@@ -314,6 +354,15 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
         "illegal Displace choice",
     )?;
     let moves = match action {
+        Action::ChooseEntityAt { entity_id, at } => {
+            choice.target = DisplaceTarget::Minion {
+                unit_id: entity_id,
+                at,
+            };
+            choice.parts = None;
+            state.spell_prompts.displace = Some(AccessPrompt::new(state, choice));
+            return Ok(());
+        }
         Action::ChooseDestination { dest } if choice.target.uses_facing(state) => {
             choice.facing_at = Some(dest);
             state.spell_prompts.displace = Some(AccessPrompt::new(state, choice));
