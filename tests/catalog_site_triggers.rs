@@ -1436,3 +1436,71 @@ fn a_sacrificed_kor_crematory_is_banished() {
     assert_eq!(state.players[0].banished, [card("Kor Crematory")]);
     assert!(state.players[0].cemetery.is_empty());
 }
+
+fn check_den_return(site: Site, order: bool, expected: CardId) {
+    let mut state = realm();
+    let owner = usize::from(site.owner);
+    state.sites[6] = Some(Site::played(card("Vindictive Nation"), 0, 6));
+    let life = state.avatar_of(1).unwrap().life;
+    state.sites[7] = Some(site);
+    state.sites[2] = Some(Site::played(card("Pond"), 0, 2));
+    if order {
+        summon_token_at(&mut state, "Order of the Sacred Oak", 1, 8, Region::Surface).unwrap();
+    }
+    let magpie = card("Thieving Magpie");
+    let hand_idx = state.players[0].hand.len() as u8;
+    state.players[0].hand.push(magpie);
+    act(
+        &mut state,
+        &StaticScriptRegistry::build(),
+        0,
+        Action::CastMinion {
+            hand_idx,
+            sq: 7,
+            region: Region::Surface,
+        },
+    );
+    assert!(state.players[0].cemetery.contains(&magpie));
+    assert_eq!(state.avatar_of(1).unwrap().life, life);
+    assert!(state.sites[7].unwrap().is_rubble);
+    assert!(state.players[owner].hand.contains(&expected));
+    assert!(!state.players[1 - owner].hand.contains(&expected));
+    assert!(
+        state
+            .players
+            .iter()
+            .all(|p| !p.cemetery.contains(&expected))
+    );
+    if expected != site.card {
+        assert!(state.players.iter().all(|p| !p.hand.contains(&site.card)));
+    }
+}
+
+#[test]
+fn sacred_oak_does_not_prevent_the_den_returning_to_hand() {
+    let den = card("Old Mortimer's Den");
+    check_den_return(Site::played(den, 0, 7), true, den);
+}
+
+#[test]
+fn ward_does_not_prevent_the_den_returning_to_its_owner() {
+    let den = card("Old Mortimer's Den");
+    let mut site = Site::played(den, 0, 7);
+    site.owner = 1;
+    site.ward = true;
+    check_den_return(site, false, den);
+}
+
+#[test]
+fn the_den_returning_does_not_trigger_vindictive_nation() {
+    let den = card("Old Mortimer's Den");
+    check_den_return(Site::played(den, 0, 7), false, den);
+}
+
+#[test]
+fn a_protected_mirror_realm_copy_of_the_den_returns_as_mirror_realm() {
+    let mirror = card("Mirror Realm");
+    let mut site = Site::played(card("Old Mortimer's Den"), 0, 7);
+    site.copy_card = Some(mirror);
+    check_den_return(site, true, mirror);
+}

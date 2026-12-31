@@ -638,8 +638,15 @@ pub(crate) fn acts_on_entry(state: &GameState, site: Site, unit: &Unit) -> bool 
 
 /// Old Mortimer's Den goes back to hand, leaving Rubble behind.
 fn return_as_rubble(state: &mut GameState, site: Site) {
-    if let Some((card, owner)) = take_site_as_rubble::<false>(state, site.sq, site.controller, false, &mut Vec::new()) {
-        state.players[usize::from(owner)].hand.push(card);
+    // Leaving Rubble here is part of the return, so destruction checks and triggers don't apply.
+    if let Some((card, owner)) = site.foundation.and_then(|base| base.physical) {
+        state.put_in_cemetery(owner, card);
+    }
+    crate::sites::play::create_rubble(state, site.owner, site.sq);
+    if !site.is_rubble_token() {
+        state.players[usize::from(site.owner)]
+            .hand
+            .push(site.physical_card());
     }
 }
 

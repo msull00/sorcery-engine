@@ -2506,5 +2506,51 @@
         "codex_damage::life::kairos_returns_cards_without_rewinding_the_players_life_totals"
       ]
     ]
+  },
+  "old_mortimers_den_return": {
+    "source": "https://sorcerytcg.com/cards/old_mortimers_den",
+    "section": "Gothic, minion entry ability. See Order of the Sacred Oak and Codex entries Ownership and Control, Site, Rubble and Ward.",
+    "reviewed": "2026-12-31",
+    "decision": "The Den kills the entering minion and returns to its owner's hand, leaving Rubble. The return neither destroys nor targets the site. Order of the Sacred Oak and Ward don't prevent it, and Vindictive Nation doesn't trigger.",
+    "examples": [
+      [
+        "Old Mortimer's Den",
+        "SiteMovement",
+        0,
+        "catalog_site_triggers::sacred_oak_does_not_prevent_the_den_returning_to_hand"
+      ],
+      [
+        "Old Mortimer's Den",
+        "SiteMovement",
+        0,
+        "catalog_site_triggers::ward_does_not_prevent_the_den_returning_to_its_owner"
+      ],
+      [
+        "Old Mortimer's Den",
+        "SiteMovement",
+        0,
+        "catalog_site_triggers::the_den_returning_does_not_trigger_vindictive_nation"
+      ]
+    ]
+  },
+  "mirror_realm_den_return": {
+    "source": "https://sorcerytcg.com/codex/88663410-ac07-4dd6-b2fe-fbecbadf232a",
+    "section": "Copy, first paragraph. Mirror Realm (Beta), FAQ on copying rarity.",
+    "reviewed": "2026-12-31",
+    "decision": "Mirror Realm copies the Den's entry ability. When it leaves the realm, its owner takes Mirror Realm back into hand.",
+    "examples": [
+      [
+        "Mirror Realm",
+        "Static",
+        0,
+        "catalog_site_triggers::a_protected_mirror_realm_copy_of_the_den_returns_as_mirror_realm"
+      ],
+      [
+        "Old Mortimer's Den",
+        "SiteMovement",
+        0,
+        "catalog_site_triggers::a_protected_mirror_realm_copy_of_the_den_returns_as_mirror_realm"
+      ]
+    ]
   }
 }
