@@ -652,6 +652,253 @@ fn legion_of_gall_banishes_three_cards_from_a_collection_or_all_if_fewer() {
 }
 
 #[test]
+fn legion_pays_the_bureau_once_before_choosing_either_collection() {
+    for (owner, count) in [(0, 3), (1, 2)] {
+        let mut state = realm();
+        state.sites[6] = Some(Site::played(card("Bureau of Occult Control"), 1, 6));
+        set_mana(&mut state, 0, 8);
+        let cards = vec![card("Firebolts"); count];
+        state.players[usize::from(owner)].collection = cards.clone();
+        cast_minion(&mut state, 0, "Legion of Gall", 7);
+        assert_eq!(state.available_mana(0), 3);
+        assert_eq!(
+            actions(&state, 0),
+            [
+                Action::ChoosePayment { pay: true },
+                Action::ChoosePayment { pay: false }
+            ]
+        );
+        let pick = Action::ChoosePlayer { player: owner };
+        assert!(apply(&mut state, 0, pick).is_err());
+        apply(&mut state, 0, Action::ChoosePayment { pay: true }).unwrap();
+        assert_eq!(state.available_mana(0), 1);
+        apply(&mut state, 0, pick).unwrap();
+        for _ in 0..count {
+            apply(&mut state, 0, collection(owner, 0, "Firebolts")).unwrap();
+        }
+        assert_eq!(state.available_mana(0), 1);
+        assert_eq!(state.players[usize::from(owner)].banished, cards);
+        assert!(state.players[usize::from(owner)].collection.is_empty());
+        assert!(!state.has_pending_response());
+    }
+}
+
+#[test]
+fn legion_can_look_but_cannot_banish_without_paying_the_bureau() {
+    for mana in [6, 7] {
+        let mut state = realm();
+        state.sites[6] = Some(Site::played(card("Bureau of Occult Control"), 0, 6));
+        set_mana(&mut state, 0, mana);
+        state.players[0].collection = vec![card("Valley")];
+        state.players[1].collection = vec![card("Firebolts")];
+        let legion = cast_minion(&mut state, 0, "Legion of Gall", 7);
+        if mana == 7 {
+            apply(&mut state, 0, Action::ChoosePayment { pay: false }).unwrap();
+        } else {
+            assert!(apply(&mut state, 0, Action::ChoosePayment { pay: true }).is_err());
+        }
+        apply(&mut state, 0, Action::ChoosePlayer { player: 1 }).unwrap();
+        assert!(apply(&mut state, 0, collection(1, 0, "Firebolts")).is_err());
+        assert_eq!(actions(&state, 0), [STOP]);
+        let look = |state: &GameState, viewer: u8| {
+            sorcery_engine::ecs::observation::observe(
+                state,
+                viewer.try_into().unwrap(),
+                &StaticScriptRegistry::build(),
+            )
+            .looked_collection
+        };
+        assert_eq!(look(&state, 0), Some(vec![card("Firebolts")]));
+        assert_eq!(look(&state, 1), None);
+        apply(&mut state, 0, STOP).unwrap();
+        assert_eq!(look(&state, 0), None);
+        assert!(alive(&state, legion));
+        assert_eq!(state.available_mana(0), mana - 5);
+        assert_eq!(state.players[0].collection, [card("Valley")]);
+        assert_eq!(state.players[1].collection, [card("Firebolts")]);
+        assert!(state.players.iter().all(|seat| seat.banished.is_empty()));
+        assert!(!state.has_pending_response());
+    }
+}
+
+#[test]
+fn golden_dawn_declares_legions_access_before_king_krakalak_sacrifices_the_bureau() {
+    for (entrant, pay) in [
+        ("Legion of Gall", true),
+        ("Legion of Gall", false),
+        ("Evil Twin", true),
+        ("Selfsame Simulacrum", false),
+    ] {
+        let mut state = realm();
+        state.sites[0] = Some(Site::played(card("Bureau of Occult Control"), 0, 0));
+        state.players[0].spellbook = vec![card(entrant), card("King Krakalak")].into();
+        state.players[0].hand = vec![card("Golden Dawn")];
+        state.players[1].collection = vec![card("Firebolts")];
+        set_mana(&mut state, 0, 9);
+        let original = token(&mut state, "Legion of Gall", 1, 9);
+        let caster_id = state.players[0].avatar_unit_id;
+        apply(
+            &mut state,
+            0,
+            Action::CastMagic {
+                hand_idx: 0,
+                caster_id,
+                target_sq: None,
+                target_unit: None,
+            },
+        )
+        .unwrap();
+        for sq in [0, 4] {
+            apply(&mut state, 0, Action::ChooseSquare { sq: Some(sq) }).unwrap();
+        }
+        if entrant != "Legion of Gall" {
+            apply(
+                &mut state,
+                0,
+                Action::ChooseEntity {
+                    entity_id: Some(original),
+                },
+            )
+            .unwrap();
+        }
+        let king = state
+            .units
+            .iter()
+            .find(|unit| unit.card == card("King Krakalak"))
+            .unwrap()
+            .id;
+        apply(&mut state, 0, Action::OrderPassiveEntry { unit_id: king }).unwrap();
+        apply(&mut state, 0, Action::OrderGenesis { unit_id: king }).unwrap();
+        assert_eq!(
+            actions(&state, 0),
+            [
+                Action::ChoosePayment { pay: true },
+                Action::ChoosePayment { pay: false }
+            ]
+        );
+        assert!(!state.sites[0].unwrap().is_rubble);
+        assert_eq!(state.available_mana(0), 2);
+        apply(&mut state, 0, Action::ChoosePayment { pay }).unwrap();
+        assert!(state.sites[0].unwrap().is_rubble);
+        assert_eq!(state.available_mana(0), if pay { 0 } else { 1 });
+        apply(&mut state, 0, Action::ChoosePlayer { player: 1 }).unwrap();
+        if pay {
+            apply(&mut state, 0, collection(1, 0, "Firebolts")).unwrap();
+        } else {
+            assert_eq!(actions(&state, 0), [STOP]);
+            apply(&mut state, 0, STOP).unwrap();
+        }
+        assert_eq!(state.players[1].collection.is_empty(), pay);
+        assert!(!state.has_pending_response());
+    }
+}
+
+#[test]
+fn deathspeaker_and_rasputin_pay_for_legions_genesis_separately_from_cemetery_access() {
+    use sorcery_engine::engine::{CastSource, CastTarget};
+
+    for inherited in [false, true] {
+        let mut state = realm();
+        state.sites[6] = Some(Site::played(card("Bureau of Occult Control"), 0, 6));
+        let caster_id = state.players[0].avatar_unit_id;
+        let dest = Loc {
+            sq: 7,
+            region: Region::Surface,
+        };
+        state.players[0].collection = vec![card("Firebolts")];
+        let cast = if inherited {
+            state.players[0].cemetery.push(card("Grigori Rasputin"));
+            let ally = token(&mut state, "Legion of Gall", 0, 7);
+            set_mana(&mut state, 0, 6);
+            Action::CastByBanishment {
+                cemetery_idx: 0,
+                caster_id,
+                origin: None,
+                ally,
+                dest,
+            }
+        } else {
+            unit_mut(&mut state, caster_id).card = card("Deathspeaker");
+            state.players[1].cemetery.push(card("Legion of Gall"));
+            set_mana(&mut state, 0, 9);
+            Action::CastSpell {
+                source: CastSource::BanishForCopy { owner: 1, index: 0 },
+                caster_id,
+                target: CastTarget::minion(dest),
+            }
+        };
+        apply(&mut state, 0, cast).unwrap();
+        assert_eq!(state.available_mana(0), 2);
+        apply(&mut state, 0, Action::ChoosePayment { pay: true }).unwrap();
+        assert_eq!(state.available_mana(0), 0);
+        apply(&mut state, 0, Action::ChoosePlayer { player: 0 }).unwrap();
+        apply(&mut state, 0, collection(0, 0, "Firebolts")).unwrap();
+        assert!(state.players[0].collection.is_empty());
+        assert!(!state.units.iter().any(|u| u.card == card("Legion of Gall")));
+        assert!(!state.has_pending_response());
+    }
+}
+
+#[test]
+fn geistwood_declares_both_legion_fees_before_either_deathrite_resolves() {
+    let mut state = realm();
+    state.sites[5] = Some(Site::played(card("The Geistwood"), 0, 5));
+    state.sites[6] = Some(Site::played(card("Bureau of Occult Control"), 0, 6));
+    let first = token(&mut state, "Legion of Gall", 0, 5);
+    let second = token(&mut state, "Legion of Gall", 0, 5);
+    state.players[0].collection = vec![card("Firebolts")];
+    set_mana(&mut state, 0, 2);
+    kill_unit_id(&mut state, first);
+    kill_unit_id(&mut state, second);
+    settle(&mut state);
+    apply(
+        &mut state,
+        0,
+        Action::OrderSiteDeathTrigger {
+            sq: 5,
+            victim_id: first,
+        },
+    )
+    .unwrap();
+    apply(&mut state, 0, Action::ChoosePayment { pay: false }).unwrap();
+    apply(&mut state, 0, Action::ChoosePayment { pay: true }).unwrap();
+    assert_eq!(state.available_mana(0), 0);
+    apply(&mut state, 0, Action::ChoosePlayer { player: 0 }).unwrap();
+    assert_eq!(state.players[0].collection, [card("Firebolts")]);
+    apply(&mut state, 0, Action::ChoosePlayer { player: 0 }).unwrap();
+    apply(&mut state, 0, collection(0, 0, "Firebolts")).unwrap();
+    assert!(!state.has_pending_response());
+    assert!(!alive(&state, first) && !alive(&state, second));
+}
+
+#[test]
+fn a_silenced_bureau_does_not_charge_legion() {
+    let mut state = realm();
+    let mut site = Site::played(card("Bureau of Occult Control"), 0, 6);
+    site.silenced = true;
+    state.sites[6] = Some(site);
+    set_mana(&mut state, 0, 7);
+    state.players[0].collection = vec![card("Firebolts")];
+    cast_minion(&mut state, 0, "Legion of Gall", 7);
+    apply(&mut state, 0, Action::ChoosePlayer { player: 0 }).unwrap();
+    apply(&mut state, 0, collection(0, 0, "Firebolts")).unwrap();
+    assert_eq!(state.available_mana(0), 2);
+}
+
+#[test]
+fn kingswood_poachers_search_a_spellbook_without_paying_the_bureau() {
+    let mut state = realm();
+    state.sites[6] = Some(Site::played(card("Bureau of Occult Control"), 0, 6));
+    set_mana(&mut state, 0, 7);
+    state.players[1].spellbook = vec![card("Sand Worm")].into();
+    cast_minion(&mut state, 0, "Kingswood Poachers", 7);
+    apply(&mut state, 0, Action::ChoosePlayer { player: 1 }).unwrap();
+    apply(&mut state, 0, book("Sand Worm")).unwrap();
+    assert_eq!(state.available_mana(0), 3);
+    assert_eq!(state.players[1].banished, [card("Sand Worm")]);
+}
+
+#[test]
 fn riddle_sphinx_bury_exchange_then_draw() {
     let mut state = realm();
     // Spellbook bottom is index 0, top is the last card.

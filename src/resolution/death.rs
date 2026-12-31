@@ -26,6 +26,14 @@ pub(crate) enum DeathTrigger {
 }
 
 impl DeathTrigger {
+    pub(crate) fn pending_collection_access(&mut self) -> Option<&mut Option<bool>> {
+        let Self::Site(effect) = self else { return None };
+        let victim = effect.geistwood_victim?;
+        (effect.collection_access.is_none()
+            && crate::catalog::minion_turn_choices::banishes_from_collection(victim.card))
+            .then_some(&mut effect.collection_access)
+    }
+
     pub(crate) fn action(&self) -> Action {
         match *self {
             Self::Deathrite(unit) | Self::EscrowedDeathrite { unit } | Self::RedirectDraw(unit) => Action::OrderDeathrite { unit_id: unit.id },
@@ -52,6 +60,8 @@ pub(crate) struct SiteDeath {
     victim_controller: PlayerId,
     /// The Geistwood: the victim's Genesis resolves as a Deathrite.
     geistwood_victim: Option<Unit>,
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    collection_access: Option<bool>,
 }
 
 impl SiteDeath {
@@ -62,6 +72,7 @@ impl SiteDeath {
             controller: victim.controller,
             victim_controller: victim.controller,
             geistwood_victim: Some(victim),
+            collection_access: None,
         });
         geistwood.into_iter().chain(Self::capture_purgatory(state, victim))
     }
@@ -87,6 +98,7 @@ impl SiteDeath {
                     controller: site.controller,
                     victim_controller: victim.controller,
                     geistwood_victim: None,
+                    collection_access: None,
                 })
         })
     }
@@ -104,7 +116,11 @@ impl SiteDeath {
             });
         }
         if let Some(victim) = self.geistwood_victim {
-            crate::catalog::permanent_actions::fire_genesis_as_deathrite::<TRACE, R>(state, victim, registry, trace);
+            if let Some(access) = self.collection_access {
+                crate::catalog::minion_turn_choices::resolve_collection::<TRACE>(state, victim, access, trace);
+            } else {
+                crate::catalog::permanent_actions::fire_genesis_as_deathrite::<TRACE, R>(state, victim, registry, trace);
+            }
             return;
         }
         if !state.avatar_protected_from_site(self.victim_controller)
@@ -464,7 +480,7 @@ impl DeathFlow {
 
     fn next(&mut self, state: &GameState) -> WaveStep {
         self.frames.sync_ids(state.frame_ids);
-        self.frames.next(state.active_player)
+        self.frames.next(state)
     }
 
 }
@@ -604,9 +620,20 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     PromptReply { player, action, registry, trace }: PromptReply<'_, TRACE, R>,
 ) -> Result<(), &'static str> {
-    let (Action::OrderDeathrite { .. } | Action::ChooseKillDraw { .. } | Action::OrderKillTrigger { .. } | Action::OrderArtifactDeathTrigger { .. } | Action::OrderSiteDeathTrigger { .. }) = action else { return Err("declare a Deathrite order"); };
+    let (Action::ChoosePayment { .. }
+        | Action::OrderDeathrite { .. }
+        | Action::ChooseKillDraw { .. }
+        | Action::OrderKillTrigger { .. }
+        | Action::OrderArtifactDeathTrigger { .. }
+        | Action::OrderSiteDeathTrigger { .. }) = action
+    else {
+        return Err("declare a Deathrite order");
+    };
     let pending = state.death_flow.as_mut().expect("death order pending");
     pending.frames.choose(player, action)?;
+    if let Action::ChoosePayment { pay: true } = action {
+        state.record_mana_spent(player, u16::from(crate::collection::access_cost(state)));
+    }
     let pending = *state.death_flow.take().unwrap();
     advance::<TRACE, R>(state, pending, registry, trace);
     Ok(())

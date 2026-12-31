@@ -79,6 +79,9 @@ pub(crate) enum Prompt {
     Locusts { player: PlayerId, source: u16 },
     /// Choose a dead minion by cemetery owner and occurrence.
     Regurgitator { player: PlayerId, source: u16 },
+    PayAccess { rule: &'static BanishPlan, player: PlayerId, cost: u8 },
+    ChooseLook { player: PlayerId },
+    Look { player: PlayerId, owner: PlayerId },
     ChoosePile { rule: &'static BanishPlan, player: PlayerId },
     Banish(BanishWindow),
     /// Riddle Sphinx, in order: its controller may bottom the looked-at top spell
@@ -246,6 +249,9 @@ impl AccessPayload for Prompt {
             Self::Unit { player, .. }
             | Self::Locusts { player, .. }
             | Self::Regurgitator { player, .. }
+            | Self::PayAccess { player, .. }
+            | Self::ChooseLook { player }
+            | Self::Look { player, .. }
             | Self::ChoosePile { player, .. } => player,
             Self::Banish(window) => window.player,
             Self::Deck { player, remaining: [DeckOp::OpponentMayExchange, ..] } => 1 - player,
@@ -290,7 +296,12 @@ impl AccessPayload for Prompt {
                 offer(Action::ChooseBottom { bottom: false });
                 offer(Action::ChooseBottom { bottom: true });
             }
-            Self::ChoosePile { .. } => {
+            Self::PayAccess { .. } => {
+                offer(Action::ChoosePayment { pay: true });
+                offer(Action::ChoosePayment { pay: false });
+            }
+            Self::Look { .. } => offer(Action::ChooseFoundCard { card: None }),
+            Self::ChooseLook { .. } | Self::ChoosePile { .. } => {
                 for owner in 0..2u8 {
                     offer(Action::ChoosePlayer { player: owner });
                 }
@@ -414,6 +425,45 @@ fn summon_locust_copy(state: &mut GameState, player: PlayerId, card: CardId, des
     }
 }
 
+pub(crate) fn banishes_from_collection(card: CardId) -> bool {
+    matches!(card.genesis_program(), Some(Program::Banish(rule)) if rule.access == PileAccess::LookAtCollection)
+}
+
+/// A free or unaffordable fee needs no decision. Bind both outcomes before
+/// another trigger changes the sites in play or the player's available mana.
+pub(crate) fn forced_access(state: &GameState, player: PlayerId, cost: u8) -> Option<bool> {
+    if cost == 0 {
+        Some(true)
+    } else if state.available_mana(player) < u16::from(cost) {
+        Some(false)
+    } else {
+        None
+    }
+}
+
+pub(crate) fn resolve_collection<const TRACE: bool>(
+    state: &mut GameState, source: Unit, access: bool, trace: &mut Vec<TraceHit>,
+) {
+    let Some(Program::Banish(rule)) = source.card.genesis_program() else {
+        unreachable!("declared collection banishment")
+    };
+    let player = source.controller;
+    TraceHit::record::<TRACE>(trace, source.card, player, HookKind::Genesis);
+    let prompt = if access {
+        Prompt::ChoosePile { rule, player }
+    } else {
+        Prompt::ChooseLook { player }
+    };
+    open(state, prompt);
+}
+
+pub(crate) fn looked_collection(state: &GameState, viewer: PlayerId) -> Option<Vec<CardId>> {
+    let Prompt::Look { player, owner } = state.minion_turn_choices.prompt.as_ref()?.payload() else {
+        return None;
+    };
+    (viewer == player).then(|| state.players[usize::from(owner)].collection.clone())
+}
+
 fn open(state: &mut GameState, prompt: Prompt) {
     state.minion_turn_choices.prompt = Some(AccessPrompt::new(state, prompt));
 }
@@ -450,7 +500,19 @@ pub(crate) fn resolve_genesis<const TRACE: bool, R: ScriptRegistry>(
                 crate::catalog::forced_travel::run_queued::<TRACE, R>(state, registry, trace);
             }
         }
-        Some(Program::Banish(rule)) => open(state, Prompt::ChoosePile { rule, player }),
+        Some(Program::Banish(rule)) => {
+            let cost = match rule.access {
+                PileAccess::LookAtCollection => crate::collection::access_cost(state),
+                PileAccess::SearchSpellbook => 0,
+            };
+            // A lone Genesis has no intervening triggers.
+            let prompt = match forced_access(state, player, cost) {
+                Some(true) => Prompt::ChoosePile { rule, player },
+                Some(false) => Prompt::ChooseLook { player },
+                None => Prompt::PayAccess { rule, player, cost },
+            };
+            open(state, prompt);
+        }
         Some(Program::Order(ops)) => advance_deck(state, player, ops),
         _ => return false,
     }
@@ -588,6 +650,19 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
             Prompt::Regurgitator { source, .. },
             Action::ChooseCemeteryCard { card: Some(CemeteryCard { owner, index }) },
         ) => eat(state, source, owner, index),
+        (Prompt::PayAccess { rule, cost, .. }, Action::ChoosePayment { pay }) => {
+            if pay && state.pay_mana(player, cost) {
+                open(state, Prompt::ChoosePile { rule, player });
+            } else {
+                open(state, Prompt::ChooseLook { player });
+            }
+        }
+        (Prompt::ChooseLook { .. }, Action::ChoosePlayer { player: owner }) => {
+            if owner != player && !state.players[usize::from(owner)].collection.is_empty() {
+                open(state, Prompt::Look { player, owner });
+            }
+        }
+        (Prompt::Look { .. }, Action::ChooseFoundCard { card: None }) => {}
         (Prompt::ChoosePile { rule, player }, Action::ChoosePlayer { player: owner }) =>
             BanishWindow::start(state, rule, player, owner),
         (Prompt::Banish(window), Action::ChooseFoundCard { card }) => window.take(state, card),

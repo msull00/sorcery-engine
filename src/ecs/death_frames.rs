@@ -58,7 +58,7 @@ impl Choice {
             Action::OrderKillTrigger { source_id, victim_id } => Self::Kill { source_id, victim_id },
             Action::OrderArtifactDeathTrigger { artifact_id, victim_id } => Self::Artifact { artifact_id, victim_id },
             Action::OrderSiteDeathTrigger { sq, victim_id } => Self::Site { sq, victim_id },
-            Action::ChooseKillDraw { .. } => Self::Reply(action),
+            Action::ChoosePayment { .. } | Action::ChooseKillDraw { .. } => Self::Reply(action),
             _ => unreachable!("validated death order"),
         }
     }
@@ -426,6 +426,13 @@ impl DeathFrames {
             unreachable!("only a wave can publish Deathrite choices");
         };
         let queue = &mut wave.orders[usize::from(u8::from(seat))];
+        if let Action::ChoosePayment { pay } = action {
+            let access = queue.declared_mut().iter_mut()
+                .find_map(DeathTrigger::pending_collection_access)
+                .expect("declared collection access");
+            *access = Some(pay);
+            return Ok(());
+        }
         if let Action::ChooseKillDraw { draw, .. } = action {
             // The driver validated the seat and both occurrence IDs before mutation.
             if draw {
@@ -443,7 +450,8 @@ impl DeathFrames {
         Ok(())
     }
 
-    pub fn next(&mut self, active: PlayerId) -> WaveStep {
+    pub fn next(&mut self, state: &crate::state::GameState) -> WaveStep {
+        let active = state.active_player;
         let frame = self.driver.top().expect("nonempty death stack");
         let Payload::Wave(wave) = self.driver.payload_mut(frame).expect("ready death frame") else {
             unreachable!("only wave frames select a Deathrite");
@@ -463,6 +471,21 @@ impl DeathFrames {
                     .ask_choices(frame, player(seat), choices)
                     .expect("nonempty death decision");
                 return WaveStep::Waiting;
+            }
+        }
+        // The Geistwood can grant a collection banishment as a Deathrite.
+        // Finish all declarations before the first Deathrite resolves.
+        for seat in crate::turn::order::storyline_order(active) {
+            for trigger in wave.orders[usize::from(seat)].declared_mut() {
+                let Some(access) = trigger.pending_collection_access() else { continue };
+                let cost = crate::collection::access_cost(state);
+                *access = crate::catalog::minion_turn_choices::forced_access(state, seat, cost);
+                if access.is_none() {
+                    let choices = [true, false].into_iter()
+                        .map(|pay| Choice::Reply(Action::ChoosePayment { pay })).collect();
+                    self.driver.ask_choices(frame, player(seat), choices).expect("pay or decline");
+                    return WaveStep::Waiting;
+                }
             }
         }
         for seat in crate::turn::order::storyline_order(active) {

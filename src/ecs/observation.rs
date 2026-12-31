@@ -51,6 +51,9 @@ pub struct Observation {
     pub hand: Vec<CardId>,
     /// The viewer's collection in action-index order.
     pub collection: Vec<CardId>,
+    /// Opposing collection visible during a private look without a card choice.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    pub looked_collection: Option<Vec<CardId>>,
     /// Spell identities known through controlled Imps.
     pub stolen_spells: Vec<StolenSpells>,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
@@ -1201,6 +1204,7 @@ fn project(state: &GameState, viewer: Player, visible_choices: Vec<Action>) -> O
         auras,
         hand: seat.hand.clone(),
         collection: seat.collection.clone(),
+        looked_collection: crate::catalog::minion_turn_choices::looked_collection(state, player),
         stolen_spells,
         private_spells,
         choice_purpose: visible_choices.first().and_then(|&action| state.choice_purpose(action)),

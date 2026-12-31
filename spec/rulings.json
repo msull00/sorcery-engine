@@ -2506,5 +2506,55 @@
         "codex_damage::life::kairos_returns_cards_without_rewinding_the_players_life_totals"
       ]
     ]
+  },
+  "legion_of_gall_collection_access": {
+    "source": "https://sorcerytcg.com/cards/bureau_of_occult_control",
+    "section": "Gothic, Bureau of Occult Control FAQ 8cb6085f-4ff6-4421-8fd1-823f6e683c9b, How does this effect resolve? See also Legion of Gall (Gothic), FAQ 9183f361-477f-4664-842b-8aede2d88680 on fewer than 3 cards. Golden Dawn (Gothic), FAQ 3a292ff8-a9c0-4ffe-a662-14c1c1a35143 on simultaneous summons. RB26.10 p. 31, Triggered Abilities, simultaneous events.",
+    "reviewed": "2026-12-31",
+    "decision": "Declare and pay the Bureau fee once per Legion of Gall trigger before any simultaneous effect resolves. Each active Bureau costs 2 mana. Losing the Bureau later does not change access. The same timing applies to copied and inherited Genesis abilities and to The Geistwood granting a Deathrite. Choose the collection at resolution. Banish 3 cards or all if fewer remain. Declining or lacking mana still allows a private look. A silenced Bureau and a spellbook search by Kingswood Poachers incur no fee.",
+    "examples": [
+      [
+        "Kingswood Poachers",
+        "Genesis",
+        0,
+        "catalog_minion_turn_choices::kingswood_poachers_search_a_spellbook_without_paying_the_bureau"
+      ],
+      [
+        "Legion of Gall",
+        "Genesis",
+        0,
+        "catalog_minion_turn_choices::legion_pays_the_bureau_once_before_choosing_either_collection"
+      ],
+      [
+        "Legion of Gall",
+        "Genesis",
+        0,
+        "catalog_minion_turn_choices::legion_can_look_but_cannot_banish_without_paying_the_bureau"
+      ],
+      [
+        "Legion of Gall",
+        "Genesis",
+        0,
+        "catalog_minion_turn_choices::a_silenced_bureau_does_not_charge_legion"
+      ],
+      [
+        "Legion of Gall",
+        "Genesis",
+        0,
+        "catalog_minion_turn_choices::golden_dawn_declares_legions_access_before_king_krakalak_sacrifices_the_bureau"
+      ],
+      [
+        "Grigori Rasputin",
+        "Activated",
+        0,
+        "catalog_minion_turn_choices::deathspeaker_and_rasputin_pay_for_legions_genesis_separately_from_cemetery_access"
+      ],
+      [
+        "The Geistwood",
+        "Static",
+        0,
+        "catalog_minion_turn_choices::geistwood_declares_both_legion_fees_before_either_deathrite_resolves"
+      ]
+    ]
   }
 }

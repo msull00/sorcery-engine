@@ -1,5 +1,5 @@
 //! Codex, Target. Order the triggers, declare their targets against the
-//! unmodified realm, then check each declaration again as it resolves.
+//! unmodified realm and pay access costs. Recheck only targets at resolution.
 
 use super::{Acting, Occurrence, Orders, Trigger};
 use crate::catalog::{
@@ -25,6 +25,7 @@ type Offers = SmallVec<[Action; 4]>;
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) enum Binding {
     Unavailable,
+    CollectionAccess(bool),
     Reply(Action),
     Site(Occurrence),
 }
@@ -41,7 +42,7 @@ impl Binding {
 
     fn recheck(self, state: &GameState, offers: &[Action]) -> Option<Action> {
         let reply = match self {
-            Self::Unavailable => return None,
+            Self::Unavailable | Self::CollectionAccess(_) => return None,
             Self::Reply(action) => action,
             Self::Site(site) => Action::ChooseSquare {
                 sq: Some(site.find(state)?.sq),
@@ -178,6 +179,10 @@ pub(super) fn resolve_genesis<const TRACE: bool, R: ScriptRegistry>(
         crate::engine::minion_genesis::<TRACE, R>(state, unit, registry, trace);
         return;
     };
+    if let Binding::CollectionAccess(access) = binding {
+        minion_turn_choices::resolve_collection::<TRACE>(state, unit, access, trace);
+        return;
+    }
     let Some(rule) = Genesis::for_unit(&unit) else {
         return;
     };
@@ -266,6 +271,20 @@ impl Trigger {
                     card: *card,
                     ..state.live_unit(*unit_id)?
                 };
+                if minion_turn_choices::banishes_from_collection(*card) {
+                    let cost = crate::collection::access_cost(state);
+                    if let Some(access) =
+                        minion_turn_choices::forced_access(state, unit.controller, cost)
+                    {
+                        *binding = Some(Binding::CollectionAccess(access));
+                        return None;
+                    }
+                    let offers = [true, false]
+                        .into_iter()
+                        .map(|pay| Action::ChoosePayment { pay })
+                        .collect();
+                    return Some((binding, offers));
+                }
                 let rule = Genesis::for_unit(&unit)?;
                 let force = !matches!(rule, Genesis::Prompted | Genesis::Hide { .. });
                 (binding, rule.choices(state, &unit), force)
@@ -308,7 +327,13 @@ pub(crate) fn next_targets(state: &GameState, orders: &mut Orders) -> Option<(Pl
         .find_map(|player| next(state, orders, player).map(|(_, offers)| (player, offers)))
 }
 
-pub(crate) fn bind(state: &GameState, orders: &mut Orders, player: PlayerId, action: Action) {
+pub(crate) fn bind(state: &mut GameState, orders: &mut Orders, player: PlayerId, action: Action) {
     let (slot, _) = next(state, orders, player).expect("accepted target declaration");
-    *slot = Some(Binding::new(state, action));
+    *slot = Some(match action {
+        Action::ChoosePayment { pay } => {
+            let access = pay && state.pay_mana(player, crate::collection::access_cost(state));
+            Binding::CollectionAccess(access)
+        }
+        _ => Binding::new(state, action),
+    });
 }
