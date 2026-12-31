@@ -65,6 +65,24 @@ fn add_artifact(state: &mut GameState, name: &str, at: Loc, bearer: Option<u16>)
     id
 }
 
+fn add_aura(state: &mut GameState, name: &str, sq_mask: u32) -> u16 {
+    let id = state.alloc_id();
+    state.auras.push(Aura {
+        id,
+        card: card(name),
+        owner: 1,
+        controller: 1,
+        sq_mask,
+        animation: None,
+        copied_from: None,
+        mesmerism: None,
+        entered_turn: 1,
+        entered_at: 1,
+        border: None,
+    });
+    id
+}
+
 fn cast(state: &GameState, target: DisplaceTarget) -> Action {
     Action::CastSpell {
         source: CastSource::Hand(0),
@@ -289,20 +307,7 @@ fn displace_moves_minions_and_carries_aura_footprints_across_surface_and_void() 
         12
     );
 
-    let id = state.alloc_id();
-    state.auras.push(Aura {
-        id,
-        card: card("Entangle Terrain"),
-        owner: 1,
-        controller: 1,
-        sq_mask: aura_mask_2x2(6, false),
-        animation: None,
-        copied_from: None,
-        mesmerism: None,
-        entered_turn: 1,
-        entered_at: 1,
-        border: None,
-    });
+    let id = add_aura(&mut state, "Entangle Terrain", aura_mask_2x2(6, false));
     let declare_aura = cast(&state, DisplaceTarget::Aura(id));
     assert!(offers(&state, 0).contains(&declare_aura));
     act(&mut state, 0, declare_aura, &mut trace).unwrap();
@@ -311,6 +316,144 @@ fn displace_moves_minions_and_carries_aura_footprints_across_surface_and_void() 
     assert_eq!(state.auras[0].id, id);
     assert_eq!(state.auras[0].sq_mask, bit(0) | bit(1) | bit(5) | bit(6));
     assert_eq!(state.players[0].cemetery.as_slice(), &[card("Displace")]);
+}
+
+fn animate_displace_target(state: &mut GameState, id: u16) {
+    let mut trace = Vec::new();
+    let declare = cast(state, DisplaceTarget::Aura(id));
+    assert!(offers(state, 0).contains(&declare));
+    act(state, 0, declare, &mut trace).unwrap();
+    act(
+        state,
+        0,
+        Action::AnimateAura { aura_id: Some(id) },
+        &mut trace,
+    )
+    .unwrap();
+    assert!(state.unit_index(id).is_some());
+}
+
+#[test]
+fn displace_moves_the_aura_enchantress_animates_before_resolution() {
+    let mut state = realm();
+    state.units[0].card = card("Enchantress");
+    state.sites[0] = None;
+    let id = add_aura(&mut state, "Rite of Eruption", bit(6));
+    animate_displace_target(&mut state, id);
+
+    let move_it = Action::ChooseDestination { dest: surface(12) };
+    let choices = offers(&state, 0);
+    assert!(choices.contains(&move_it));
+    assert!(!choices.contains(&Action::ChooseDestination {
+        dest: Loc {
+            sq: 0,
+            region: Region::Void
+        },
+    }));
+    act(&mut state, 0, move_it, &mut Vec::new()).unwrap();
+    assert_eq!(state.units[state.unit_index(id).unwrap()].sq, 12);
+    assert_eq!(state.auras[0].sq_mask, bit(12));
+    assert_eq!(state.players[0].cemetery.as_slice(), [card("Displace")]);
+    assert!(!state.has_pending_response());
+}
+
+#[test]
+fn old_salt_anchorman_protects_an_allied_aura_animated_before_displace_resolves() {
+    let mut state = realm();
+    state.units[0].card = card("Enchantress");
+    summon_token_at(&mut state, "Old Salt Anchorman", 1, 7, Region::Surface).unwrap();
+    let id = add_aura(&mut state, "Rite of Eruption", bit(6));
+    animate_displace_target(&mut state, id);
+
+    assert!(!state.has_pending_response());
+    assert_eq!(state.players[0].cemetery.as_slice(), [card("Displace")]);
+    assert_eq!(state.units[state.unit_index(id).unwrap()].sq, 6);
+    assert_eq!(state.auras[0].sq_mask, bit(6));
+}
+
+#[test]
+fn displace_cannot_move_a_minion_immune_to_forced_movement() {
+    for name in ["Talamh Dreig", "Iron Man Talus"] {
+        let mut state = realm();
+        let unit_id = summon_token_at(&mut state, name, 1, 6, Region::Surface).unwrap();
+        let target = DisplaceTarget::Minion {
+            unit_id,
+            at: surface(6),
+        };
+        let declare = cast(&state, target);
+        act(&mut state, 0, declare, &mut Vec::new()).unwrap();
+        assert!(!state.has_pending_response(), "{name}");
+        assert_eq!(state.players[0].cemetery.as_slice(), [card("Displace")]);
+    }
+}
+
+#[test]
+fn displace_keeps_every_part_of_an_animated_aura_in_its_region_with_voidwalk() {
+    let mut state = realm();
+    state.units[0].card = card("Enchantress");
+    state.sites[6] = Some(Site::played(card("Planar Gate"), 1, 6));
+    state.sites[19] = None;
+    let id = add_aura(&mut state, "Entangle Terrain", aura_mask_2x2(6, false));
+    animate_displace_target(&mut state, id);
+    let unit = &state.units[state.unit_index(id).unwrap()];
+    assert!(
+        state
+            .unit_keywords(unit)
+            .has(sorcery_engine::cards::Keywords::VOIDWALK)
+    );
+
+    let mut trace = Vec::new();
+    let part = Action::ChooseEntityAt {
+        entity_id: id,
+        at: surface(12),
+    };
+    act(&mut state, 0, part, &mut trace).unwrap();
+    // Both placements cover 18, but only the one anchored at 13 also covers the void at 19.
+    let place = |sq| Action::ChooseDestination { dest: surface(sq) };
+    assert!(!offers(&state, 0).contains(&place(13)));
+    assert!(act(&mut state, 0, place(13), &mut trace).is_err());
+    act(&mut state, 0, place(12), &mut trace).unwrap();
+    assert_eq!(state.auras[0].sq_mask, aura_mask_2x2(12, false));
+}
+
+#[test]
+fn displace_lets_the_caster_choose_a_part_of_a_newly_animated_aura() {
+    let mut state = realm();
+    state.units[0].card = card("Imposter");
+    let source_id = state.players[0].avatar_unit_id;
+    state.players[0].collection.push(card("Enchantress"));
+    let mask = Action::ActivateAbility {
+        source_id,
+        ability: sorcery_engine::engine::Activation::BanishForAbilities { index: 0 },
+    };
+    let mut trace = Vec::new();
+    act(&mut state, 0, mask, &mut trace).unwrap();
+    let id = add_aura(&mut state, "Entangle Terrain", aura_mask_2x2(6, false));
+    animate_displace_target(&mut state, id);
+
+    let part = |sq| Action::ChooseEntityAt {
+        entity_id: id,
+        at: surface(sq),
+    };
+    let choices = offers(&state, 0);
+    for sq in [6, 7, 11, 12] {
+        assert!(choices.contains(&part(sq)));
+    }
+    assert!(act(&mut state, 0, part(13), &mut trace).is_err());
+    let mut other = state.clone();
+    act(&mut other, 0, part(6), &mut trace).unwrap();
+    let place = Action::ChooseDestination { dest: surface(13) };
+    assert!(!offers(&other, 0).contains(&place));
+    act(&mut state, 0, part(12), &mut trace).unwrap();
+    // From 12, the diagonal destination 18 fits in the footprint anchored at 13.
+    act(&mut state, 0, place, &mut trace).unwrap();
+    let expected = bit(13) | bit(14) | bit(18) | bit(19);
+    assert_eq!(
+        occupied_squares(&state.units[state.unit_index(id).unwrap()]),
+        expected
+    );
+    assert_eq!(state.auras[0].sq_mask, expected);
+    assert!(validate_world(View::new(&state)).is_ok());
 }
 
 #[test]

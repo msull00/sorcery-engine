@@ -2506,5 +2506,63 @@
         "codex_damage::life::kairos_returns_cards_without_rewinding_the_players_life_totals"
       ]
     ]
+  },
+  "displace_animated_aura": {
+    "source": "https://sorcerytcg.com/codex/1235b762-af7e-4007-b51c-557b5d4e4957",
+    "section": "Animate, Enchantress example. Enchantress (Beta, https://sorcerytcg.com/cards/enchantress), FAQs on timing and enemy auras. Displace (Gothic, https://sorcerytcg.com/cards/displace), both FAQs on teleporting to the void. Planar Gate (Beta, https://sorcerytcg.com/cards/planar_gate), Voidwalk. See Target, paragraph 4, Moving Auras, paragraph 3, and Teleporting Oversized Units, paragraphs 1 to 3.",
+    "reviewed": "2026-12-31",
+    "decision": "An aura that Enchantress animates before Displace resolves remains an aura and gains the minion type. Recheck the same card as a minion. The caster chooses a targetable part of an oversized minion. Displace measures 1 diagonal step within its region, so every part must stay in its own region, even with Voidwalk.",
+    "examples": [
+      [
+        "Displace",
+        "Cast",
+        0,
+        "displace::displace_moves_the_aura_enchantress_animates_before_resolution"
+      ],
+      [
+        "Displace",
+        "Cast",
+        0,
+        "displace::displace_lets_the_caster_choose_a_part_of_a_newly_animated_aura"
+      ],
+      [
+        "Displace",
+        "Cast",
+        0,
+        "displace::displace_keeps_every_part_of_an_animated_aura_in_its_region_with_voidwalk"
+      ],
+      [
+        "Enchantress",
+        "SpellCast",
+        0,
+        "displace::displace_moves_the_aura_enchantress_animates_before_resolution"
+      ]
+    ]
+  },
+  "displace_forced_movement": {
+    "source": "https://sorcerytcg.com/cards/old_salt_anchorman",
+    "section": "Old Salt Anchorman (Beta), FAQ FWsVZ4rxgHCtjTP73mVt7K on teleportation. Forced Movement, paragraph 5. Displace (Gothic, https://sorcerytcg.com/cards/displace), teleport. Iron Man Talus (Arthurian Legends, https://sorcerytcg.com/cards/iron_man_talus) and Talamh Dreig (Dragonlord, https://sorcerytcg.com/cards/talamh_dreig), first ability.",
+    "reviewed": "2026-12-31",
+    "decision": "Displace targets a minion normally but cannot teleport it if it is protected from forced movement. Old Salt Anchorman protects nearby allies from an enemy Displace, including an allied aura that becomes a minion before the spell resolves.",
+    "examples": [
+      [
+        "Displace",
+        "Cast",
+        0,
+        "displace::old_salt_anchorman_protects_an_allied_aura_animated_before_displace_resolves"
+      ],
+      [
+        "Displace",
+        "Cast",
+        0,
+        "displace::displace_cannot_move_a_minion_immune_to_forced_movement"
+      ],
+      [
+        "Old Salt Anchorman",
+        "Static",
+        0,
+        "displace::old_salt_anchorman_protects_an_allied_aura_animated_before_displace_resolves"
+      ]
+    ]
   }
 }
