@@ -85,3 +85,67 @@ use spectator redaction.
 
 The [game example](../examples/game/playback.ts) keeps periodic forks
 and replays the intervening replies to inspect earlier decisions.
+
+## Record, restore and concede
+
+Create the session with `WasmSession.recording` to keep a recovery log. Store
+`replayJson()` privately, because it holds both decks and the seed. Pass it to
+`restoreJson` with the same build name to rebuild the match and continue
+recording. `replayJson()` is `undefined` on a session made with the constructor.
+
+```ts
+function concedeAndRecover(config: JsGameConfig, build: string) {
+  const session = WasmSession.recording(config, build);
+  session.concede(0);
+  const log = session.replayJson()!;
+  session.free();
+  return WasmSession.restoreJson(log, build);
+}
+```
+
+`concede(seat)` ends the match for the other seat and emits an `outcome`
+event. Like any accepted reply it advances the revision, so earlier decisions
+expire. See [recovery](integration.md#recovery-and-diagnostics) for how to
+choose the build name.
+
+## Choose a route or a large load
+
+A decision lists representative routes, not every path. To take a different
+one, build it a step at a time. Omit the path to start. `path` is opaque, so
+show `destination` to the player.
+
+```ts
+import type { CargoMenu, RouteExtension } from "./types";
+
+function moveVia(session: WasmSession, seat: number, unit: number, squares: number[]) {
+  if (!session.decisionJson(seat)) throw new Error("No pending decision");
+  let path: string | undefined;
+  for (const square of squares) {
+    const steps: RouteExtension[] = JSON.parse(session.routeExtensionsJson(seat, unit, path));
+    const next = steps.find(({ destination }) => destination.sq === square);
+    if (!next) throw new Error("Not a legal step");
+    path = next.path;
+  }
+  const choice = session.routeChoiceJson(seat, unit, path);
+  if (!choice) throw new Error("Not a legal route");
+  session.submitJson(seat, choice);
+}
+```
+
+When a carrier has too many possible loads to list, the decision has a `cargo`
+array instead. Pick live IDs from one entry:
+
+```ts
+function pickUpEverything(session: WasmSession, seat: number) {
+  const cargo: CargoMenu[] = JSON.parse(session.decisionJson(seat) ?? "{}").cargo ?? [];
+  const group = cargo.findIndex((menu) => menu.pickup);
+  if (group < 0) return;
+  const { artifacts, passengers, passenger_limit } = cargo[group];
+  const choice = session.cargoChoiceJson(seat, group, artifacts, passengers.slice(0, passenger_limit));
+  if (choice) session.submitJson(seat, choice);
+}
+```
+
+Both helpers return the JSON `Choice` to submit, or `undefined` if the current
+decision does not offer it. Pass that string on unchanged. A `Cargo` selection
+above `Number.MAX_SAFE_INTEGER` is written as a decimal string.

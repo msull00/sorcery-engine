@@ -5,7 +5,7 @@ use crate::cards::{CardId, Elements, Keywords, Rarity, Thresholds};
 use crate::ecs::geometry;
 use crate::grid::{GRID_H, GRID_W, Loc, Region, TerrainMasks, adjacent_mask, bit, nearby_mask};
 use crate::sites::rules::WaterAuras;
-use crate::state::{Artifact, GameState, Mutation, PlayerId, Site, Unit};
+use crate::state::{Artifact, Aura, GameState, Mutation, PlayerId, Site, Unit};
 use smallvec::SmallVec;
 
 use crate::ongoing::{Grant, Selector};
@@ -573,12 +573,20 @@ impl GameState {
                 sources.push((u.passive_order(), SilenceSource::Sisters(index)));
             }
         }
-        for (index, aura) in self.auras.iter().enumerate() {
-            if aura.card.silences_area() {
-                sources.push((aura.id, SilenceSource::Aura(index)));
-            }
-        }
-        sources.sort_unstable_by_key(|&(timestamp, _)| timestamp);
+        // A removal applies before the ability it removes, and only two that
+        // would remove each other go by age (Codex: Ordering Ongoing Effects).
+        // So an Aura that no silencer reaches comes before them all.
+        let reached = |aura: &Aura| aura.animation.is_some()
+            && self.unit_index(aura.id).is_some_and(|form| sources.iter().any(|(_, source)| {
+                matches!(source, SilenceSource::Sisters(index)
+                    if geometry::in_proximity(self, &self.units[*index], &self.units[form], true))
+            }));
+        let auras: SmallVec<[_; 2]> = self.auras.iter().enumerate()
+            .filter(|(_, aura)| aura.card.silences_area())
+            .map(|(index, aura)| (if reached(aura) { aura.id } else { 0 }, SilenceSource::Aura(index)))
+            .collect();
+        sources.extend(auras);
+        sources.sort_by_key(|&(timestamp, _)| timestamp);
         // Nothing a minion or aura does can stop a site's silence, so it lands
         // before any silencer it reaches applies (Codex: Ongoing Effects).
         self.silence_units(crate::catalog::site_modifiers::unit_silenced_by_site);
@@ -1736,9 +1744,7 @@ impl GameState {
         }
         if let Some(m) = self.immediate_magic.as_mut() { m.expire_start(player); }
         let permafrost = crate::catalog::site_triggers::permafrost_mask(self);
-        if let Some(m) = self.equipment_rules.as_mut() {
-            m.expire_start(&mut self.realm.units, player, permafrost);
-        }
+        if let Some(m) = self.equipment_rules.as_mut() { m.expire_start(player); }
         self.nearby_protection.retain(|protection| protection.controller != player);
         if let Some(w) = self.witch_curses.as_mut() { w.begin_turn(player); }
         crate::courts::expire(self, player);

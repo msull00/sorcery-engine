@@ -134,17 +134,29 @@ pub(crate) fn aura_power_bonus(state: &GameState, unit: &Unit) -> i16 {
     bonus
 }
 
+/// An animated Man-made Ice Age is a minion that its own effect disables. That
+/// effect has begun by then, so it stays (Codex, Ordering Ongoing Effects).
+fn disables_permanents(state: &GameState, aura: &Aura) -> bool {
+    aura.card.site_aura_static_rule() == Some(SiteAuraStaticRule::DisableSurfacePermanents)
+        && aura.animation.and_then(|_| state.unit_index(aura.id)).is_none_or(|index| {
+            let form = &state.units[index];
+            !form.silenced && !form.independently_disabled()
+                && (form.suppress_disables || !super::site_modifiers::unit_disabled_by_site(state, form))
+        })
+}
+
 pub(crate) fn aura_disables_unit(state: &GameState, unit: &Unit) -> bool {
     if unit.is_avatar {
         return false;
     }
     state.auras.iter().any(|aura| {
+        if disables_permanents(state, aura) {
+            return aura_covers_unit(state, aura, unit, true);
+        }
         if forms::aura_abilities_suppressed(state, aura) {
             return false;
         }
-        if aura.card.site_aura_static_rule() == Some(SiteAuraStaticRule::DisableSurfacePermanents) {
-            aura_covers_unit(state, aura, unit, true)
-        } else if aura.card.aura_field_rule()
+        if aura.card.aura_field_rule()
             == Some(AuraFieldRule::MidsummerFaerieMortal)
         {
             state.belongs_to(unit, MORTAL_MINION_TYPE) && geometry::shares_aura_location(state, unit, aura.sq_mask)
@@ -166,7 +178,7 @@ fn active_aura_rule_at(state: &GameState, sq: u8, pred: impl Fn(SiteAuraStaticRu
 pub(crate) fn aura_disables_artifact(state: &GameState, artifact: &Artifact) -> bool {
     artifact.region == Region::Surface
         && state.sites[usize::from(artifact.sq)].is_some()
-        && active_aura_rule_at(state, artifact.sq, |r| r == SiteAuraStaticRule::DisableSurfacePermanents)
+        && state.auras.iter().any(|aura| aura.sq_mask & bit(artifact.sq) != 0 && disables_permanents(state, aura))
 }
 
 pub(crate) fn cursed_iron_blocks_drop(state: &GameState, artifact: &Artifact) -> bool {
@@ -691,10 +703,10 @@ pub(crate) fn resolve_site_genesis<const TRACE: bool, R: ScriptRegistry>(
                     hook_kind: HookKind::Genesis,
                 });
             }
-            let near = nearby_mask(site.sq, state.edges_connected());
+            let near = geometry::near_site(state, site.sq);
             for player in [0, 1] {
                 if let Some(avatar) = state.avatar_of(player)
-                    && geometry::occupied_squares(avatar) & near != 0
+                    && geometry::locations(state, avatar).any(near)
                     && !state.avatar_protected_from_site(player)
                 {
                     crate::effects::gain_avatar_life(state, player, 3);

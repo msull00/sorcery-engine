@@ -291,14 +291,21 @@ pub(crate) fn location_discount(
     wrap: bool,
     threshold_met: bool,
 ) -> Option<u16> {
-    let Some(destination) = state.sites[usize::from(at.sq)] else {
+    // An oversized minion is cast to every site it will occupy.
+    let body = geometry::square_mask(geometry::Footprint::for_entry(card), at.sq);
+    if !geometry::squares(body).any(|sq| state.sites[usize::from(sq)].is_some()) {
         return threshold_met.then_some(0);
-    };
-    let (mut discount, mut waive) =
-        crate::catalog::sites_auras::site_cast_discount_and_no_threshold(state, card, at.sq);
-    for sq in crate::ecs::geometry::squares(nearby_mask(at.sq,wrap)) {
+    }
+    let (mut discount, mut waive, mut near) = (0, false, 0);
+    for sq in geometry::squares(body) {
+        let (amount, free) = crate::catalog::sites_auras::site_cast_discount_and_no_threshold(state, card, sq);
+        discount += amount;
+        waive |= free;
+        near |= nearby_mask(sq, wrap);
+    }
+    for sq in geometry::squares(near) {
         let Some(site)=state.sites[usize::from(sq)] else { continue };
-        let Some((amount,free))=site.card.destination_price().and_then(|rule| rule.quote(card,site.sq==destination.sq)) else {continue};
+        let Some((amount,free))=site.card.destination_price().and_then(|rule| rule.quote(card, body & bit(sq) != 0)) else {continue};
         if !site.is_rubble && !state.site_is_silenced(sq) && !state.acid_rain_at(sq) {
             discount+=amount;
             waive|=free;
@@ -405,11 +412,11 @@ fn intrinsic_location_cost(
     let count = match population {
         Population::HereOrAdjacent => {
             let area = adjacent_area(at.sq, terrain.wrap);
-            state.units.iter().filter(|unit| area & bit(unit.sq) != 0).count()
+            state.units.iter().filter(|unit| area & crate::ecs::geometry::occupied_squares(unit) != 0).count()
         }
         Population::EnemiesInWaterBody => {
             let body = crate::catalog::minion_combat::water_body_mask(at.sq, *terrain);
-            state.units.iter().filter(|u| u.controller != player && body & bit(u.sq) != 0).count()
+            state.units.iter().filter(|u| u.controller != player && body & crate::ecs::geometry::occupied_squares(u) != 0).count()
         }
     };
     cost.saturating_sub(amount.saturating_mul(count as u16))

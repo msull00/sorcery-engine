@@ -30,7 +30,7 @@ fn avatar_of_air_choices(
         return;
     }
     for target in &state.units {
-        if target.sq == unit.sq && target.region == Region::Surface {
+        if crate::ecs::geometry::occupies(state, target, Loc { sq: unit.sq, region: Region::Surface }) {
             let mut d = valid_dests;
             while d != 0 {
                 let sq = d.trailing_zeros() as u8;

@@ -145,7 +145,8 @@ pub(crate) fn magic_choices(
                     continue;
                 }
                 // Option 1: Submerge (unit on Surface of a Water site).
-                if unit.region == Region::Surface && terrain.water & bit(unit.sq) != 0 {
+                // A larger one can't submerge unless all its sites are water (Codex, Oversized Units).
+                if unit.region == Region::Surface && geometry::occupied_squares(unit) & !terrain.water == 0 {
                     add(Some(unit.sq), Some(unit.id));
                 }
                 // Option 2: Pull into an adjacent void.

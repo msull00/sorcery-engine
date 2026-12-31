@@ -8,13 +8,22 @@ use crate::effects::{
     EffectCtx, EffectOp, HookKind, ScriptRegistry, TraceHit, discard_at,
 };
 use crate::engine::{Action, PromptReply, Spellcaster, DeckChoice, check_state_based_with, Activation};
-use crate::grid::{Loc, NUM_SQUARES, Region, bit, nearby_mask};
+use crate::grid::{Loc, NUM_SQUARES, Region, bit};
 use crate::damage::scripted::{self as scripted_damage, Return as DamageReturn};
 use crate::state::{GameState, Mutation, PlayerId, Unit};
 use crate::summon::{Arrival, EntryBatch};
 
 use crate::generated_rule_permissions::RandomEvent;
 pub(crate) const D6: [u16; 6] = [1, 2, 3, 4, 5, 6];
+pub(crate) const SQUARES: [u16; NUM_SQUARES] = {
+    let mut squares = [0; NUM_SQUARES];
+    let mut sq = 0;
+    while sq < NUM_SQUARES {
+        squares[sq] = sq as u16;
+        sq += 1;
+    }
+    squares
+};
 pub(crate) const D20: [u16; 20] = [
     1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20,
 ];
@@ -41,6 +50,9 @@ pub(crate) enum Continuation {
         outcome: EffectOutcome,
     },
     CatalogD6(EffectCtx),
+    TeleportArtifact { ctx: EffectCtx, id: u16 },
+    Hunt(EffectCtx),
+    Landing { ctx: EffectCtx, include_self: bool },
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -64,6 +76,9 @@ impl Continuation {
             | Self::TeleportSource(ctx)
             | Self::MutateSource(ctx)
             | Self::CatalogD6(ctx)
+            | Self::TeleportArtifact { ctx, .. }
+            | Self::Hunt(ctx)
+            | Self::Landing { ctx, .. }
             | Self::Effect { ctx, .. } => ctx,
         }
     }
@@ -304,7 +319,7 @@ pub(crate) fn pending(state: &GameState) -> Option<Pending<'_>> {
 
 fn controller_override(state: &GameState, natural: PlayerId) -> Option<PlayerId> {
     let machines = state.artifacts.iter().filter_map(|artifact| {
-        if artifact.card.controls_all_random() && !state.acid_rain_at(artifact.sq) {
+        if artifact.card.controls_all_random() && !state.artifact_silenced_by_acid_rain(artifact) {
             state
                 .artifact_controller(artifact)
                 .map(|controller| (artifact.id, controller))
@@ -335,7 +350,7 @@ fn extra_rolls(state: &GameState, player: PlayerId) -> usize {
         .iter()
         .filter_map(|artifact| {
             let RandomEvent::BearerExtraRolls{extra}=artifact.card.random_event()? else{return None};
-            (!state.acid_rain_at(artifact.sq) && state.artifact_controller(artifact)==Some(player)).then_some(usize::from(extra))
+            (!state.artifact_silenced_by_acid_rain(artifact) && state.artifact_controller(artifact)==Some(player)).then_some(usize::from(extra))
         })
         .sum()
 }
@@ -359,6 +374,7 @@ pub(crate) fn determine(
     let mut ids;
     let candidates = if matches!(continuation,
         Continuation::DamageUnit { .. }
+        | Continuation::Hunt(_)
         | Continuation::Effect { outcome: EffectOutcome::Artifact, .. }
     ) && !candidates.is_sorted() {
         ids = SmallVec::<[u16; 4]>::from_slice(candidates);
@@ -607,6 +623,18 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
         }
         Continuation::MutateSource(ctx) => mutate_source(state, ctx, outcome),
         Continuation::CatalogD6(ctx) => crate::catalog::minion_entry::finish_d6::<TRACE, R>(state, ctx, outcome, registry, trace),
+        Continuation::TeleportArtifact { id, .. } => {
+            crate::catalog::equipment_rules::land_artifact(state, id, outcome as u8);
+        }
+        Continuation::Hunt(ctx) => {
+            if let Some(unit) = ctx.source_unit.and_then(|id| state.live_unit(id)) {
+                crate::turn::start::hunt_down::<TRACE, R>(state, unit, outcome, registry, trace);
+            }
+        }
+        Continuation::Landing { ctx, include_self } => crate::catalog::targeted_magic::land::<TRACE, R>(
+            state, ctx, outcome as u8, include_self,
+            damage_return.expect("a landing spell returns to its zone"), registry, trace,
+        ),
         Continuation::Effect { ctx, outcome: kind } => {
             let effect = effect.expect("random IR effect retained its instructions");
             let selected = if let EffectOutcome::Discard { victim } = kind {
@@ -633,7 +661,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
             let batch = entries.take().unwrap_or_default();
             batch.after_genesis::<TRACE, R>(arrival, state, registry, trace);
         }
-    } else if matches!(continuation, Continuation::Effect { .. })
+    } else if matches!(continuation, Continuation::Effect { .. } | Continuation::TeleportArtifact { .. })
         && draw_followups.is_none()
         && pending(state).is_none()
         && crate::resolution::draw::pending(state).is_none()
@@ -666,11 +694,15 @@ pub(crate) fn fishing_actions(state: &GameState, player: PlayerId, out: &mut Vec
         .filter(|unit| grants_fishing(state, unit))
     {
         for fisher in state.units.iter().filter(|unit| {
-            unit.sq == salmon.sq && unit.id != salmon.id && can_fish(state, unit, player)
+            shares_site(unit, salmon) && unit.id != salmon.id && can_fish(state, unit, player)
         }) {
             out.push(Action::activate(fisher.id, Activation::TapForRoll { grantor_id: salmon.id }));
         }
     }
+}
+
+fn shares_site(fisher: &Unit, salmon: &Unit) -> bool {
+    crate::ecs::geometry::occupied_squares(fisher) & bit(salmon.sq) != 0
 }
 
 fn grants_fishing(state: &GameState, unit: &Unit) -> bool {
@@ -696,7 +728,7 @@ pub(crate) fn fish<const TRACE: bool, R: ScriptRegistry>(
     let fisher = state.unit_index(fisher).ok_or("no fishing unit")?;
     let salmon = state.units[state.unit_index(salmon).ok_or("no Salmon of Knowledge")?];
     let unit = state.units[fisher];
-    if unit.sq != salmon.sq
+    if !shares_site(&unit, &salmon)
         || unit.id == salmon.id
         || !can_fish(state, &unit, player)
         || !grants_fishing(state, &salmon)
@@ -825,7 +857,6 @@ pub(crate) fn jest<const TRACE: bool>(
     else {
         return true;
     };
-    let near = nearby_mask(unit.sq, state.edges_connected());
     if TRACE {
         trace.push(TraceHit {
             card: ctx.source_card,
@@ -837,7 +868,7 @@ pub(crate) fn jest<const TRACE: bool>(
     for player in [0, 1] {
         if state
             .avatar_of(player)
-            .is_some_and(|av| (include_self || player!=ctx.controller) && av.region == unit.region && near & bit(av.sq) != 0)
+            .is_some_and(|av| (include_self || player!=ctx.controller) && crate::ecs::geometry::in_proximity(state, &unit, av, true))
         {
             victims |= 1 << player;
         }
@@ -926,6 +957,18 @@ pub(crate) fn damage_unit<const TRACE: bool, R: ScriptRegistry>(
         scripted_damage::start_effect::<TRACE, R>(state, ctx, [], after, registry, trace);
     } else if !matches!(after, DamageReturn::Settlement) {
         state.random_prompt.as_mut().expect("pending random damage")
+            .follow_ups.get_or_insert_default().damage_return = Some(after);
+    }
+}
+
+/// Land a unit on a random square, then finish the spell.
+pub(crate) fn landing<const TRACE: bool, R: ScriptRegistry>(
+    state: &mut GameState, ctx: EffectCtx, include_self: bool, after: DamageReturn, registry: &R, trace: &mut Vec<TraceHit>,
+) {
+    if let Some(sq) = determine(state, ctx.controller, &SQUARES, Continuation::Landing { ctx, include_self }) {
+        crate::catalog::targeted_magic::land::<TRACE, R>(state, ctx, sq as u8, include_self, after, registry, trace);
+    } else {
+        state.random_prompt.as_mut().expect("pending random landing")
             .follow_ups.get_or_insert_default().damage_return = Some(after);
     }
 }

@@ -451,8 +451,8 @@ pub(crate) fn on_turn_end(state: &mut GameState, ending_player: PlayerId) {
 // --- Skeleton Sacrifice Cemetery Summons (Barrow Wight, Bone Jumble, Fowl Bones) ---
 
 fn can_sacrifice(state: &GameState, unit: &Unit) -> bool {
+    // The ability is the cemetery card's, so the token need not have any.
     unit.card.eligible_for_skeleton_sacrifice() && state.unit_is_token(unit)
-        && !unit.is_disabled() && !unit.silenced
 }
 
 pub(crate) fn skeleton_sacrifice_choices(

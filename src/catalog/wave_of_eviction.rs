@@ -1,3 +1,4 @@
+use crate::ecs::geometry;
 use crate::resolution::declared_draw::Continuation;
 use crate::effects::{Duration, HookKind, ScriptRegistry, TraceHit, apply_flood_sites};
 use crate::engine::{MovementTarget, check_state_based_with};
@@ -130,11 +131,14 @@ impl Wave {
             self.flooded |= wet;
             let walls = CrossingWalls::capture(state, state.edges_connected());
             let moved = if let Some(to) = destination {
-                let enemies = state.units.iter().enumerate()
-                    .filter(|(_, unit)| unit.sq == sq && (!self.enemies_only || unit.controller != player))
-                    .fold(0, |mask, (index, _)| mask | (1u64 << index));
+                let mut enemies = 0;
                 let mut destinations = [None; NUM_SQUARES];
-                destinations[sq as usize] = Some(to);
+                for (index, unit) in state.units.iter().enumerate() {
+                    if geometry::occupied_squares(unit) & bit(sq) != 0 && (!self.enemies_only || unit.controller != player) {
+                        enemies |= 1u64 << index;
+                        destinations[usize::from(unit.sq)] = Some(geometry::translated_square(sq, to, unit.sq));
+                    }
+                }
                 push_units(state, PushSource::Magic(player), &destinations, enemies)
             } else {
                 ForcedMoves::new()

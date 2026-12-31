@@ -204,6 +204,8 @@ pub(crate) fn resume<const TRACE: bool, R: ScriptRegistry>(
         let Some(old) = state.sites[usize::from(sq)] else {
             continue;
         };
+        // No one controls Rubble (Codex, Rubble), so no atlas replaces it.
+        if old.is_rubble { continue; }
         let player = old.controller;
         let Some(&top) = state.players[usize::from(player)].atlas.last() else {
             continue;

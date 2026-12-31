@@ -34,8 +34,9 @@ fn active(state: &GameState, artifact: &Artifact, bearer: u16) -> bool {
         && !state.artifact_silenced_by_acid_rain(artifact)
 }
 
+/// The bearer's active Lances, oldest first. A strike refers to them by position.
 pub(crate) fn bonuses(state: &GameState, bearer: u16) -> impl Iterator<Item = (&Artifact, i16)> {
-    state
+    let mut lances: smallvec::SmallVec<[_; 4]> = state
         .artifacts
         .iter()
         .filter_map(move |artifact| {
@@ -49,6 +50,9 @@ pub(crate) fn bonuses(state: &GameState, bearer: u16) -> impl Iterator<Item = (&
                 None
             }
         })
+        .collect();
+    lances.sort_unstable_by_key(|(artifact, _)| artifact.id);
+    lances.into_iter()
 }
 
 pub(crate) fn bonus(state: &GameState, bearer: u16) -> i16 {

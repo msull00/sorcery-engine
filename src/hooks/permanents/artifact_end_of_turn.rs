@@ -12,7 +12,7 @@ pub(crate) fn attachment_choices(state: &GameState, artifact_id: u16)
     let mut choices = smallvec::SmallVec::new();
     let Some(a) = state.artifacts.iter().find(|a| a.id == artifact_id) else { return choices };
     let Some(TurnEvent::EndAttachIfAbandoned { diagonal }) = a.card.turn_event() else { return choices };
-    if a.carried_by.is_some() || state.acid_rain_at(a.sq) { return choices }
+    if a.carried_by.is_some() || state.artifact_silenced_by_acid_rain(a) { return choices }
     let wrap = state.edges_connected();
     let area = if diagonal { nearby_mask(a.sq, wrap) } else { adjacent_area(a.sq, wrap) };
     for u in &state.units {

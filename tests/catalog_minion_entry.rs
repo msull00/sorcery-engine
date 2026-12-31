@@ -700,6 +700,26 @@ fn a_disabled_silencer_silences_nothing() {
 }
 
 #[test]
+fn a_silencer_under_a_silence_aura_silences_nothing_whichever_came_first() {
+    for name in ["Sister Stefánia", "Sisters of Silence"] {
+        for silencer_first in [true, false] {
+            let label = format!("{name}, silencer first: {silencer_first}");
+            let mut state = realm();
+            let bear = put(&mut state, "Wild Boars", 1, 12, Region::Surface);
+            let early = silencer_first.then(|| put(&mut state, name, 0, 6, Region::Surface));
+            assert_eq!(unit(&state, bear).silenced, silencer_first, "{label}");
+            state.players[0].hand = vec![card("Silence")];
+            // The Aura covers 6 and not 12, and neither minion can silence it.
+            act(&mut state, 0, Action::CastAura { hand_idx: 0, anchor_sq: 0 });
+            let silencer = early.unwrap_or_else(|| put(&mut state, name, 0, 6, Region::Surface));
+            settle(&mut state);
+            assert!(unit(&state, silencer).silenced, "{label}");
+            assert!(!unit(&state, bear).silenced, "{label}");
+        }
+    }
+}
+
+#[test]
 fn a_silencer_and_a_minion_that_disables_at_rest_apply_oldest_first() {
     for name in ["Sister Stefánia", "Sisters of Silence"] {
         for rival in ["Hillock Basilisk", "Stone-gaze Gorgons"] {

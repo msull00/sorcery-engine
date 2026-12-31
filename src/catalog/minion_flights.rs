@@ -276,6 +276,7 @@ fn pick_fighters<const TRACE: bool, R: ScriptRegistry>(
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) {
+    if crate::catalog::targeted_magic::site_ward_blocks(state, player, at.sq) { return; }
     let minions = enemy_minions_at(state, player, at);
     match minions.as_slice() {
         [first, second] => fight::<TRACE, R>(state, *first, *second, registry, trace),
@@ -808,11 +809,12 @@ pub(crate) fn after_site_strike<const TRACE: bool>(state: &mut GameState, attack
         }
     }) else { return };
     state.kill_credit.record(crate::ecs::credit::Cause::Ability, Some(lord.id), None);
-    let at = Loc { sq, region: Region::Surface };
+    // A site's "there" covers its surface and its subsurface.
     let victims: SmallVec<[u16; 8]> = state
         .units
         .iter()
-        .filter(|unit| other_minions && unit.id != lord.id && !unit.is_avatar && geometry::occupies(state, unit, at))
+        .filter(|unit| other_minions && unit.id != lord.id && !unit.is_avatar
+            && geometry::locations(state, unit).any(|at| at.sq == sq && at.region != Region::Void))
         .map(|unit| unit.id)
         .collect();
     for id in victims {
@@ -936,6 +938,11 @@ fn break_everything_here<const TRACE: bool>(state: &mut GameState, player: Playe
                 crate::ecs::lifecycle::ArtifactDestination::Cemetery,
                 crate::ecs::lifecycle::ArtifactOrder::KeepOrder,
             );
+        }
+    }
+    if at == geometry::aura_location(state, at.sq) {
+        while let Some(index) = state.auras.iter().position(|aura| aura.sq_mask & bit(at.sq) != 0) {
+            if crate::ecs::lifecycle::dispel_aura(state, index).is_err() { break; }
         }
     }
     if site && at.region == Region::Surface && state.sites[usize::from(at.sq)].is_some() {

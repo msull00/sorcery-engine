@@ -387,7 +387,7 @@ pub(crate) fn resume<const TRACE: bool, R: ScriptRegistry>(
     if state.phase != Phase::Over {
         match draw.completion {
             Completion::AddArtifactLevel { id } => crate::catalog::equipment_rules::add_artifact_level(state, id),
-            Completion::TeleportArtifact { id } => crate::catalog::equipment_rules::teleport_artifact(state, id),
+            Completion::TeleportArtifact { id } => crate::catalog::equipment_rules::teleport_artifact(state, id, draw.player),
             _ => {}
         }
     }

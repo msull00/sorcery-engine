@@ -11,6 +11,8 @@ pub struct Replay {
     #[serde(default, skip_serializing_if = "TournamentRules::is_standard")]
     tournament: TournamentRules,
     pub(super) steps: Vec<Step>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    concession: Option<Concession>,
 }
 #[derive(Serialize, Deserialize)]
 pub(super) struct Step {
@@ -18,6 +20,18 @@ pub(super) struct Step {
     pub(super) viewer: u8,
     pub(super) choice: Choice,
 }
+/// Ends the match after every step, without answering a decision.
+#[derive(Serialize, Deserialize)]
+struct Concession {
+    revision: u64,
+    seat: u8,
+}
+
+/// Every reply answers a decision.
+const REPLIES: u32 = 1;
+/// A concession follows the replies. Builds that only know the first schema
+/// skip the unknown field, so the number is what makes them refuse the log.
+const CONCEDED: u32 = 2;
 
 #[derive(Debug, PartialEq, Eq)]
 /// Recovery or recording could not start or continue.
@@ -54,11 +68,12 @@ impl Session {
         }
         let mut session = Self::new_with_rules(config.clone(), tournament).map_err(ReplayError::Setup)?;
         session.log = Some(Replay {
-            schema: 1,
+            schema: REPLIES,
             build: build.into(),
             config,
             tournament,
             steps: Vec::new(),
+            concession: None,
         });
         Ok(session)
     }
@@ -69,10 +84,16 @@ impl Session {
 }
 
 impl Replay {
+    pub(super) fn concede(&mut self, revision: u64, seat: Player) {
+        self.schema = CONCEDED;
+        self.concession = Some(Concession { revision, seat: seat.into() });
+    }
+
     /// Rebuild choices from pinned rules and continue recording. The caller
     /// authenticates stored logs and supplies the independently trusted build ID.
     pub fn restore(self, build: &str) -> Result<Session, ReplayError> {
-        if self.schema != 1 || self.build != build || build.trim().is_empty() {
+        let schema = if self.concession.is_some() { CONCEDED } else { REPLIES };
+        if self.schema != schema || self.build != build || build.trim().is_empty() {
             return Err(ReplayError::Incompatible);
         }
         let mut session = Session::new_with_rules(self.config.clone(), self.tournament)
@@ -87,6 +108,16 @@ impl Replay {
             session
                 .submit(viewer, &decision, step.choice)
                 .map_err(|_| ReplayError::InvalidStep(step.revision))?;
+        }
+        if let Some(end) = &self.concession {
+            let bad = || ReplayError::InvalidStep(session.revision());
+            if end.revision != session.revision() {
+                return Err(bad());
+            }
+            let seat = Player::try_from(end.seat).map_err(|_| bad())?;
+            session
+                .concede(seat)
+                .map_err(|_| ReplayError::InvalidStep(end.revision))?;
         }
         session.log = Some(self);
         Ok(session)

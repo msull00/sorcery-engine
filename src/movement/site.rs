@@ -215,6 +215,9 @@ pub(crate) fn shift_occupants(
     for (sq, _) in &mut state.site_modifiers.dark_alley_first {
         *sq = destinations[usize::from(*sq)].unwrap_or(*sq);
     }
+    for (_, sq) in &mut state.minion_conditions.castle_haunt_sites {
+        *sq = destinations[usize::from(*sq)].unwrap_or(*sq);
+    }
     let oversized = state
         .units
         .iter()

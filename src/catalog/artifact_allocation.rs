@@ -94,6 +94,8 @@ impl Allocation {
                     )
             })
             .map(|a| a.id)
+            .chain(crate::catalog::zone_choices::automatons_where(state, |at| geometry::occupies(state, minion, at))
+                .into_iter().filter(|id| !self.selected.contains(id)))
             .collect()
     }
 
@@ -163,6 +165,9 @@ impl Allocation {
             return;
         }
         crate::ecs::lifecycle::destroy_artifacts(state, &self.selected);
+        for &id in &self.selected {
+            crate::effects::kill_unit_id(state, id);
+        }
         for i in 0..state.units.len() {
             if !state.units[i].is_avatar {
                 state.units[i].tapped = true;

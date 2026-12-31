@@ -16,12 +16,14 @@ sorcery-engine = { git = "https://github.com/caspiano/sorcery-engine.git", featu
 ## Core entrypoints
 
 - **Deck validation:** `sorcery_engine::deck::validate_entries(GameFormat, &[DeckEntry])` and `DeckSpec::registration_key()`.
-- **Card lookup:** `sorcery_engine::cards::card_by_name(&str)` (handles pre-game marks like `Treasure Map [X=A1]`).
+- **Card lookup:** `sorcery_engine::cards::card_by_name(&str)` (handles pre-game marks like `Treasure Map [X=A1]`). `CardId::from_name(&str)` returns an error that names the unknown card.
+- **Setup:** `DeckSpec::new("Magician")?.spellbook(60, "Grey Wolves")?` (also `atlas` and `collection`) and `GameConfig::new([deck.clone(), deck]).seed(17)`. `Player::P0` is seat 0 and `Player::P1` is seat 1.
 - **Hosted match:** `sorcery_engine::session::Session::new(GameConfig)`:
   - `pending_players()` -> seats that can currently act (both seats during opening).
   - `decision(player)` -> `Option<Decision>` (keep on host; send only projected fields).
   - `decision.choices_from(ChoiceSource)` / `decision.choice_source(Choice)` -> card-centric grouping across `Visible`, `Stolen` and `Special`.
   - `submit(player, &decision, choice)` -> advances `revision` and invalidates all outstanding decisions.
+  - `play(player, action)` -> local games, tests and bots only. It returns that player's events but cannot detect stale replies.
   - `events_since(viewer, since_revision)` / `last_events(viewer)` -> viewer-redacted `Vec<Event>` (`Viewer::Seat(Player)` or `Viewer::spectator()`).
 - **Policy simulation:** `sorcery_engine::simulation::Simulation`.
 - **WebAssembly / TypeScript:** `bindings/wasm/` (`cardByName`, `validateDeckJson`, `WasmSession`, `types.d.ts`).

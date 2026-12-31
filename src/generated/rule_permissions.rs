@@ -1395,7 +1395,7 @@ pub enum SiteExchange {
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SiteContact {
-    KillEnteringSurfaceMinion { spare_airborne: bool },
+    KillEnteringMinion { spare_airborne: bool },
     CrossingDamage { enemies_only: bool, amount: i16 },
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -2110,7 +2110,7 @@ impl crate::cards::CardId { pub(crate) fn travel(self)->Option<Travel> { match s
 _ => None,
 } } }
 impl crate::cards::CardId { pub(crate) fn site_contact(self)->Option<SiteContact> { match self.0 {
-    132 => Some(SiteContact::KillEnteringSurfaceMinion { spare_airborne: true }), // Bottomless Pit
+    132 => Some(SiteContact::KillEnteringMinion { spare_airborne: true }), // Bottomless Pit
     137 => Some(SiteContact::CrossingDamage { enemies_only: true, amount: 1 }), // Briar Patch
 _ => None,
 } } }
@@ -2384,7 +2384,7 @@ impl crate::cards::CardId { pub(crate) fn borrowing(self) -> Option<Borrow> { ma
     489 => Some(BanishAvatar { mana: 3, until: Mask }), // Imposter
     557 => Some(FightOtherUnits { adjacent_only: false }), // Lord of Lies
     751 => Some(DestroyStruckSite { immobilize: true, digest: 1 }), // Realm-Eater
-    798 => Some(RepeatDeathrite { surface_only: true }), // Saintweald
+    798 => Some(RepeatDeathrite { surface_only: false }), // Saintweald
     978 => Some(BanishDeadMinion { grant_types: true }), // The Pallid Bust
     1048 => Some(PrintedInRealm { avatars: true, spellcasters: true }), // Vivien the Enchantress
     _ => None,
@@ -3454,11 +3454,11 @@ impl crate::cards::CardId {
         match self.0 {
             67 => Some(MinionCondition::ChargeAndLethalIfAllyDiedLastTurn), // Avenging Angel
             81 => Some(MinionCondition::SacrificeSkeletonToSummonFromCemetery { mana_cost: 2, use_skeleton_region: false }), // Barrow Wight
-            122 => Some(MinionCondition::SacrificeSkeletonToSummonFromCemetery { mana_cost: 1, use_skeleton_region: false }), // Bone Jumble
+            122 => Some(MinionCondition::SacrificeSkeletonToSummonFromCemetery { mana_cost: 1, use_skeleton_region: true }), // Bone Jumble
             164 => Some(MinionCondition::CastEliteOrUniqueDiesIfLeaves), // Castle Haunt
             300 => Some(MinionCondition::PowerIfLostLifeThisTurn { bonus: 2 }), // Enraged Familiar
             326 => Some(MinionCondition::LeapOverAdjacentSites), // Felbog Frog Men
-            367 => Some(MinionCondition::SacrificeSkeletonToSummonFromCemetery { mana_cost: 1, use_skeleton_region: false }), // Fowl Bones
+            367 => Some(MinionCondition::SacrificeSkeletonToSummonFromCemetery { mana_cost: 1, use_skeleton_region: true }), // Fowl Bones
             462 => Some(MinionCondition::DisabledUntilNearbyMortalOrBeastDies), // Hollow One
             513 => Some(MinionCondition::FreeCastIfAlliedMortalDiedThisTurn), // Keening Banshee
             1105 => Some(MinionCondition::SacrificeSkeletonToSummonFromCemetery { mana_cost: 4, use_skeleton_region: true }), // Zombie Bruiser

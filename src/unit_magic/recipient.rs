@@ -163,10 +163,10 @@ impl TargetSpec {
             self,
             Self::Bless | Self::AlliedSite | Self::LocationWithinTwoSteps
         ) {
-            let sites = crate::catalog::magic::region_sites(state.terrain_masks(), origin.region);
+            // Neither "a nearby site" nor "an allied site" is a target, so both cross regions.
             let mut locations = match self {
-                Self::Bless => nearby & sites,
-                Self::AlliedSite => state.site_owner_mask(player) & sites,
+                Self::Bless => nearby,
+                Self::AlliedSite => state.site_owner_mask(player),
                 _ => crate::actions::locations_within_two_steps(state, origin),
             };
             while locations != 0 {
@@ -205,8 +205,7 @@ impl TargetSpec {
                     !unit.is_avatar && geometry::overlaps_area(state, unit, origin, nearby)
                 }
                 Self::Slide => {
-                    (unit.controller == player || unit.is_disabled())
-                        && geometry::shares_region(state, origin, unit)
+                    unit.controller == player || unit.is_disabled()
                 }
                 Self::SacrificeUndead => {
                     crate::catalog::unit_projectiles::sacrificable_undead(state, unit, player)
@@ -231,7 +230,6 @@ impl TargetSpec {
         card: CardId,
         mut offer: impl FnMut(&Unit, Option<Loc>),
     ) {
-        let regions = geometry::regions_at(state, origin);
         let site = chooses_site(card);
         for unit in &state.units {
             if unit.controller != player || state.unit_protected_from_non_unit(unit) {
@@ -244,11 +242,9 @@ impl TargetSpec {
                     }
                     if site && unit.footprint.is_some() {
                         for at in geometry::locations(state, unit) {
-                            if regions & geometry::regions_at(state, at) != 0 {
-                                offer(unit, Some(at));
-                            }
+                            offer(unit, Some(at));
                         }
-                    } else if geometry::shares_region(state, origin, unit) {
+                    } else {
                         offer(unit, None);
                     }
                 }

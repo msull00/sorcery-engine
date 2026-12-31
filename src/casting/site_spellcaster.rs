@@ -393,6 +393,7 @@ pub(crate) fn cast<const TRACE: bool, R: ScriptRegistry>(
         state.players[usize::from(player)].remove_hand_card(index);
         prepared.cast::<TRACE, R>(state, player, registry, trace);
     }
+    crate::catalog::equipment_rules::level_artifacts_matching_cost(state, player, physical);
     Ok(())
 }
 

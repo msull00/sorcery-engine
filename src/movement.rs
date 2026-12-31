@@ -684,7 +684,7 @@ impl SiteVisit {
         };
         if asks || crate::catalog::site_modifiers::acts_on_entry(state, site, unit)
             || (registry.site_movement(site.card).is_some()
-                && crate::hooks::movement::applies(state, site, unit, self.to))
+                && crate::hooks::movement::applies(state, site, unit, self.from, self.to))
         {
             PrintedSiteMovement::Immediate
         } else {

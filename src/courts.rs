@@ -16,7 +16,7 @@ use crate::generated_rule_permissions::CourtRule::*;
 fn blighted_squares(state: &GameState) -> u32 {
     state.artifacts.iter()
         .filter(|a| matches!(a.card.court_rule(),Some(DisableHostSite {surface_only}) if !surface_only || a.region==Region::Surface)
-            && !state.acid_rain_at(a.sq))
+            && !state.artifact_silenced_by_acid_rain(a))
         .fold(0, |mask, a| mask | bit(a.sq))
 }
 

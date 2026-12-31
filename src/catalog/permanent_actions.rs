@@ -566,6 +566,7 @@ fn idol_draws<const TRACE: bool>(
                 .iter()
                 .filter(|idol| {
                     is_false_idol(idol.card)
+                        && !state.artifact_silenced_by_acid_rain(idol)
                         && idol.region == unit.region
                         && nearby_mask(idol.sq, wrap) & squares != 0
                 })
@@ -930,6 +931,7 @@ pub(crate) fn surfaced_treasures<const TRACE: bool>(
         .iter()
         .filter(|a| {
             is_treasure_card(a.card) && a.carried_by.is_some() && a.region == Region::Surface
+                && !state.artifact_silenced_by_acid_rain(a)
         })
         .map(|a| (state.artifact_controller(a) == Some(state.active_player), a.id))
         .collect();
@@ -1018,10 +1020,8 @@ fn altar_sites(state: &GameState, player: PlayerId) -> impl Iterator<Item = (u8,
         (site.card.permanent_rule() == Some(Rule::SacrificeAtSiteInsteadOfDeathOnce)
             && site.controller == player
             && crate::catalog::sites_auras::site_active(state, site)
-            && !state
-                .permanent_actions
-                .altars_used
-                .contains(&(site.sq, site.entered_at)))
+            && !state.permanent_actions.altars_used.iter()
+                .any(|&(sq, entered)| entered == site.entered_at && (entered != 0 || sq == site.sq)))
         .then_some((site.sq, site.entered_at))
     })
 }

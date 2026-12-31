@@ -1,8 +1,14 @@
 name = "sorcery"
-defaultTargets = ["Sorcery"]
+defaultTargets = ["Sorcery", "fight_trace"]
 
 [leanOptions]
 warningAsError = true
 
 [[lean_lib]]
 name = "Sorcery"
+
+# Compiled because the interpreter takes about 30 seconds to list every fight.
+[[lean_exe]]
+name = "fight_trace"
+root = "FightTrace"
+srcDir = "traces"

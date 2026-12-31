@@ -636,11 +636,9 @@ fn resolve<const TRACE: bool>(
         Rule::BreakWards => {
             record::<TRACE>(site.card, controller, trace);
             let area = nearby_mask(site.sq, state.edges_connected());
+            let near = geometry::near_site(state, site.sq);
             let broken: SmallVec<[usize; 8]> = (0..state.units.len())
-                .filter(|&slot| {
-                    geometry::locations(state, &state.units[slot])
-                        .any(|at| at.region == Region::Surface && area & bit(at.sq) != 0)
-                })
+                .filter(|&slot| geometry::locations(state, &state.units[slot]).any(near))
                 .collect();
             for slot in broken {
                 state.units[slot].ward = false;

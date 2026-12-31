@@ -366,8 +366,8 @@ pub(crate) fn resolve_unit<const TRACE: bool, R: ScriptRegistry>(
             if let Some(demon) = state.live_unit(source)
                 && !geometry::units_share_location(state, &demon, &target_unit)
             {
-                let step = Loc { sq: demon.sq, region: demon.region };
-                if let Some(leg) = Leg::along(state, target, &[step]) {
+                let step = geometry::step_onto(state, &target_unit, Loc { sq: demon.sq, region: demon.region });
+                if let Some(leg) = step.and_then(|step| Leg::along(state, target, &[step])) {
                     crate::catalog::forced_travel::queue(
                         state, ForcedMovement::new(player, [leg.lure()], Tail::None),
                     );

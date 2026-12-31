@@ -204,8 +204,11 @@ fn departure_mask(unit: &Unit) -> u32 {
 }
 
 fn settle_departures(state: &mut GameState, moved: &ForcedMoves) {
-    for (unit, _) in moved {
-        crate::catalog::site_triggers::settle_departure(state, unit.id, departure_mask(unit));
+    // Minions that leave together leave in a fixed order, whatever their storage.
+    let mut departures: smallvec::SmallVec<[_; 4]> = moved.iter().map(|(unit, _)| (unit.id, departure_mask(unit))).collect();
+    departures.sort_unstable();
+    for (id, old) in departures {
+        crate::catalog::site_triggers::settle_departure(state, id, old);
     }
 }
 
@@ -314,6 +317,7 @@ impl MovePlan<'_> {
             crate::resting::mark(world, unit.id);
             departures.push((unit.id, Loc { sq: unit.sq, region: unit.region }, departure_mask(&unit)));
         }
+        departures.sort_by_key(|&(id, ..)| id);
         for &(id, _, old) in &departures {
             crate::catalog::site_triggers::settle_departure(world, id, old);
         }
@@ -609,6 +613,9 @@ impl DisplacementPlan<'_> {
                 crate::movement::following::avatar_arrived(self.world, unit.id);
             }
         }
+        // The first arrival can spend a site's ability or remove the site, so
+        // the order must not depend on how units are stored.
+        self.moved.sort_by_key(|(unit, _)| unit.id);
         self.moved
     }
 }

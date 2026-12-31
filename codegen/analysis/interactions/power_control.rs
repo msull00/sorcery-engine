@@ -224,44 +224,13 @@ fn the_power_contract_rejects_an_unrelated_tag() {
     operands(&report);
 }
 
-fn build_lean_models() {
-    let output = std::process::Command::new("lake").current_dir("verification").arg("build").output().expect("start Lean");
-    assert!(output.status.success(), "{}{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
-}
-
-fn lean_trace(bonus: i32, limit: i32) -> String {
-    let output = std::process::Command::new("lake")
-        .current_dir("verification")
-        .args([
-            "env",
-            "lean",
-            "-DwarningAsError=true",
-            "--run",
-            "traces/PowerControlTrace.lean",
-            "--",
-        ])
-        .arg(bonus.to_string())
-        .arg(limit.to_string())
-        .output()
-        .expect("start Lean");
-    assert!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    String::from_utf8(output.stdout).unwrap()
-}
-
+/// `power-control.txt` holds the Lean results for a bonus of 1 and a threshold
+/// of 1. The `power_control_rows` comparison in `tests/lean` checks those rows.
 #[test]
-fn compiled_power_control_trace() {
-    build_lean_models();
+fn compiled_grants_match_the_power_control_fixture() {
     let (_, report) = catalogue_report();
     let (bonuses, limit) = operands(&report);
-    // The gameplay fixture exercises one nearby bonus. Other eligible
-    // amounts can coexist without changing those 54 scenarios.
-    let fixture = include_str!("../../../verification/fixtures/power-control.txt");
-    assert!(
-        bonuses.into_iter().any(|n| lean_trace(n, limit) == fixture),
-        "no compiled nearby power grant matches the gameplay trace"
-    );
+    // Other eligible amounts can coexist without changing the fixture's scenarios.
+    assert!(bonuses.contains(&1), "no compiled nearby power grant matches the gameplay trace");
+    assert_eq!(limit, 1, "the compiled control threshold differs from the gameplay trace");
 }

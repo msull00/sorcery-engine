@@ -351,7 +351,8 @@ pub(crate) fn artifact_top_look(state: &GameState, player: PlayerId) -> Option<C
 fn source_allows_target(state: &GameState, player: PlayerId, source: CastSource, target: CastTarget) -> bool {
     match source {
         CastSource::SpellbookTop(TopCast::Card(card)) => permission::top_minion_here(state,player,card,target),
-        CastSource::SpellbookTop(TopCast::AtArtifact { artifact_id: id }) => artifact_location(state, id).is_some_and(|at| matches!(target, CastTarget::Minion { dest, .. } if dest == at)),
+        CastSource::SpellbookTop(TopCast::AtArtifact { artifact_id: id }) => state.players[usize::from(player)].spellbook.last()
+            .is_some_and(|&card| matches!(target, CastTarget::Minion { dest, .. } if summoned_at_artifact(state, id, card, dest))),
         _ => true,
     }
 }
@@ -841,7 +842,7 @@ fn offer_permanent_targets(
             let own_sites = state.site_owner_mask(player);
             let mut offer = |areas, use_mark| {
                 minion_cast::for_each_location(areas, |dest| {
-                    if (unit_caster || artifact_location(state, caster_id) == Some(dest))
+                    if (unit_caster || summoned_at_artifact(state, caster_id, card, dest))
                         && price.is_none_or(|price| price.for_minion(state, player, card, dest, &terrain, use_mark).is_ok())
                     {
                         push(CastTarget::Minion { dest, cost: MinionCost { alternate, use_mark } });
@@ -928,6 +929,12 @@ fn caster_cost(
         normal.saturating_sub(u16::from(card.def().cost.unwrap_or(0)))
     });
     Some((None, cost))
+}
+
+/// Whether a minion summoned to `dest` is at the artifact with any of its squares.
+fn summoned_at_artifact(state: &GameState, id: u16, card: CardId, dest: Loc) -> bool {
+    artifact_location(state, id).is_some_and(|at| at.region == dest.region
+        && crate::ecs::geometry::square_mask(crate::ecs::geometry::Footprint::for_entry(card), dest.sq) & bit(at.sq) != 0)
 }
 
 fn artifact_location(state: &GameState, id: u16) -> Option<Loc> {
@@ -1132,10 +1139,8 @@ pub(crate) fn cast<const TRACE: bool, R: ScriptRegistry>(
         cast.reserve_cemetery(state, owner, registry)?;
         declaration.remove_card(state, player);
         cast.cast::<TRACE, R>(state, owner, registry, trace);
-        if matches!(declaration.source, CastSource::Hand(_) | CastSource::Stolen(_)) {
-            crate::catalog::equipment_rules::record_bearer_magic_cast(state, declaration.caster_id);
-            crate::catalog::equipment_rules::level_artifacts_matching_cost(state, player, physical);
-        }
+        crate::catalog::equipment_rules::record_bearer_magic_cast(state, declaration.caster_id);
+        crate::catalog::equipment_rules::level_artifacts_matching_cost(state, player, physical);
         return Ok(());
     }
 
@@ -1380,7 +1385,7 @@ fn quote_permanent(
                 Some(ambush_effect(state,card,u).ok_or("invalid Mortal")?)
             } else { None };
             if (victim.is_none() && locations[dest.region as usize] & bit(dest.sq) == 0)
-                || (!order.unit_caster && artifact_location(state, order.caster_id) != Some(dest))
+                || (!order.unit_caster && !summoned_at_artifact(state, order.caster_id, card, dest))
             {
                 return Err("illegal summoning location");
             }

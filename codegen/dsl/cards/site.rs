@@ -89,7 +89,7 @@ printings! { Site;
     },
     /// Whenever a non-Airborne minion enters this site, kill it.
     BottomlessPit {
-        site_contact => SiteContact::KillEnteringSurfaceMinion {
+        site_contact => SiteContact::KillEnteringMinion {
             spare_airborne: true,
         };
     },
@@ -614,7 +614,7 @@ printings! { Site;
     },
     /// Deathrite abilities here are also Genesis abilities.
     Saintweald {
-        borrowing => RepeatDeathrite { surface_only: true };
+        borrowing => RepeatDeathrite { surface_only: false };
     },
     /// Minions below nearby sites die.
     SeaOfAsh {

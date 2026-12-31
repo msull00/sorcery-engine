@@ -163,12 +163,9 @@ fn tap_ward_candidates(
     state: &GameState, player: PlayerId, sq: u8, mana_cost: u8,
 ) -> impl Iterator<Item = u16> + '_ {
     let affordable = state.available_mana(player) >= u16::from(mana_cost);
-    let near = nearby_mask(sq, state.edges_connected());
-    state.units.iter().filter_map(move |u| {
-        (affordable && !u.is_avatar && u.controller == player
-            && u.region != Region::Void && geometry::occupied_squares(u) & near != 0)
-            .then_some(u.id)
-    })
+    geometry::units_near_site(state, sq)
+        .filter(move |unit| affordable && !unit.is_avatar && unit.controller == player)
+        .map(|unit| unit.id)
 }
 
 impl AccessPayload for SitePrompt {
@@ -568,19 +565,20 @@ fn hostile_top_border(state: &GameState, unit: &Unit, from_sq: u8, to_sq: u8) ->
 pub(crate) fn surface_entry_blocked(
     state: &GameState, unit: &Unit, from: Loc, to_sq: u8, crosses_edge: bool, airborne: bool,
 ) -> bool {
-    let blocked = endless_fence_blocks_void_entry(state, from.region, to_sq)
-        || (from.region == Region::Surface && from.sq != to_sq && !airborne
-            && (occupied_entry_blocked(state, unit, to_sq)
-                || (crosses_edge && hostile_top_border(state, unit, from.sq, to_sq))));
+    let blocked = from.region == Region::Surface && from.sq != to_sq && !airborne
+        && (occupied_entry_blocked(state, unit, to_sq)
+            || (crosses_edge && hostile_top_border(state, unit, from.sq, to_sq)));
     blocked && !state.unit_ignores_site_abilities(unit)
 }
 
+/// Endless Fence keeps minions in the void from entering its span of land, at either level.
 pub(crate) fn endless_fence_blocks_void_entry(
     state: &GameState,
+    unit: &Unit,
     from_region: Region,
     to_sq: u8,
 ) -> bool {
-    if from_region != Region::Void {
+    if from_region != Region::Void || unit.is_avatar || state.unit_ignores_site_abilities(unit) {
         return false;
     }
     let terrain = state.terrain_masks();
@@ -1093,12 +1091,12 @@ pub(crate) fn resolve_reply<const TRACE: bool, R: ScriptRegistry>(
             }
         }
         (SitePrompt::BonfireDestroy { player, sq }, Action::ChoosePayment { pay: true }) => {
-            let near = nearby_mask(sq, state.edges_connected());
+            let near = geometry::near_site(state, sq);
             let mut i = state.artifacts.len();
             while i > 0 {
                 i -= 1;
                 let a = state.artifacts[i];
-                if near & bit(a.sq) != 0 && a.card.is_weapon_or_armor() {
+                if near(Loc { sq: a.sq, region: a.region }) && a.card.is_weapon_or_armor() {
                     let _ = remove_artifact_at(
                         state,
                         i,
@@ -1375,11 +1373,11 @@ pub(crate) fn resolve_site_genesis<const TRACE: bool, R: ScriptRegistry>(
     match site.card.site_trigger_genesis() {
         Some(crate::sites::rules::SiteTriggerGenesis::MayDestroyNearbyEquipment) => {
             record(trace);
-            let near = nearby_mask(sq, wrap);
+            let near = geometry::near_site(state, sq);
             if state
                 .artifacts
                 .iter()
-                .any(|a| near & bit(a.sq) != 0 && a.card.is_weapon_or_armor())
+                .any(|a| near(Loc { sq: a.sq, region: a.region }) && a.card.is_weapon_or_armor())
             {
                 open_prompt(
                     state,

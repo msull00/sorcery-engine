@@ -99,7 +99,8 @@ pub mod replay {
 
 /// Common imports for a trusted game. Hosted request and reply types live in [crate::session].
 pub mod prelude {
-    pub use crate::cards::{CardId, CardMark, card_by_name};
+    pub use crate::cards::{CardId, CardMark, UnknownCardName, card_by_name};
+    pub use crate::ecs::world::Player;
     pub use crate::simulation::{GameLimits, Simulation};
     pub use crate::game::{
         Action, ActionError, DeckChoice, DeckSpec, GameConfig, GameFormat, GameState,

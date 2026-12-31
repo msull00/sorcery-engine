@@ -2,7 +2,6 @@
 
 use crate::cards::{CardId, Rarity};
 use crate::ecs::geometry;
-use crate::ecs::lifecycle::{ArtifactDestination, ArtifactOrder, remove_artifact_at};
 use crate::effects::{
     EffectCtx, HookKind, TraceHit, bounce_minion, burrow_minion, consume_ward, disable_until_next_turn, ScriptRegistry,
     kill_unit_id,
@@ -213,6 +212,7 @@ pub(crate) fn resolve_genesis<const TRACE: bool, R: ScriptRegistry>(
         return;
     }
     if let (Some(at),Some(PromptedGenesis::AdjacentArea {damage, disable})) = (at,ctx.source_card.prompted_genesis()) {
+        if crate::catalog::targeted_magic::site_ward_blocks(state, ctx.controller, at.sq) { return; }
         // Hailstriker: damage and disable together, so Deathrites of the disabled do not trigger.
         let ids: SmallVec<[u16; 8]> = state
             .units
@@ -290,29 +290,28 @@ fn loc_nearby(state: &GameState, source: &Unit, at: Loc) -> bool {
 }
 
 /// Aria Wraith: destroy all nearby artifacts and nearby disabled minions.
-pub fn destroy_nearby(state: &mut GameState, ctx: &EffectCtx, artifacts:bool, disabled_minions:bool) {
+pub fn destroy_nearby(state: &mut GameState, ctx: &EffectCtx, destroys_artifacts: bool, disabled_minions: bool) {
     let Some(source) = ability_ctx_source(state, ctx) else {
         return;
     };
     let artifacts: SmallVec<[u16; 8]> = state
         .artifacts
         .iter()
-        .filter(|artifact| artifacts && loc_nearby(state, &source, artifact_location(state, artifact)))
+        .filter(|artifact| destroys_artifacts && loc_nearby(state, &source, artifact_location(state, artifact)))
         .map(|artifact| artifact.id)
         .collect();
     let minions: SmallVec<[u16; 8]> = state
         .units
         .iter()
         .filter(|unit| {
-            disabled_minions && !unit.is_avatar && unit.is_disabled() && geometry::in_proximity(state, &source, unit, true)
+            !unit.is_avatar && unit.id != source.id
+                && (disabled_minions && unit.is_disabled()
+                    || destroys_artifacts && crate::catalog::zone_choices::is_automaton(state, unit))
+                && geometry::in_proximity(state, &source, unit, true)
         })
         .map(|unit| unit.id)
         .collect();
-    for id in artifacts {
-        if let Some(index) = state.artifacts.iter().position(|artifact| artifact.id == id) {
-            let _ = remove_artifact_at(state, index, ArtifactDestination::Cemetery, ArtifactOrder::KeepOrder);
-        }
-    }
+    crate::ecs::lifecycle::destroy_every_artifact(state, &artifacts);
     for id in minions {
         kill_unit_id(state, id);
     }

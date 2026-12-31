@@ -96,11 +96,12 @@ impl Report {
         out
     }
 
-    /// One tab-separated row per unit whose ongoing effects on types, abilities,
-    /// control and power are all typed rules, for the Lean board model. A unit
-    /// with any other effect on those is left out.
+    /// One tab-separated row per permanent whose ongoing effects on types,
+    /// abilities, control and power are all typed rules, for the Lean board
+    /// model. A permanent with any other effect on those is left out, and so
+    /// is an artifact or Aura without one.
     pub(super) fn board_rules(&self, cards: &[Card], slots: &[catalog::Slots]) -> String {
-        use crate::domain::{Layer, Lifetime, Op, Resource};
+        use crate::domain::{Layer, Lifetime, Op, Resource, Role};
         use std::fmt::Write;
         let shapes_a_board = |term: &crate::domain::Term| {
             matches!(term.duration, Lifetime::Continuous | Lifetime::SourcePresent)
@@ -109,18 +110,31 @@ impl Report {
                     | Resource::Disabled | Resource::Control | Resource::Power, _))
         };
         let mut out = String::new();
-        for (card, slot) in cards.iter().zip(slots).filter(|(card, _)| matches!(card.kind.as_str(), "Minion" | "Avatar")) {
+        for (card, slot) in cards.iter().zip(slots).filter(|(card, _)| matches!(card.kind.as_str(), "Minion" | "Avatar" | "Artifact" | "Aura")) {
             let prefix = format!("{}#", card.name);
-            let effects = self.occurrences.range(prefix.clone()..)
+            let terms: Vec<_> = self.occurrences.range(prefix.clone()..)
                 .take_while(|(id, _)| id.starts_with(&prefix))
                 .flat_map(|(_, row)| &row.ability.terms)
-                .filter(|term| shapes_a_board(term))
-                .count();
-            let rules = catalog::board_rules(card, slot);
-            if effects != rules.len() { continue; }
+                .collect();
+            // A minion that enters disabled depends on what happened since.
+            if terms.iter().any(|term| term.role == Role::Source && term.layer.is_none()
+                && matches!(term.op, Op::Write(Resource::Disabled, _))) { continue; }
+            let effects = terms.iter().filter(|term| shapes_a_board(term)).count();
+            let mut rules = catalog::board_rules(card, slot);
+            let square = catalog::occupies_square(card);
+            let unit = matches!(card.kind.as_str(), "Minion" | "Avatar");
+            // A larger body is a layered write to where the unit is.
+            if effects != rules.len() + usize::from(square) || !unit && rules.is_empty() { continue; }
+            for (keyword, flag) in [("waterbound", "off-water"), ("landbound", "off-land")] {
+                if card.keywords[keyword] == true { rules.push(format!("disable:-:Self:{flag}::")); }
+            }
             let own_types = if crate::declarations::no_printed_tribes(card) { "ability" } else { "printed" };
-            writeln!(out, "{}\t{}\t{}\t{}\t{own_types}\t{}\t{}", card.name, card.kind,
-                card.attack.unwrap_or(0), card.defence.unwrap_or(1), card.subtypes.join("+"), rules.join(" ")).unwrap();
+            let mask = crate::declarations::element_mask(card);
+            let elements: Vec<_> = ["Air", "Earth", "Fire", "Water"].into_iter().enumerate()
+                .filter(|(bit, _)| mask & 1 << bit != 0).map(|(_, name)| name).collect();
+            writeln!(out, "{}\t{}\t{}\t{}\t{own_types}\t{}\t{}\t{}\t{}\t{}", card.name, card.kind,
+                card.attack.unwrap_or(0), card.defence.unwrap_or(1), card.subtypes.join("+"), elements.join("+"),
+                card.rarity.as_deref().unwrap_or("-"), if square || card.kind == "Aura" { 2 } else { 1 }, rules.join(" ")).unwrap();
         }
         out
     }

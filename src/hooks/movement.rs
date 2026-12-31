@@ -1,14 +1,17 @@
 use crate::cards::Keywords;
 use crate::generated_rule_permissions::SiteContact::*;
-use crate::grid::{Loc, Region};
+use crate::grid::Loc;
 use crate::hooks::CardHooks;
 use crate::state::{GameState, Site};
 
-pub(crate) fn applies(state: &GameState, site: Site, unit: &crate::state::Unit, to: Loc) -> bool {
+/// A minion enters a site at either level, but not by moving between them (Codex, Enter).
+pub(crate) fn applies(
+    state: &GameState, site: Site, unit: &crate::state::Unit, from: Option<Loc>, to: Loc,
+) -> bool {
     match site.card.site_contact() {
-        Some(KillEnteringSurfaceMinion { spare_airborne }) => {
+        Some(KillEnteringMinion { spare_airborne }) => {
             to.sq == site.sq
-                && to.region == Region::Surface
+                && from.is_none_or(|from| from.sq != site.sq)
                 && !unit.is_avatar
                 && (!spare_airborne || !state.unit_keywords(unit).has(Keywords::AIRBORNE))
         }
@@ -20,18 +23,15 @@ fn kill_entering(
     state: &mut GameState,
     site: Site,
     id: u16,
-    _from: Option<Loc>,
+    from: Option<Loc>,
     to: Loc,
     _final_step: bool,
 ) {
-    if to.sq != site.sq || to.region != Region::Surface {
-        return;
-    }
     let Some(index) = state.unit_index(id) else {
         return;
     };
     let unit = state.units[index];
-    if !applies(state, site, &unit, to) {
+    if !applies(state, site, &unit, from, to) {
         return;
     }
     if unit.ward && !unit.is_disabled() {
@@ -65,7 +65,7 @@ fn crossing_damage(
 pub fn register(table: &mut [CardHooks]) {
     for (id, hooks) in table.iter_mut().enumerate() {
         match crate::cards::CardId(id as u16).site_contact() {
-            Some(KillEnteringSurfaceMinion { .. }) => hooks.site_movement = Some(kill_entering),
+            Some(KillEnteringMinion { .. }) => hooks.site_movement = Some(kill_entering),
             Some(CrossingDamage { .. }) => hooks.site_movement_damage = Some(crossing_damage),
             None => {}
         }

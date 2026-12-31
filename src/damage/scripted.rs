@@ -195,7 +195,7 @@ impl Return {
             return;
         }
         let after = match self {
-            Self::Caller | Self::StrikeGroup { spell: None, .. } => AfterStrike::Sequence,
+            Self::Caller | Self::Settlement | Self::StrikeGroup { spell: None, .. } => AfterStrike::Sequence,
             Self::Spell(zone) | Self::StrikeGroup { spell: Some(zone), .. } => AfterStrike::Spell(zone),
             Self::CastReaction => AfterStrike::CastReaction,
             Self::HealOnDamage { .. }
@@ -209,7 +209,6 @@ impl Return {
             | Self::Draw(_)
             | Self::Splash(_)
             | Self::Pull(_)
-            | Self::Settlement
             | Self::SiteStrike { .. }
             | Self::EndTurnDamage(_)
             | Self::Movement(_)

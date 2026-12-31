@@ -1245,31 +1245,39 @@ pub(crate) fn apply_resolved_damage(
 
 pub(crate) fn apply_damage_by(state: &mut GameState, index: usize, amount: i16, lethal: bool, dealer: PlayerId) -> u8 {
     let unit = state.units[index];
-    let amount = if crate::damage::prevention::is_lethal(state, &unit, lethal) {
+    let wound = if crate::damage::prevention::is_lethal(state, &unit, lethal) {
         amount.max(state.unit_defence(&unit).saturating_sub(unit.damage))
     } else {
         amount
     };
-    apply_damage(state, index, amount, dealer)
+    apply_damage(state, index, wound, amount, dealer)
+}
+
+/// Damage a player's Avatar takes along with one of that player's units.
+pub(crate) fn damage_controller(state: &mut GameState, player: PlayerId, amount: i16, dealer: PlayerId) -> u8 {
+    let Some(index) = state.avatar_of(player).and_then(|avatar| state.unit_index(avatar.id)) else { return 0 };
+    apply_damage(state, index, amount, amount, dealer)
 }
 
 /// Apply positive damage. A set bit indicates an Avatar that took a death blow.
-fn apply_damage(state: &mut GameState, index: usize, amount: i16, dealer: PlayerId) -> u8 {
+/// Lethal damage wounds a minion by more than was `dealt`.
+fn apply_damage(state: &mut GameState, index: usize, amount: i16, dealt: i16, dealer: PlayerId) -> u8 {
     let unit = state.units[index];
     if amount > 0 {
         crate::abilities_layer::on_damaged(state, unit.id);
     }
     if !unit.is_avatar {
+        let mut death_blows = 0;
         if amount > 0 {
             if !crate::catalog::site_triggers::holds_disable(state, &unit) {
                 state.units[index].wake();
             }
             crate::catalog::minion_combat::on_unit_damaged(state, &unit);
             crate::catalog::minion_conditions::on_unit_damaged(state, index);
-            crate::catalog::equipment_rules::on_unit_damaged(state, unit.id, amount);
+            death_blows = crate::catalog::equipment_rules::on_unit_damaged(state, unit.id, dealt, dealer);
         }
         if amount > 0 && crate::catalog::stitch::damage(state, index, amount, dealer) {
-            return 0;
+            return death_blows;
         }
         let damage = unit.damage.saturating_add(amount);
         state.units[index].damage = if (matches!(unit.card.mortality(),Some(crate::generated_rule_permissions::Mortality::HealSurvivingDamage{..}))
@@ -1283,7 +1291,7 @@ fn apply_damage(state: &mut GameState, index: usize, amount: i16, dealer: Player
         } else {
             damage
         };
-        return 0;
+        return death_blows;
     }
     let death_blow = unit.deaths_door && unit.door_turn < state.turn;
     lose_avatar_life(state, unit.controller, amount);
@@ -1516,7 +1524,8 @@ pub(crate) fn apply_hook_instruction<const TRACE: bool>(
             EffectOutcome::Site => state.sites.iter().enumerate()
                 .filter(|&(_, site)| site.is_some_and(|s| !s.is_rubble && s.controller != ctx.controller))
                 .map(|(sq, _)| sq as u16).collect(),
-            EffectOutcome::Artifact => state.artifacts.iter().map(|artifact| artifact.id).collect(),
+            EffectOutcome::Artifact => state.artifacts.iter().map(|artifact| artifact.id)
+                .chain(crate::catalog::zone_choices::automatons_where(state, |_| true)).collect(),
             EffectOutcome::Discard { .. } => unreachable!("separate discard instruction"),
         };
         if candidates.is_empty() {
@@ -1731,7 +1740,8 @@ pub(crate) fn apply_hook_instruction<const TRACE: bool>(
         }
         EffectOp::Dispel => {
             let Some(sq) = ctx.target_sq else { return true };
-            crate::ecs::lifecycle::dispel_at(state, Loc { sq, region: ctx.region })
+            let at = Loc { sq, region: ctx.region };
+            crate::ecs::lifecycle::dispel_at(state, at)
                 .expect("Dispel must have capacity for its cemetery transfers");
         }
         EffectOp::DepthTarget(region) => crate::movement::subsurface::target_card::<TRACE>(state, ctx, region, trace),
@@ -1770,6 +1780,8 @@ pub(crate) fn apply_hook_instruction<const TRACE: bool>(
             if let Some(index) = state.artifacts.iter().position(|artifact| artifact.id == id) {
                 remove_artifact_at(state, index, ArtifactDestination::Cemetery, ArtifactOrder::KeepOrder)
                     .expect("destroyed artifact must fit in its owner's cemetery");
+            } else {
+                kill_unit_id(state, id);
             }
         }
         EffectOp::DiscardRandom { count, who } => {

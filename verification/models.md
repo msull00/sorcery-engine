@@ -31,9 +31,10 @@ newest-active Pied Piper selection
 zero or two fixed points, whereas the ordered rule has a unique result.
 
 The [compiler check](../codegen/analysis/interactions/power_control.rs) extracts
-allied power and power-limited control grants from typed terms and passes them
-to [PowerControlTrace](traces/PowerControlTrace.lean), reproducing the 54 rows
-in [power-control.txt](fixtures/power-control.txt) tested by Rust in both entry
+allied power and power-limited control grants from typed terms and requires the
+bonus and threshold that [PowerControlTrace](traces/PowerControlTrace.lean) uses.
+That trace reproduces the 54 rows in
+[power-control.txt](fixtures/power-control.txt) tested by Rust in both entry
 orders. [PowerRemovalTrace](traces/PowerRemovalTrace.lean) and
 [power-removal.txt](fixtures/power-removal.txt) check all source-removal orders
 (326 prefixes per row) against storage compaction; Rust separately tests
@@ -66,12 +67,14 @@ entry/exit permissions, and replacement effects are outside this table.
 
 ## Whole boards
 
-[Board](Sorcery/Board.lean) computes control, silence and power for all ongoing
-effects simultaneously without naming cards. `codegen --board-rules` exports
-typed rules for 497 of 538 minions (checked by four Codex examples).
-`ongoing_effects_on_whole_boards` deals 4,000 surface boards with Mesmerism and
-compares every unit. Excludes artifacts, Auras, oversized units, deaths, and the
-41 minions with non-typed rules.
+[Board](Sorcery/Board.lean) computes control, silence, disabling, departure and
+power for all ongoing effects at once, without naming cards. `codegen
+--board-rules` exports typed rules for 483 of 538 minions, 35 Avatars, 14
+artifacts and 7 Auras (checked by four Codex examples).
+`ongoing_effects_on_whole_boards` deals 4,000 surface boards of units, carried
+and loose artifacts, Auras, Mesmerism and one Mountain Giant footprint, and
+compares every unit. It skips boards where a unit moved or left, and the 55
+minions whose rules are not typed or that enter disabled.
 
 ## Generated boards
 
@@ -98,7 +101,7 @@ The [damage harness](../tests/lean/damage.rs) sets Avatar life and maximum to
 ### Outside the models
 
 - Individual card text outside the effects above ([Card evidence](#card-evidence) covers those with Rust scenarios).
-- Defending-site strikes (Free City is tested in [site_combat.rs](../tests/site_combat.rs)), oversized units, and connected edges (except Reachability).
+- Defending-site strikes (Free City is tested in [site_combat.rs](../tests/site_combat.rs)), movement, carrying and fights of oversized units, and connected edges (except Reachability).
 - Turn timing for pickup/drop (the carrying comparison uses one operation per turn).
 - Damage from effects outside the [damage harness](../tests/lean/damage.rs).
 - [World](Sorcery/World.lean), [Effects](Sorcery/Effects.lean) and [RandomTape](Sorcery/RandomTape.lean) model internal storage/replay invariants (proved in Lean, exercised by Rust tests rather than generated boards).

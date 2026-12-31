@@ -25,7 +25,7 @@ impl CostSubject {
     pub(crate) fn accepts(self, state: &GameState, facts: &Facts, who: &Candidate) -> bool {
         match self {
             Self::AtDestination => {
-                matches!((who.unit,facts.dest),(Some(u),Some(d)) if u.sq==d.sq && u.region==d.region)
+                matches!((who.unit, facts.dest), (Some(unit), Some(at)) if crate::ecs::geometry::occupies(state, unit, at))
             }
             Self::Minion => who.card.def().cast_type() == CardType::Minion,
             Self::Site => who.card.def().card_type == CardType::Site,

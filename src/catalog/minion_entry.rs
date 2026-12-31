@@ -172,11 +172,14 @@ pub(crate) fn choices(state: &GameState, ctx: &EffectCtx, step: Step) -> SmallVe
                 let keywords = state.unit_keywords(&unit);
                 if !keywords.has(Keywords::IMMOBILE) {
                     let origin = source_unit(state, ctx).map_or(ctx.sq, |s| s.sq);
-                    let before = distance(state, origin, unit.sq);
+                    // Measured to the nearest square of a larger minion.
+                    let distance_at = |anchor| geometry::squares(geometry::square_mask(unit.footprint, anchor))
+                        .map(|sq| distance(state, origin, sq)).min().unwrap_or(0);
+                    let before = distance_at(unit.sq);
                     let reach = state.reachable_by(&unit, state.terrain_masks(), 1);
                     for region in [Region::Surface, Region::Underground, Region::Underwater, Region::Void] {
                         for sq in geometry::squares(reach[region as usize]) {
-                            if distance(state, origin, sq) > before {
+                            if distance_at(sq) > before {
                                 out.push(Action::ChooseUnitStep {
                                     unit_id: target,
                                     dest: Loc { sq, region },
@@ -603,6 +606,7 @@ pub(crate) fn on_minion_summoned(state: &mut GameState, id: u16) {
         return;
     }
     crate::catalog::minion_restrictions::on_unit_entered_void(state, id);
+    crate::catalog::minion_restrictions::on_corner_entered(state, id);
     let taps = state.units.iter().any(|nymph| {
         nymph.id != id
             && crate::abilities_layer::has_active_rule(state, nymph, |card| {

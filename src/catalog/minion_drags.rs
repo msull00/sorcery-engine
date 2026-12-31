@@ -295,8 +295,8 @@ impl AccessPayload for Prompt {
                 offer(Action::ChooseEntity { entity_id: Some(dead) });
                 offer(Action::ChooseEntity { entity_id: None });
             }
-            Self::Push { victim, allow_void, .. } => {
-                push_choices(state, victim, allow_void, &mut offer);
+            Self::Push { player, victim, allow_void, .. } => {
+                push_choices(state, player, victim, allow_void, &mut offer);
                 offer(Action::ChooseEntity { entity_id: None });
             }
             Self::Yvain { player, source } => {
@@ -534,9 +534,8 @@ fn ward_options(
     };
     let taking = from.is_none();
     for unit in &state.units {
-        if unit.id != source && unit.ward == taking && unit.is_alive() && !unit.is_avatar
+        if unit.is_alive() && (if taking { unit.ward } else { !unit.is_avatar && state.can_gain_ward(unit) })
             && unit.region == actor.region && geometry::occupied_squares(unit) & near != 0
-            && (taking || !state.unit_cannot_be_modified(unit) || unit.card.accepts_wards_only())
             && from != Some(WardAt::Unit(unit.id))
         {
             out.push(WardAt::Unit(unit.id));
@@ -577,12 +576,21 @@ fn move_ward(state: &mut GameState, from: WardAt, to: WardAt) {
 
 // --- Nightmare ---
 
-fn push_choices(state: &GameState, victim: u16, allow_void: bool, mut offer: impl FnMut(Action)) {
-    let Some(unit) = state.live_unit(victim) else { return };
+/// An oversized unit is pushed as a whole, so every portion must be able to take the step.
+fn push_options(state: &GameState, player: PlayerId, unit: &Unit, allow_void: bool) -> SmallVec<[Loc; 8]> {
+    let terrain = state.terrain_masks();
     if unit.footprint.is_none() {
-        for to in push_destinations(&unit, state.terrain_masks(), allow_void) {
-            offer(Action::ChooseUnitStep { unit_id: victim, dest: to });
-        }
+        return push_destinations(unit, terrain, allow_void).collect();
+    }
+    crate::movement::site_displacement::push_destinations(state, player, unit, terrain)
+        .map(|sq| Loc { sq, region: unit.region })
+        .collect()
+}
+
+fn push_choices(state: &GameState, player: PlayerId, victim: u16, allow_void: bool, mut offer: impl FnMut(Action)) {
+    let Some(unit) = state.live_unit(victim) else { return };
+    for dest in push_options(state, player, &unit, allow_void) {
+        offer(Action::ChooseUnitStep { unit_id: victim, dest });
     }
 }
 
@@ -840,14 +848,18 @@ pub(crate) fn on_unit_moved(state: &mut GameState, id: u16, from: Loc) {
 /// Check the cemetery controlled by the dying unit’s controller.
 fn scourge_trigger(state: &mut GameState, dead: &Unit) {
     if dead.is_avatar { return; }
-    let Some(card) = state.controlled_cemetery(dead.controller).iter().copied().find(|card| {
+    // Each copy in the cemetery has the ability.
+    let copies: SmallVec<[CardId; 2]> = state.controlled_cemetery(dead.controller).iter().copied().filter(|card| {
         let Some(&Program::RiseOnAllyDeath { mortal_only, land_only, .. }) = card.ally_death_program() else { return false };
         (!mortal_only || state.belongs_to(dead, MORTAL_MINION_TYPE))
             && (!land_only || (dead.region == Region::Surface
                 && state.sites.get(usize::from(dead.sq)).is_some_and(Option::is_some)
                 && state.terrain_masks().water & bit(dead.sq) == 0))
-    }) else { return };
-    state.minion_drags.zombies.push((dead.controller, here(dead), dead.id, card));
+    }).collect();
+    if copies.is_empty() { return; }
+    for card in copies {
+        state.minion_drags.zombies.push((dead.controller, here(dead), dead.id, card));
+    }
     if state.minion_drags.prompt.is_none() {
         next_zombie(state);
     }
@@ -995,7 +1007,7 @@ fn lurker_targets(state: &GameState, source: u16) -> SmallVec<[u16; 4]> {
         }
         let Some(killer) = death.killer.and_then(|id| state.live_unit(id)) else { continue };
         if killer.id != lurker.id
-            && geometry::occupied_squares(&killer) & adjacent != 0
+            && geometry::locations(state, &killer).any(|at| adjacent & bit(at.sq) != 0 && at.region != Region::Void)
             && !found.contains(&killer.id)
             && !crate::movement::protected_from_forced_move(state, lurker.controller, &killer)
         {
@@ -1056,6 +1068,7 @@ fn thief_targets(state: &GameState, thief: &Unit) -> SmallVec<[u16; 4]> {
 }
 
 /// Minions above or below an adjacent water site that Ormund Harpooneers can hit.
+/// Their own site is adjacent too (Codex, Adjacent).
 fn harpoon_targets(state: &GameState, harpooner: &Unit) -> SmallVec<[u16; 8]> {
     if !state.can_pay_tap_cost(harpooner) {
         return SmallVec::new();
@@ -1068,10 +1081,10 @@ fn harpoon_targets(state: &GameState, harpooner: &Unit) -> SmallVec<[u16; 8]> {
         .filter(|unit| {
             !unit.is_avatar
                 && unit.is_alive()
-                && unit.footprint.is_none()
-                && matches!(unit.region, Region::Surface | Region::Underwater)
-                && bit(unit.sq) & adjacent != 0
-                && !geometry::units_share_location(state, harpooner, unit)
+                && unit.id != harpooner.id
+                && geometry::locations(state, unit).any(|at| {
+                    adjacent & bit(at.sq) != 0 && matches!(at.region, Region::Surface | Region::Underwater)
+                })
                 && state.can_see_unit(harpooner, unit)
         })
         .map(|unit| unit.id)
@@ -1332,9 +1345,9 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
         (Prompt::Transfer { .. }, _) => {}
         (Prompt::Push { player, source, victim, allow_void }, Action::ChooseUnitStep { dest, .. }) => {
             if let (Some(actor), Some(target)) = (state.live_unit(source), state.live_unit(victim))
-                && target.controller != player && target.footprint.is_none()
+                && target.controller != player
                 && geometry::units_share_location(state, &actor, &target)
-                && push_destinations(&target, state.terrain_masks(), allow_void).any(|at| at == dest)
+                && push_options(state, player, &target, allow_void).contains(&dest)
             {
                 push_one::<TRACE, R>(state, player, victim, dest, registry, trace);
             }
@@ -1640,7 +1653,7 @@ fn ultimate_horror_search<const TRACE: bool, R: ScriptRegistry>(
 ) {
     let player = ctx.controller;
     let mut queue = Vec::new();
-    for owner in 0..2u8 {
+    for owner in [player, 1 - player] {
         if crate::catalog::site_triggers::cemetery_protected_from_opponent(state, owner, player) {
             continue;
         }
@@ -1720,9 +1733,11 @@ pub(crate) fn on_strike(state: &mut GameState, source: u16, target: u16) {
     for id in others {
         crate::effects::burrow_minion(state, knight.controller, id);
     }
+    // What a burrowed minion carried went with it. The rest leaves its bearer behind.
+    let burrows = state.terrain_masks().locations(Region::Underground) & bit(at) != 0;
     for slot in 0..state.artifacts.len() {
         let artifact = state.artifacts[slot];
-        if artifact.sq == at && artifact.region == Region::Surface && artifact.carried_by.is_none() {
+        if burrows && artifact.sq == at && artifact.region == Region::Surface {
             crate::ecs::relocate::place_artifact(state, slot, Loc { sq: at, region: Region::Underground }, None);
         }
     }

@@ -784,7 +784,8 @@ fn apply_grid(state: &mut GameState, ctx: EffectCtx, centre: u8, direction: Card
 
 fn is_allied_monster(state: &GameState, unit: &Unit, player: PlayerId, ctx: EffectCtx) -> bool {
     let &Plan::DividePower { allied, .. } = plan(ctx) else { return false };
-    unit.controller == player && !unit.is_avatar && state.effective_minion_types(unit) & tribe_mask(allied) != 0
+    // A disabled minion can't deal damage (Codex, Disabled).
+    unit.controller == player && !unit.is_avatar && !unit.is_disabled() && state.effective_minion_types(unit) & tribe_mask(allied) != 0
 }
 
 /// Units with a location in any of the given squares, in any region.

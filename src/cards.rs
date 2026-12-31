@@ -12,7 +12,7 @@ mod printed_casting;
 
 /// Catalog equality remains independent of physical state. Only archive
 /// recovery and deck construction inspect the corresponding copy metadata.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy)]
 pub struct CardRef(pub u16, pub(crate) u16, pub(crate) u8);
 pub type CardId = CardRef;
 
@@ -51,6 +51,41 @@ impl TryFrom<u16> for CardId {
     }
 }
 
+/// A name this build's catalogue cannot resolve, including one with an invalid
+/// pre-game mark. The original input is retained.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UnknownCardName(pub String);
+
+impl std::fmt::Display for UnknownCardName {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "No card matches {:?}", self.0)
+    }
+}
+
+impl std::error::Error for UnknownCardName {}
+
+/// Shows the registered name, such as `Treasure Map [X=A1]`. For a valid card
+/// [CardId::from_name] reads it back.
+impl std::fmt::Display for CardRef {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.registered().fmt(f)
+    }
+}
+
+/// Shows the index and name, then any runtime serial and raw mark.
+impl std::fmt::Debug for CardRef {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "CardId({}, {:?}", self.0, self.name())?;
+        if self.1 != 0 {
+            write!(f, ", serial: {}", self.1)?;
+        }
+        if self.2 != 0 {
+            write!(f, ", mark: {}", self.2)?;
+        }
+        f.write_str(")")
+    }
+}
+
 impl PartialEq for CardRef {
     fn eq(&self, other: &Self) -> bool { self.0 == other.0 }
 }
@@ -85,6 +120,17 @@ impl<'de> serde::Deserialize<'de> for CardRef {
 }
 
 impl CardId {
+    /// As [card_by_name], with an error that names the unknown card.
+    pub fn from_name(name: &str) -> Result<Self, UnknownCardName> {
+        card_by_name(name).ok_or_else(|| UnknownCardName(name.to_owned()))
+    }
+
+    /// Printed name without any pre-game mark, or `Unknown card` for an
+    /// out-of-range index. Display includes the mark.
+    pub fn name(self) -> &'static str {
+        self.try_def().map_or("Unknown card", |def| def.name)
+    }
+
     /// Printed capability only. Use an observation for current visibility,
     /// which also depends on control, movement and ability suppression.
     pub fn reveals_hand_in_movement_range(self) -> bool {
@@ -310,6 +356,8 @@ impl CardDef {
     }
 }
 
+/// Find a card by its printed name, ignoring ASCII case. Accepts a pre-game mark,
+/// for example `Treasure Map [X=A1]`. Use [CardId::from_name] to report a failure.
 pub fn card_by_name(name: &str) -> Option<CardId> {
     if let Some((base, label)) = name.strip_suffix(']').and_then(|s| s.rsplit_once(" [X=")) {
         let def = CARDS.iter().find(|c| c.name.eq_ignore_ascii_case(base))?;

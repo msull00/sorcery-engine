@@ -2346,8 +2346,7 @@ impl GameState {
 
     pub(crate) fn connects_edges(&self, artifact: &Artifact) -> bool {
         matches!(artifact.card.edge_rule(), Some(crate::generated_rule_permissions::EdgeRule::ConnectOpposite))
-            && (!matches!(artifact.region, Region::Surface | Region::Void)
-                || !self.acid_rain_at(artifact.sq))
+            && !self.artifact_silenced_by_acid_rain(artifact)
     }
 
     pub fn edges_connected(&self) -> bool {
@@ -2453,7 +2452,9 @@ impl GameState {
                     }
                     provided += crate::catalog::site_modifiers::site_extra_mana(self, site, player, silenced);
                     for aura in &self.auras {
-                        if aura.sq_mask & square != 0 && !site.card.immutable_site() {
+                        if aura.sq_mask & square != 0 && !crate::sites::rules::site_is_fixed(self, site)
+                            && !crate::ecs::forms::aura_abilities_suppressed(self, aura)
+                        {
                             provided += u16::from(CARD_IR[aura.card.0 as usize].aura_extra_mana);
                         }
                     }

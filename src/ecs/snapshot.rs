@@ -562,6 +562,31 @@ pub(crate) mod decimal_u64 {
     }
 }
 
+/// A number while JavaScript holds it exactly, then the same decimal string.
+/// Reads both forms at any size.
+pub(crate) mod json_u64 {
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    const MAX_SAFE_INTEGER: u64 = (1 << 53) - 1;
+
+    pub fn serialize<S: Serializer>(value: &u64, serializer: S) -> Result<S::Ok, S::Error> {
+        if *value > MAX_SAFE_INTEGER {
+            return super::decimal_u64::serialize(value, serializer);
+        }
+        serializer.serialize_u64(*value)
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<u64, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Wire {
+            Number(u64),
+            Decimal(#[serde(with = "super::decimal_u64")] u64),
+        }
+        Wire::deserialize(deserializer).map(|(Wire::Number(value) | Wire::Decimal(value))| value)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

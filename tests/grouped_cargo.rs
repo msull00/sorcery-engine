@@ -251,3 +251,50 @@ fn policy_keeps_full_order_through_the_flat_cargo_limit() {
         s.policy_actions_with(0, &StaticScriptRegistry::build())
     );
 }
+
+// JavaScript rounds integers above 2^53 - 1. One ally on a full board can sit past that bit.
+#[cfg(feature = "ecs-replay")]
+#[test]
+fn a_full_board_selection_survives_javascript_numbers() {
+    use sorcery_engine::session::{Choice, Session};
+    let (mut s, carrier, _, _) = board("War Horse", 37);
+    let avatar = s.units.iter_mut().find(|u| u.is_avatar && u.controller == 0).unwrap();
+    (avatar.sq, avatar.region) = (6, Region::Surface);
+    while s.artifacts.len() < 16 {
+        let mut artifact = s.artifacts[0];
+        artifact.id = s.alloc_id();
+        s.artifacts.push(artifact);
+    }
+    assert_eq!(s.units.len(), 40);
+    let game = Session::from_study_state(s);
+    let decision = game.decision(0.try_into().unwrap()).unwrap();
+    let group = decision
+        .cargo_groups()
+        .iter()
+        .position(|g| g.carrier == carrier && g.pickup)
+        .unwrap();
+    let menu = &decision.cargo_groups()[group];
+    assert_eq!((menu.artifacts.len(), menu.passengers.len()), (16, 38));
+
+    let last = &menu.passengers[37..];
+    let wide = decision.cargo_choice(group, &menu.artifacts[..1], last).unwrap();
+    let selected = (1u64 << 53) + 1;
+    assert_eq!(wide, Choice::Cargo { group, selected });
+    let json = serde_json::json!({ "Cargo": { "group": group, "selected": selected.to_string() } });
+    assert_eq!(serde_json::to_value(wide).unwrap(), json);
+    assert_eq!(serde_json::from_value::<Choice>(json).unwrap(), wide);
+
+    // Every selection a JavaScript number can hold keeps its original form.
+    let narrow = Choice::Cargo { group, selected: (1 << 53) - 1 };
+    let json = serde_json::json!({ "Cargo": { "group": group, "selected": (1u64 << 53) - 1 } });
+    assert_eq!(serde_json::to_value(narrow).unwrap(), json);
+    assert_eq!(serde_json::from_value::<Choice>(json).unwrap(), narrow);
+
+    // Logs written before the decimal form hold wide selections as numbers.
+    let old = format!(r#"{{"Cargo":{{"group":{group},"selected":{selected}}}}}"#);
+    assert_eq!(serde_json::from_str::<Choice>(&old).unwrap(), wide);
+    for bad in ["", "01", "-1", "18446744073709551616"] {
+        let json = serde_json::json!({ "Cargo": { "group": group, "selected": bad } });
+        assert!(serde_json::from_value::<Choice>(json).is_err());
+    }
+}

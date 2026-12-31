@@ -20,6 +20,16 @@ pub(crate) enum SiteIncome {
     UniqueEnemyDead,
 }
 
+/// Whether a site can't be modified, by its own text or because Bluecap Knockers
+/// are there. Terrain and silence depend on this, so it reads the minion's own
+/// card and never the terrain.
+pub(crate) fn site_is_fixed(state: &GameState, site: &Site) -> bool {
+    site.card.immutable_site() || state.units.iter().any(|unit| {
+        unit.card.protects_own_site() && !unit.silenced && !unit.is_disabled()
+            && crate::ecs::geometry::occupied_sites(state, unit) & bit(site.sq) != 0
+    })
+}
+
 pub(crate) fn top_border(site: &Site) -> CardinalDirection {
     if site.controller == 0 {
         CardinalDirection::North
@@ -303,7 +313,7 @@ pub(crate) fn water_auras(state: &GameState) -> WaterAuras {
             .sites
             .iter()
             .flatten()
-            .filter(|site| !site.card.immutable_site())
+            .filter(|site| !site_is_fixed(state, site))
             .fold(0, |mask, site| mask | bit(site.sq));
     }
     result.flooded |= crate::catalog::minion_modifiers::flooded_sites(state);
@@ -312,6 +322,9 @@ pub(crate) fn water_auras(state: &GameState) -> WaterAuras {
         let Some(rule) = aura.card.water_aura_rule() else {
             continue;
         };
+        if crate::ecs::forms::aura_abilities_suppressed(state, aura) {
+            continue;
+        }
         let affected = water_aura_sites_for_rule(state, aura.sq_mask, rule, aura.entered_at);
         match rule {
             WaterAuraRule::Drought => {
@@ -345,7 +358,7 @@ pub(crate) fn water_aura_sites_for_rule(
         let Some(site) = state.sites[sq] else {
             continue;
         };
-        if site.card.immutable_site()
+        if site_is_fixed(state, &site)
             || (rule == WaterAuraRule::AtlanteanFate
                 && site.card.def().rarity == Rarity::Ordinary)
             || (rule == WaterAuraRule::Drought
@@ -368,7 +381,7 @@ pub(crate) fn silenced_sites(state: &GameState) -> u32 {
     let mut sources = StackVec::<(u32, u8, u32), NUM_SQUARES>::new();
     for site in state.sites.iter().flatten() {
         let square = bit(site.sq);
-        if site.card.immutable_site() {
+        if site_is_fixed(state, site) {
             immune |= square;
             continue;
         }
@@ -506,7 +519,7 @@ pub(crate) fn silence_reactions(state: &GameState, actor: PlayerId, squares: u32
         .sites
         .iter()
         .flatten()
-        .filter(|site| squares & bit(site.sq) != 0 && !site.card.immutable_site())
+        .filter(|site| squares & bit(site.sq) != 0 && !site_is_fixed(state, site))
         .fold(0, |sites, site| sites | bit(site.sq));
     vindictive_reactions(state, actor, changed & !state.site_silence_mask())
 }

@@ -62,7 +62,8 @@ impl SiteModifiers {
 enum AreaEffect {
     #[cfg_attr(feature = "ecs-replay", serde(rename = "UntilNextTurn"))]
     Nearby(NearbySiteEffect),
-    DamageThisTurn(u8),
+    /// The amount, and the regions of the site that grants it.
+    DamageThisTurn(u8, [Region; 2]),
     AtopUntilNextTurn(crate::ecs::site_genesis::Occurrence, u32),
 }
 
@@ -210,7 +211,7 @@ pub(crate) fn site_extra_mana(
 }
 
 pub(crate) fn doubles_income(state: &GameState, site: &Site) -> bool {
-    !site.card.immutable_site()
+    !crate::sites::rules::site_is_fixed(state, site)
         && active_aura_at(state, site.sq, TerrainRule::PlayAtlasTopAndDoubleIncome)
 }
 
@@ -289,7 +290,8 @@ pub(crate) fn site_granted_keywords(
     if unit_on_active_site(state, unit, TerrainRule::GrantVoidTraversal) {
         kw.0 |= Keywords::VOIDWALK;
     }
-    let near_hellmouth = match hellmouth {
+    // Burrowing means nothing in the void or under water.
+    let near_hellmouth = matches!(unit.region, Region::Surface | Region::Underground) && match hellmouth {
         Some(area) => area & occupied != 0,
         None => state
             .sites
@@ -412,8 +414,9 @@ pub(crate) fn resolve_site_genesis<const TRACE: bool, R: ScriptRegistry>(
         }
         Some(crate::sites::rules::SiteModifierGenesis::MarkNearbyDamageBonusThisTurn { bonus }) => {
             record(trace);
+            let regions = geometry::site_regions(state, site.sq);
             state.site_modifiers.grant(
-                site, controller, nearby_mask(site.sq, wrap), AreaEffect::DamageThisTurn(bonus),
+                site, controller, nearby_mask(site.sq, wrap), AreaEffect::DamageThisTurn(bonus, regions),
             );
             true
         }
@@ -449,10 +452,10 @@ pub(crate) struct DamageIncrease {
 
 /// Each site's effect increases damage to the unit on its own.
 pub(crate) fn damage_increases(state: &GameState, unit: &Unit) -> impl Iterator<Item = DamageIncrease> {
-    let occupied = geometry::occupied_squares(unit);
     let ignored = !state.site_modifiers.areas.is_empty() && state.unit_ignores_site_abilities(unit);
     state.site_modifiers.areas.iter().filter_map(move |grant| match grant.effect {
-        AreaEffect::DamageThisTurn(amount) if !ignored && grant.squares & occupied != 0 => Some(DamageIncrease {
+        AreaEffect::DamageThisTurn(amount, regions) if !ignored && geometry::locations(state, unit)
+            .any(|at| grant.squares & bit(at.sq) != 0 && regions.contains(&at.region)) => Some(DamageIncrease {
             card: grant.source,
             entered_at: grant.entered_at,
             controller: grant.controller,
@@ -464,7 +467,7 @@ pub(crate) fn damage_increases(state: &GameState, unit: &Unit) -> impl Iterator<
 
 pub(crate) fn damage_increase_count(state: &GameState) -> usize {
     state.site_modifiers.areas.iter()
-        .filter(|grant| matches!(grant.effect, AreaEffect::DamageThisTurn(_)))
+        .filter(|grant| matches!(grant.effect, AreaEffect::DamageThisTurn(..)))
         .count()
 }
 
@@ -1295,6 +1298,8 @@ mod tests {
     use crate::engine::{DeckSpec, create_game_with_first};
     use crate::sites::rules::{SiteActivation, SiteActivationEffect};
 
+    const ON_LAND: [Region; 2] = [Region::Surface, Region::Underground];
+
     fn test_state() -> GameState {
         let deck = |avatar: &str| DeckSpec {
             collection: Vec::new(),
@@ -1589,14 +1594,14 @@ mod tests {
         .expect("spawn unit");
         // Verify MarkNearbyDamageBonusThisTurn uses exposed bonus (not hardcoded 1).
         let site = Site::played(card_by_name("Valley").unwrap(), 0, 7);
-        state.site_modifiers.grant(site, 0, bit(7), AreaEffect::DamageThisTurn(3));
-        state.site_modifiers.grant(site, 1, bit(8), AreaEffect::DamageThisTurn(5));
+        state.site_modifiers.grant(site, 0, bit(7), AreaEffect::DamageThisTurn(3, ON_LAND));
+        state.site_modifiers.grant(site, 1, bit(8), AreaEffect::DamageThisTurn(5, ON_LAND));
         let increases = |state: &GameState| -> Vec<(PlayerId, i16)> {
             let unit = &state.units[state.unit_index(unit_id).unwrap()];
             damage_increases(state, unit).map(|increase| (increase.controller, increase.amount)).collect()
         };
         assert_eq!(increases(&state), [(0, 3)]);
-        state.site_modifiers.grant(site, 1, bit(7), AreaEffect::DamageThisTurn(5));
+        state.site_modifiers.grant(site, 1, bit(7), AreaEffect::DamageThisTurn(5, ON_LAND));
         assert_eq!(increases(&state), [(0, 3), (1, 5)], "each effect applies on its own");
         state.site_modifiers.expire_end();
         assert!(increases(&state).is_empty());
@@ -1620,9 +1625,9 @@ mod tests {
         let effect = NearbySiteEffect::SilenceSites;
         grants.grant(site, 0, bit(7) | bit(8), AreaEffect::Nearby(effect));
         grants.grant(site, 1, bit(8), AreaEffect::Nearby(effect));
-        grants.grant(site, 0, bit(7), AreaEffect::DamageThisTurn(2));
+        grants.grant(site, 0, bit(7), AreaEffect::DamageThisTurn(2, ON_LAND));
         grants.expire_end();
-        assert!(!grants.areas.iter().any(|grant| matches!(grant.effect, AreaEffect::DamageThisTurn(_))));
+        assert!(!grants.areas.iter().any(|grant| matches!(grant.effect, AreaEffect::DamageThisTurn(..))));
         assert_eq!(grants.area_mask(effect), bit(7) | bit(8));
         grants.expire_start(0);
         assert_eq!(grants.area_mask(effect), bit(8));

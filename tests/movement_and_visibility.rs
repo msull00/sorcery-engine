@@ -1208,7 +1208,7 @@ fn valley_of_delight_keeps_its_chosen_element_through_silence_and_follows_contro
 
 // R15f: Accursed Desert and Accursed Tower break every Ward nearby
 #[test]
-fn accursed_sites_break_wards_on_every_nearby_surface_unit_oversized_portions_and_sites() {
+fn accursed_sites_break_wards_on_every_nearby_unit_oversized_portions_and_sites() {
     use sorcery_engine::effects::summon_token_at;
     use sorcery_engine::grid::Region;
     let registry = sorcery_engine::StaticScriptRegistry::build();
@@ -1249,8 +1249,9 @@ fn accursed_sites_break_wards_on_every_nearby_surface_unit_oversized_portions_an
         .unwrap();
         assert!(!state.has_pending_response());
         let warded = |id| state.units[state.unit_index(id).unwrap()].ward;
-        assert_eq!([giant, ally, enemy].map(warded), [false; 3], "{name}");
-        assert_eq!([far, below].map(warded), [true; 2], "{name}");
+        // A site is at both its surface and its subsurface (Codex: Here, There).
+        assert_eq!([giant, ally, enemy, below].map(warded), [false; 4], "{name}");
+        assert!(warded(far), "{name}");
         assert_eq!([9, 17, 3].map(|sq| state.sites[sq].unwrap().ward), [false, false, true], "{name}");
     }
 }

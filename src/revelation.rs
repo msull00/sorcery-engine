@@ -371,6 +371,8 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
             cast.reserve_cemetery(s, p, r)?;
             remove(s);
             cast.cast::<TRACE, R>(s, p, r, tr);
+            crate::catalog::equipment_rules::record_bearer_magic_cast(s, caster_id);
+            crate::catalog::equipment_rules::level_artifacts_matching_cost(s, p, physical);
         } else {
             let cast =
                 permanent_cast::quote_free_permanent(s, p, physical, caster_id, origin, target, from_hand)?;

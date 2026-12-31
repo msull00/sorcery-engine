@@ -2,20 +2,8 @@
 use sorcery_engine::prelude::*;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let deck = DeckSpec {
-        avatar: card_by_name("Magician").unwrap(),
-        atlas: vec![],
-        spellbook: vec![card_by_name("Grey Wolves").unwrap(); 60],
-        collection: vec![],
-    };
-    let mut game = GameConfig {
-        decks: [deck.clone(), deck],
-        seed: 17,
-        first_player: 0,
-        references: [None; 2],
-        format: GameFormat::Constructed,
-    }
-    .deal()?;
+    let deck = DeckSpec::new("Magician")?.spellbook(60, "Grey Wolves")?;
+    let mut game = GameConfig::new([deck.clone(), deck]).seed(17).deal()?;
     while game.phase == Phase::Mulligan {
         let player = game.pending_decisions().next().unwrap().player();
         game.apply(player, Action::KeepHand)?;

@@ -1106,6 +1106,7 @@ fn hit<const TRACE: bool, R: ScriptRegistry>(
         resolve_damage::<TRACE, R>(state, source, [(id, damage)], registry, trace);
         return;
     } else if let (ShotPattern::DisableAdjacent,Some(ShotRule::DisableAdjacent {damage})) = (pattern,source.shot_rule()) {
+        let mut warded = false;
         if let Some((sq, regions, _)) = spell.impact(state) {
             let wrap = state.edges_connected();
             let adj = crate::grid::adjacent_area(sq, wrap);
@@ -1125,6 +1126,8 @@ fn hit<const TRACE: bool, R: ScriptRegistry>(
                 })
                 .map(|(idx, _)| idx)
                 .collect();
+            // The projectile still meets the Ward that its impact removes.
+            warded = state.live_unit(id).is_some_and(|unit| unit.ward);
             for idx in targets {
                 let unit = &mut state.units[idx];
                 unit.add_disable_until_start(player_bit);
@@ -1136,7 +1139,7 @@ fn hit<const TRACE: bool, R: ScriptRegistry>(
         state
             .kill_credit
             .record(crate::ecs::credit::Cause::Magic, caster, None);
-        resolve_damage::<TRACE, R>(state, source, [(id, damage)], registry, trace);
+        resolve_damage::<TRACE, R>(state, source, (!warded).then_some((id, damage)), registry, trace);
         return;
     } else {
         use crate::ecs::credit::Cause;

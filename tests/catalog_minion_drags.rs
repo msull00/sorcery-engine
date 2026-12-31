@@ -1242,7 +1242,9 @@ fn seraphim_can_move_a_ward_onto_monks_of_kobalsa() {
 #[test]
 fn seraphim_can_move_a_ward_onto_a_site_and_may_decline() {
     let mut state = realm();
-    put(&mut state, "Seraphim", 0, 7, Region::Surface);
+    let seraphim = put(&mut state, "Seraphim", 0, 7, Region::Surface);
+    // Its own Ward is nearby too.
+    unit_mut(&mut state, seraphim).ward = false;
     let mut no_ward = state.clone();
     act(&mut no_ward, 0, Action::EndTurn);
     assert_eq!(no_ward.active_player, 1, "no decline-only prompt when no Ward is available");

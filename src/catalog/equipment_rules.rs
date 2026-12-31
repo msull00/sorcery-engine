@@ -8,7 +8,7 @@ use crate::ecs::lifecycle::{
     ArtifactDestination, ArtifactOrder, NewEntity, SpawnPlan, remove_artifact_at,
 };
 use crate::effects::{
-    EffectCtx, kill_unit_id, lose_avatar_life,
+    EffectCtx, kill_unit_id,
     summon_token,
 };
 use crate::engine::{Action, Activation, LaunchCost, PowerGain};
@@ -82,20 +82,8 @@ impl Effects {
         self.bladedancer_first_attack_turn.clear();
     }
 
-    pub(crate) fn expire_start(&mut self, units: &mut [Unit], player: PlayerId, permafrost: u32) {
-        let mut i = 0;
-        while i < self.encased_units.len() {
-            if self.encased_units[i].1 == player {
-                let (uid, _) = self.encased_units.swap_remove(i);
-                if let Some(u) = units.iter_mut().find(|u| u.id == uid)
-                    && !crate::catalog::site_triggers::holds_disable_in(permafrost, u)
-                {
-                    u.disabled = false;
-                }
-            } else {
-                i += 1;
-            }
-        }
+    pub(crate) fn expire_start(&mut self, player: PlayerId) {
+        self.encased_units.retain(|&(_, caster)| caster != player);
     }
 }
 
@@ -305,11 +293,12 @@ pub(crate) fn allied_damage_barrier(state: &GameState, target: &Unit) -> Option<
     contributions(state, |rule| match rule {
         Rule::PreventAlliedDamage { break_at, .. } => Some(break_at),
         _ => None,
-    }).find_map(|(artifact, threshold)| {
+    }).filter_map(|(artifact, threshold)| {
         let loc = Loc { sq: artifact.sq, region: artifact.region };
         (state.artifact_controller(artifact) == Some(target.controller)
             && geometry::occupies(state, target, loc)).then_some((artifact.id, threshold))
-    })
+    // Of several, the oldest prevents it, whatever their storage.
+    }).min()
 }
 
 pub(crate) fn break_damage_barrier(state: &mut GameState, artifact_id: u16) {
@@ -323,19 +312,22 @@ pub(crate) fn break_damage_barrier(state: &mut GameState, artifact_id: u16) {
     }
 }
 
-pub(crate) fn on_unit_damaged(state: &mut GameState, unit_id: u16, amount: i16) {
+/// Returns the Avatars that took a death blow.
+pub(crate) fn on_unit_damaged(state: &mut GameState, unit_id: u16, amount: i16, dealer: PlayerId) -> u8 {
     if amount <= 0 {
-        return;
+        return 0;
     }
     let Some(ui) = state.unit_index(unit_id) else {
-        return;
+        return 0;
     };
     let unit = state.units[ui];
     if unit.card.artifact_ability() == Some(crate::sites::rules::ArtifactAbility::MirrorLifeLink)
-        && !unit.silenced
+        && !unit.silenced && !unit.is_disabled()
     {
-        lose_avatar_life(state, unit.controller, amount);
+        // "Damage it takes is dealt to you as well", so it can be a death blow.
+        return crate::effects::damage_controller(state, unit.controller, amount, dealer);
     }
+    0
 }
 
 pub(crate) fn on_unit_summoned(state: &mut GameState, unit_id: u16) {
@@ -450,9 +442,25 @@ pub(crate) fn on_artifacts_picked_up(state: &mut GameState, player: PlayerId, pi
     }
 }
 
-pub(crate) fn teleport_artifact(state: &mut GameState, id: u16) {
+pub(crate) fn teleport_artifact(state: &mut GameState, id: u16, player: PlayerId) {
+    let Some(item) = state.artifacts.iter().find(|a| a.id == id) else { return };
+    let ctx = crate::effects::EffectCtx {
+        source_card: item.card,
+        source_unit: None,
+        controller: player,
+        sq: item.sq,
+        region: item.region,
+        target_unit: None,
+        target_sq: None,
+    };
+    let landing = crate::random::Continuation::TeleportArtifact { ctx, id };
+    if let Some(sq) = crate::random::determine(state, player, &crate::random::SQUARES, landing) {
+        land_artifact(state, id, sq as u8);
+    }
+}
+
+pub(crate) fn land_artifact(state: &mut GameState, id: u16, sq: u8) {
     let Some(slot) = state.artifacts.iter().position(|a| a.id == id) else { return };
-    let sq = (state.next_rand() as usize % NUM_SQUARES) as u8;
     let region = if state.sites[usize::from(sq)].is_none() { Region::Void } else { Region::Surface };
     let item = &mut state.artifacts[slot];
     item.carried_by = None;
@@ -730,7 +738,7 @@ pub(crate) fn offer_artifact_abilities(
         Equipment::TeleportAndKill => {
             if state.can_pay_tap_cost(&bearer) {
                 for target in &state.units {
-                    if target.is_avatar || !state.can_see_unit(&bearer, target) {
+                    if target.is_avatar {
                         continue;
                     }
                     if target.footprint.is_some() {

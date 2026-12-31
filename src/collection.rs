@@ -180,7 +180,7 @@ impl AccessPayload for CollectionPrompt {
 
 pub(crate) fn rip_available(state: &GameState, player: PlayerId, artifact: &Artifact) -> bool {
     matches!(artifact.card.collection_access(),Some(RipToDraw {require_control}) if !require_control || state.artifact_controller(artifact)==Some(player))
-        && !state.acid_rain_at(artifact.sq)
+        && !state.artifact_silenced_by_acid_rain(artifact)
 }
 
 pub(crate) fn activate_rip<const TRACE: bool>(
@@ -260,7 +260,7 @@ fn available_site_form(
     form: CardId,
 ) -> Option<(u32, u8)> {
     let site = state.sites.get(usize::from(sq))?.as_ref()?;
-    if site.card.immutable_site()
+    if crate::sites::rules::site_is_fixed(state, site)
         || !state.players[usize::from(player)].collection.contains(&form)
     {
         return None;

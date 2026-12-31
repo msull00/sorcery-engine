@@ -19,7 +19,7 @@ pub(crate) fn granted_upkeep(state: &GameState, artifact: Artifact) -> Option<Oc
     occupied_site(state, artifact)
         .filter(|site| {
             site.controller == state.active_player
-                && !site.card.immutable_site()
+                && !crate::sites::rules::site_is_fixed(state, site)
                 && !crate::courts::site_is_disabled(state, site)
         })
         .map(Into::into)

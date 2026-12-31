@@ -216,10 +216,10 @@ pub(super) fn project(
             ]),
         },
         "site_contact" => match *core::occurrence(c, key, clause, core::SITE_CONTACT)? {
-            SiteContact::KillEnteringSurfaceMinion { spare_airborne } => t.extend([
+            SiteContact::KillEnteringMinion { spare_airborne } => t.extend([
                 listen(Selected, E::Entry)
                     .at(Scope::Here)
-                    .when("surface minion"),
+                    .when("minion at either level"),
                 write(Selected, R::Existence, Remove)
                     .at(Scope::Here)
                     .when(if spare_airborne {

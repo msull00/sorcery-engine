@@ -215,7 +215,7 @@ pub(crate) fn restore(s: &mut GameState, source: u16,banish_source:bool) {
     // Forms are merged after the rows. Count their claims now, before taking
     // anything out of a private zone. Changing form keeps the same claim.
     let mut artifact_slots = s.remaining_artifact_slots();
-    for row in a.units.iter().copied().filter(|row| row.unit.id != source) {
+    for row in a.units.iter().filter(|row| row.unit.id != source).cloned() {
         let mut u = row.unit;
         let c = u.physical_card();
         if let Some(i) = s.units.iter().position(|x| x.physical_card().1 == c.1) {

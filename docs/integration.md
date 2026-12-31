@@ -31,9 +31,11 @@ with the full Git commit hash.
 
 ## Deck registration
 
-Resolve external names with `card_by_name`. Return unrecognized names to the
-importer for correction. Keep the original names and quantities if users need
-to edit or migrate a deck. Numeric catalogue IDs are local to a build.
+Resolve external names with `CardId::from_name`. Its `UnknownCardName` error
+holds the unrecognized name, so the importer can correct it. `card_by_name`
+does the same lookup and returns an `Option`. Keep the original names and
+quantities if users need to edit or migrate a deck. Numeric catalogue IDs are
+local to a build.
 
 For example, a builder can validate a complete Constructed list in two rows.
 The two exceptions here are independent. Magician removes the Atlas and
@@ -85,36 +87,34 @@ serials stay out of exported lists.
 ### From list to match
 
 `DeckSpec` holds an avatar and three ordered vectors with one entry per copy.
+Build one from card names with `DeckSpec::new`, then `spellbook`, `atlas` and
+`collection`. Each call adds copies to the end of its pile. Marked names such
+as `Treasure Map [X=A1]` work too. The order of copies affects the deal, so
+retain it to reproduce one.
+
 Use `deck.validate(format)` for a single expanded list. Handle the returned
-`Vec<DeckViolation>` by variant for UI messages or localization. Retain
-the order of copies when reproducing a deal.
+`Vec<DeckViolation>` by variant for UI messages or localization.
 
 ```rust
 use sorcery_engine::session::*;
 
-fn opening() -> Result<Session, SetupError> {
-    let deck = DeckSpec {
-        avatar: card_by_name("Magician").unwrap(),
-        spellbook: vec![card_by_name("Grey Wolves").unwrap(); 60],
-        atlas: vec![],
-        collection: vec![],
-    };
-    Session::new(GameConfig {
-        references: [None; 2],
-        decks: [deck.clone(), deck],
-        first_player: 0,
-        seed: 17,
-        format: GameFormat::Constructed,
-    })
+fn opening() -> Result<Session, Box<dyn std::error::Error>> {
+    let deck = DeckSpec::new("Magician")?.spellbook(60, "Grey Wolves")?;
+    Ok(Session::new(GameConfig::new([deck.clone(), deck]).seed(17))?)
 }
 let session = opening().unwrap();
 assert_eq!(session.pending_players().count(), 2);
 assert_eq!(session.revision(), 0);
 ```
 
+`GameConfig::new` selects Constructed, starts with `Player::P0` (seat 0) and
+uses seed 0. Change these with `format`, `first_player` and `seed`. Choose a
+new seed for each match, because the same seed and decks give the same deal.
+
 `GameConfig::references` holds one optional public reference card per seat
 (e.g., Dragonlord's Unique Dragon, exposed in `observation.players[seat].reference`;
-most games use `[None; 2]`). Validate references separately with
+most games use `[None; 2]`, the default). Set them with
+`GameConfig::references`. Validate references separately with
 `DeckRules::validate_reference(avatar, reference)`. Harbinger discount squares
 appear in `observation.players[seat].marked_cast_squares` as bit `1u32 << sq`.
 
@@ -180,9 +180,9 @@ owns the game, current revision and any outstanding Atlas commitment.
 | `Choice::Cargo { .. }` | `cargo_groups()` | One simultaneous subset selected with `cargo_choice` |
 | `Choice::Route { .. }` | `observation().visible_choices` | A voluntary route built with `route_extensions` and matched by `route_choice` |
 
-For example, to submit a keep from a trusted local test client, find its
-index in the current request. A remote host receives the tagged index from
-the player and looks up the original decision by request ID.
+For example, this helper finds the index of a keep in the current request.
+A remote host instead receives the tagged index from the player and looks up
+the original decision by request ID.
 
 ```rust
 use sorcery_engine::session::*;
@@ -196,6 +196,13 @@ fn keep(session: &mut Session, viewer: Player, request: &Decision)
     session.submit(viewer, request, Choice::Visible(index))
 }
 ```
+
+In local games, tests and bots, `session.play(player, action)` does this lookup
+and returns the events that player can see. It fails with
+`PlayError::NotDeciding` when the player has no decision and
+`PlayError::NotOffered` when the action is not a visible choice.
+Do not use `play` for remote replies. It always reads the current decision, so
+it cannot detect that a client answered an earlier one.
 
 For a search across several zones, the visible choices distinguish hand
 positions and cemetery occurrences from spellbook definitions. If searching
@@ -252,23 +259,16 @@ moves set `card` to `None` and keep the `Spellbook` or `Atlas` card back.
 ```rust
 use sorcery_engine::session::*;
 
-let deck = DeckSpec {
-    avatar: card_by_name("Magician").unwrap(),
-    spellbook: vec![card_by_name("Grey Wolves").unwrap(); 60],
-    atlas: vec![],
-    collection: vec![],
-};
-let mut session = Session::new(GameConfig {
-    references: [None; 2],
-    decks: [deck.clone(), deck],
-    first_player: 0,
-    seed: 17,
-    format: GameFormat::Constructed,
-}).unwrap();
-let p0 = Player::try_from(0).unwrap();
-let req = session.decision(p0).unwrap();
-let keep = req.observation().visible_choices.iter().position(|a| *a == Action::KeepHand).unwrap();
-session.submit(p0, &req, Choice::Visible(keep)).unwrap();
+let deck = DeckSpec::new("Magician").unwrap().spellbook(60, "Grey Wolves").unwrap();
+let mut session = Session::new(GameConfig::new([deck.clone(), deck]).seed(17)).unwrap();
+session.play(Player::P0, Action::KeepHand).unwrap();
+session.play(Player::P1, Action::KeepHand).unwrap();
+
+// The first keep changes nothing public. The second starts turn one.
+let events = session.events_since(Viewer::spectator(), 0);
+assert_eq!(events.len(), 1);
+assert_eq!(events[0].revision, 2);
+assert!(matches!(events[0].kind, EventKind::Phase { turn: 1, .. }));
 assert!(session.events_since(Viewer::spectator(), session.revision()).is_empty());
 ```
 
@@ -516,6 +516,8 @@ random tapes. Start with `Session::recording(config, build)`, persist
 `session.replay()` privately and use `Replay::restore` with the same independently
 pinned build ID covering source, registry and catalogue. Schema 1 records the
 deal and ordered accepted list indices. Choice ordering is build-specific.
+`Session::concede` ends the log with a concession and marks it schema 2, which
+builds that predate it refuse with `ReplayError::Incompatible`.
 Typed activations, private looks and payment choices change action shapes
 and can change the number and order of replies. Keep older logs with the
 build that produced them. Authenticate logs before loading them and issue

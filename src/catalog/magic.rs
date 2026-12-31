@@ -311,6 +311,15 @@ impl Tribe {
     }
 }
 
+/// The spell's damage, less what a Ward stops. A Ward that is there as the
+/// spell resolves takes the damage, even though being disabled then removes it.
+fn shielded_hits(state: &GameState, ctx: &EffectCtx) -> Vec<(u16, i16)> {
+    let Some(MagicRule::Damage { area, amount, .. }) = ctx.source_card.magic_rule() else { return Vec::new() };
+    damage_hits(state, ctx, area, amount).iter().copied()
+        .filter(|&(id, _)| state.live_unit(id).is_some_and(|unit| !unit.ward))
+        .collect()
+}
+
 pub(crate) fn run<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
     ctx: EffectCtx,
@@ -331,7 +340,14 @@ pub(crate) fn run<const TRACE: bool, R: ScriptRegistry>(
                         sq: ctx.sq,
                         region: ctx.region,
                     };
+                    let hits = shielded_hits(state, &ctx);
                     freeze_units_where(state, &ctx, |s, u| !u.is_avatar && unit_at_loc(s, u, here));
+                    record_magic_credit(state, &ctx);
+                    let zone = crate::unit_magic::FinalZone::resolved(ctx.source_card, owner, copied);
+                    crate::damage::scripted::start_effect::<TRACE, R>(
+                        state, ctx, hits, crate::damage::scripted::Return::Spell(zone), registry, trace,
+                    );
+                    return true;
                 }
                 Prelude::DestroyBelow => destroy_below_sites::<TRACE>(state, ctx.controller, trace),
                 Prelude::NoChange => {}
@@ -432,7 +448,8 @@ pub(crate) fn run<const TRACE: bool, R: ScriptRegistry>(
                     region: ctx.region,
                 };
                 let matches = |s: &GameState, u: &Unit| {
-                    unit_at_loc(s, u, target) && s.effective_minion_types(u) & tribe.mask() != 0
+                    unit_at_loc(s, u, target) && (s.effective_minion_types(u) & tribe.mask() != 0
+                        || destroy_artifacts && super::zone_choices::is_automaton(s, u))
                 };
                 if banish {
                     banish_minions_where(state, matches);
@@ -547,7 +564,10 @@ pub(crate) fn run<const TRACE: bool, R: ScriptRegistry>(
                 geometry::overlaps_area(s, u, origin, area)
                     && s.effective_minion_types(u) & SPIRIT_MINION_TYPE != 0
             });
-            count += banish_auras_where(state, |a| a.sq_mask & area != 0);
+            let covered = squares(area)
+                .filter(|&sq| geometry::locations_share_region(state, origin, geometry::aura_location(state, sq)))
+                .fold(0, |mask, sq| mask | bit(sq));
+            count += banish_auras_where(state, |a| a.sq_mask & covered != 0);
             if count > 0 {
                 crate::resolution::draw::cards::<TRACE>(
                     state,
@@ -768,16 +788,7 @@ fn destroy_artifacts_where(
         .filter(|a| pred(state, a))
         .map(|a| a.id)
         .collect();
-    for id in ids {
-        if let Some(idx) = state.artifacts.iter().position(|a| a.id == id) {
-            let _ = remove_artifact_at(
-                state,
-                idx,
-                ArtifactDestination::Cemetery,
-                ArtifactOrder::KeepOrder,
-            );
-        }
-    }
+    crate::ecs::lifecycle::destroy_every_artifact(state, &ids);
 }
 
 fn dispel_auras_where(state: &mut GameState, pred: impl Fn(&crate::state::Aura) -> bool) {

@@ -273,6 +273,9 @@ pub fn every_way_of_striking_does_the_same(game: &Scenario) -> Verdict {
     state.units[slot].disabled = true;
     settle(&mut state);
     let Some(striker) = state.units.iter().filter(|unit| !unit.is_avatar).min_by_key(|unit| unit.id).copied() else { return Ok(()) };
+    // The Mammoth's excess damage goes to its site only while it attacks, and
+    // Redcap Powries die at the end of a turn in which they haven't attacked.
+    if ["Stomping Mammoth", "Redcap Powries"].contains(&striker.card.def().name) { return Ok(()); }
     let attack = Action::AttackUnit { attacker_id: striker.id, target_id: target };
     if state.has_pending_response() || !offers(&state, player).contains(&attack) { return Ok(()); }
     let support = supporting_strikes(&state, striker.id, target);
@@ -305,7 +308,9 @@ pub fn every_way_of_striking_does_the_same(game: &Scenario) -> Verdict {
     for source in std::iter::once(striker.id).chain(support) {
         if struck.unit_index(target).is_none() || struck.has_pending_response() { break; }
         let Some(slot) = struck.unit_index(source) else { continue };
-        if struck.units[slot].is_disabled() { continue; }
+        // Settling here brings an ally to rest, so Hillock Basilisk can disable
+        // one that is still in the fight during combat.
+        if struck.units[slot].is_disabled() { return Ok(()); }
         strike_unit(&mut struck, source, target);
         // Each side must offer the same damage decisions to the same
         // player, even when the second strike opens a fresh decision.
@@ -324,11 +329,31 @@ pub fn every_way_of_striking_does_the_same(game: &Scenario) -> Verdict {
         }
         // A strike's deaths precede follow-up strikes and returning to rest.
         if !struck.has_pending_response() { settle(&mut struck); }
+        // Finish the other choices that both sides offer, such as draws for a death.
+        while state.has_pending_response() && struck.has_pending_response() {
+            let [combat, effect] = [&state, &struck].map(|state| offers(state, state.action_player()));
+            if combat != effect || state.action_player() != struck.action_player() { break; }
+            act(&mut state, combat[0])?;
+            act(&mut struck, combat[0])?;
+        }
     }
     sorcery_engine::engine::finish_action::<false, _>(&mut struck, &*crate::table::CARDS, &mut vec![]);
+    // Battlemage may draw for a kill in combat. The dead leave the realm after that.
+    while state.has_pending_response()
+        && let Some(decline) = offers(&state, state.action_player()).into_iter()
+            .find(|reply| matches!(reply, Action::ChooseKillDraw { draw: false, .. }))
+    {
+        act(&mut state, decline)?;
+    }
     let (combat, effect) = (damage_choices(&state), damage_choices(&struck));
     if combat != effect {
         return Err(format!("unmatched damage choices in combat {combat:?} and by effect {effect:?}"));
+    }
+    // Only an attack has kill triggers left to order.
+    if state.has_pending_response() && !struck.has_pending_response()
+        && offers(&state, state.action_player()).iter().any(|reply| matches!(reply, Action::OrderKillTrigger { .. }))
+    {
+        return Ok(());
     }
     same(&format!("{} strikes in two ways", striker.card.def().name), &effects(&struck), &effects(&state))
 }

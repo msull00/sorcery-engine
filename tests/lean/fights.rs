@@ -7,6 +7,7 @@ use sorcery_engine::engine::{Action, DeckSpec, apply_action_with, create_game_in
 use sorcery_engine::grid::Region;
 use sorcery_engine::state::{Artifact, GameFormat, GameState, Mutation, Phase, Site};
 use std::collections::BTreeSet;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 const HERE: u8 = 7;
 const LIFE: i16 = 1;
@@ -195,13 +196,18 @@ pub fn run(input: &str) {
     let lines: Vec<_> = input.lines().collect();
     assert!(!lines.is_empty(), "no fights");
     let threads = std::thread::available_parallelism().map_or(1, usize::from);
+    // Fights differ widely in length, so each thread takes the next one when it is free.
+    let next = AtomicUsize::new(0);
     let checked: Vec<_> = std::thread::scope(|scope| {
         let workers: Vec<_> = (0..threads)
-            .map(|worker| {
-                let (lines, registry) = (&lines, &registry);
+            .map(|_| {
+                let (lines, registry, next) = (&lines, &registry, &next);
                 scope.spawn(move || {
-                    let mine = lines.iter().enumerate().skip(worker).step_by(threads);
-                    mine.map(|(i, line)| check(registry, line, (i / 2 % 2) as u8)).collect::<Vec<_>>()
+                    std::iter::from_fn(|| {
+                        let i = next.fetch_add(1, Ordering::Relaxed);
+                        lines.get(i).map(|line| check(registry, line, (i / 2 % 2) as u8))
+                    })
+                    .collect::<Vec<_>>()
                 })
             })
             .collect();

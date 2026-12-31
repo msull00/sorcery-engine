@@ -254,21 +254,29 @@ pub(crate) fn on_unit_moved_to(state: &mut GameState, unit_id: u16, from: Loc, t
             crate::sites::rules::MinionPassive::GainStealthOnVoidEntry
             | crate::sites::rules::MinionPassive::KillEnemiesOnVoidEntry,
         ) if to.region == Region::Void => on_unit_entered_void(state, unit_id),
-        Some(crate::sites::rules::MinionPassive::DrawOnFirstCornerEntry) => {
-            let corner_bit = match to.sq {
-                0 => 1u8,
-                4 => 2,
-                15 => 4,
-                19 => 8,
-                _ => 0,
-            };
-            if corner_bit != 0 && (state.units[idx].pilgrim_corners & corner_bit) == 0 {
-                state.units[idx].pilgrim_corners |= corner_bit;
-                crate::catalog::minion_drags::optional_draw(state, unit.controller);
-            }
-        }
-        _ => {}
+        _ => on_corner_entered(state, unit_id),
     }
+}
+
+/// Wayfaring Pilgrim. Being summoned is entering too (Codex, Enter).
+pub(crate) fn on_corner_entered(state: &mut GameState, id: u16) {
+    let Some(index) = state.unit_index(id) else { return };
+    let unit = &mut state.units[index];
+    let corner = match unit.sq {
+        0 => 1u8,
+        4 => 2,
+        15 => 4,
+        19 => 8,
+        _ => return,
+    };
+    if unit.silenced || unit.is_disabled() || unit.pilgrim_corners & corner != 0
+        || unit.card.minion_passive() != Some(crate::sites::rules::MinionPassive::DrawOnFirstCornerEntry)
+    {
+        return;
+    }
+    unit.pilgrim_corners |= corner;
+    let controller = unit.controller;
+    crate::catalog::minion_drags::optional_draw(state, controller);
 }
 
 pub(crate) fn on_minion_died(state: &mut GameState, dead: &Unit) {

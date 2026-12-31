@@ -12,7 +12,7 @@ use crate::effects::{
 use crate::engine::{Activation, draw_spellbook};
 use crate::ecs::geometry;
 use crate::grid::{
-    CardinalDirection, GRID_H, GRID_W, Loc, Region, adjacent_area, bit, nearby_mask, sq_of, xy_of,
+    CardinalDirection, GRID_H, GRID_W, Loc, Region, bit, nearby_mask, sq_of, xy_of,
 };
 use crate::catalog::cage::Landed;
 use crate::movement::forced::{ForcedMovement, Leg, Tail};
@@ -204,19 +204,20 @@ pub(crate) fn choices_for(
         }
         UnitActivated::UntapAlliedMinion => {
             for target in &state.units {
-                if !target.is_avatar && target.controller == unit.controller && target.tapped {
+                if !target.is_avatar && target.controller == unit.controller && target.tapped
+                    && (target.id == unit.id || state.can_target_unit(unit, target)
+                        && geometry::shares_region(state, Loc { sq: unit.sq, region: unit.region }, target))
+                {
                     add(None, Some(target.id));
                 }
             }
         }
         UnitActivated::SacrificeUntapAdjacentEvilAlly => {
-            let adj = adjacent_area(unit.sq, state.edges_connected());
             for target in &state.units {
                 if target.id != unit.id
                     && target.controller == unit.controller
                     && target.tapped
-                    && target.region == unit.region
-                    && (adj & bit(target.sq)) != 0
+                    && geometry::in_proximity(state, unit, target, false)
                     && state.treats_as_evil(target, unit.controller)
                 {
                     add(None, Some(target.id));
@@ -307,7 +308,7 @@ pub(crate) fn choices_for(
                 if !target.is_avatar
                     && target.is_wounded()
                     && target.region != Region::Void
-                    && (target.sq != unit.sq || target.region != unit.region)
+                    && !geometry::units_share_location(state, unit, target)
                 {
                     add(Some(target.sq), Some(target.id));
                 }
@@ -348,7 +349,7 @@ pub(crate) fn resolve_input(
             if !state.units[ti].is_avatar && state.pay_mana(ctx.controller, mana_cost)
                 && !unit_ward_blocks(&mut state.units[ti], ctx.controller)
             {
-                state.units[ti].disabled = true;
+                state.units[ti].add_disable_until_start(1 << ctx.controller);
                 state.encase_in_ice(tid, ctx.controller);
             }
         }
@@ -489,11 +490,10 @@ pub(crate) fn resolve_input(
             let Activation::Discard { hand_idx } = input else { return };
             crate::effects::discard_at(state, ctx.controller, hand_idx);
             let Some(i) = ctx.source_unit.and_then(|id| state.unit_index(id)) else { return };
-            let mut targets: smallvec::SmallVec<[u16; 8]> = others_here(state, &state.units[i]).collect();
+            let targets: smallvec::SmallVec<[u16; 8]> = others_here(state, &state.units[i]).collect();
             if !targets.is_empty() {
-                targets.sort_unstable();
-                let pick = (state.next_rand() as usize) % targets.len();
-                hits.push((targets[pick], damage));
+                let hit = crate::random::Continuation::DamageUnit { ctx: *ctx, amount: damage };
+                hits.extend(crate::random::determine(state, ctx.controller, &targets, hit).map(|target| (target, damage)));
             }
         }
         UnitActivated::TapBanishDeadMinionDamageLocation { damage, .. } => {

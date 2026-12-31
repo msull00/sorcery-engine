@@ -2,12 +2,11 @@ use crate::cards::Keywords;
 use crate::sites::rules::ArtifactAbility;
 use crate::state::{GameState, PlayerId, Unit};
 
-pub(crate) fn healing_player(unit: &Unit) -> Option<PlayerId> {
-    (!unit.silenced
-        && !unit.is_disabled()
-        && (crate::generated_cards::strike_damage_heals(unit.card)
-            || unit.card.artifact_ability() == Some(ArtifactAbility::MirrorLifeLink)))
-        .then_some(unit.controller)
+pub(crate) fn healing_player(state: &GameState, unit: &Unit) -> Option<PlayerId> {
+    crate::abilities_layer::has_active_rule(state, unit, |card| {
+        crate::generated_cards::strike_damage_heals(card)
+            || card.artifact_ability() == Some(ArtifactAbility::MirrorLifeLink)
+    }).then_some(unit.controller)
 }
 
 /// Everyone a strike heals, once for each effect that says so.

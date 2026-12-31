@@ -251,7 +251,7 @@ pub(crate) fn start<const TRACE: bool, R: ScriptRegistry>(
                 Some(crate::generated_rule_permissions::TurnEvent::EndAttachIfAbandoned { .. })))
             || registry.artifact_end_of_every_turn(artifact.card).is_some()
             || crate::catalog::permanent_actions::has_end_trigger(artifact.card))
-            && !state.acid_rain_at(artifact.sq);
+            && !state.artifact_silenced_by_acid_rain(artifact);
         if doomsday || egg || other_trigger || untap || liability_controller.is_some() {
             let controller = liability_controller.or_else(|| state.artifact_controller(artifact))
                 .unwrap_or(if egg { artifact.owner } else { active });
@@ -898,7 +898,7 @@ pub(crate) fn return_trinkets<const TRACE: bool>(
     let mut index = 0;
     while index < state.artifacts.len() {
         let artifact = state.artifacts[index];
-        if artifact.card.end_turn_policy() == Some(EndTurnPolicy::ReturnToOwnerHand) && !state.acid_rain_at(artifact.sq) {
+        if artifact.card.end_turn_policy() == Some(EndTurnPolicy::ReturnToOwnerHand) && !state.artifact_silenced_by_acid_rain(&artifact) {
             let controller = state
                 .artifact_controller(&artifact)
                 .unwrap_or(artifact.owner);

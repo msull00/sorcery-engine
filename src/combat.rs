@@ -1397,6 +1397,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
             let origin = cast.origin();
             let mut battle = take_response(state);
             let spell = cast.commit::<TRACE>(state, trace);
+            crate::catalog::equipment_rules::record_bearer_magic_cast(state, caster_id);
             crate::catalog::equipment_rules::level_artifacts_matching_cost(state, player, spell.card);
             battle.response = Response::DodgeRoll { wisp, spell };
             if let Some(reactions) = crate::casting::reactions::combat_sources(state, origin, None) {
@@ -1570,6 +1571,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
             let origin = cast.origin();
             let mut battle = take_response(state);
             let spell = cast.commit::<TRACE>(state, trace);
+            crate::catalog::equipment_rules::record_bearer_magic_cast(state, caster_id);
             crate::catalog::equipment_rules::level_artifacts_matching_cost(state, player, spell.card);
             battle.response = Response::CastingValor { defender_id, spell };
             if let Some(reactions) = crate::casting::reactions::combat_sources(state, origin, Some(defender_id)) {
@@ -2346,6 +2348,7 @@ impl PendingDamage {
         let mut totals = [crate::damage::prevention::DamageAmount::default(); crate::state::UNIT_CAPACITY];
         let mut recipients = StackVec::<usize, { 2 * crate::state::UNIT_CAPACITY }>::new();
         let mut group = crate::damage::prevention::DamageGroup::default();
+        let mut retaliations = self.retaliation_count;
         for (index, strike) in self.strikes.iter_mut().enumerate() {
             let mut hit = redirected.map_or_else(
                 || crate::damage::redirect::Hit::direct(strike.recipient, strike.amount),
@@ -2354,7 +2357,11 @@ impl PendingDamage {
             hit.settle(state, crate::damage::modify::Origin { unit: strike.source_id, strike: Some(strike.modifiers) });
             // Splash repeats the full damage of the modified strike.
             strike.amount = hit.amount;
-            let slot = state.unit_index(hit.recipient).expect("strike recipient remained in the realm");
+            // It can leave the realm while a player answers a redirect.
+            let Some(slot) = state.unit_index(hit.recipient) else {
+                retaliations -= usize::from(index < self.retaliation_count);
+                continue;
+            };
             let mut amount = crate::damage::prevention::prepare_strike_in_group(
                 state, slot, strike.source_card, hit.amount,
                 strike.source_id.map(|id| crate::damage::prevention::UnitSource::new(id, false)), &mut group,
@@ -2381,7 +2388,7 @@ impl PendingDamage {
         group.finish(state);
         // Retain attack-before-retaliation offer order even though the
         // contributions were collected beginning with retaliation.
-        let (retaliation, attack) = recipients.split_at(self.retaliation_count);
+        let (retaliation, attack) = recipients.split_at(retaliations);
         for &slot in attack.iter().chain(retaliation) {
             let amount = std::mem::take(&mut totals[slot]);
             if let Some(hit) = Impact::strike(state, state.units[slot].id, amount) {
@@ -2481,7 +2488,7 @@ fn resolve_pass<const TRACE: bool, R: ScriptRegistry>(
                     amount: power,
                     lethal: keywords.has(Keywords::LETHAL)
                         || crate::catalog::minion_combat::is_lethal_against(state, &unit, &attacker),
-                    healing_player: crate::combat::strike_modifiers::healing_player(&unit),
+                    healing_player: crate::combat::strike_modifiers::healing_player(state, &unit),
                     next_strike_healing,
                 });
             }
@@ -2509,7 +2516,7 @@ fn resolve_pass<const TRACE: bool, R: ScriptRegistry>(
         }
         struck[usize::from(attacker.controller)] |= !fighters.is_empty();
         let base_lethal = state.unit_keywords(&attacker).has(Keywords::LETHAL);
-        let healing_player = crate::combat::strike_modifiers::healing_player(&attacker);
+        let healing_player = crate::combat::strike_modifiers::healing_player(state, &attacker);
         let next_strike_healing = if fighters.is_empty() {
             [0; 2]
         } else {
@@ -2599,7 +2606,12 @@ fn advance_pass<const TRACE: bool, R: ScriptRegistry>(
         let prev_damage = state.units[target].damage;
         let defence = state.unit_defence(&state.units[target]);
         let excess = (prev_damage.saturating_add(hit.amount) - defence).max(0);
-        let dealer = if Some(hit.unit_id) == attacker { 1 - battle.attacker_player } else { battle.attacker_player };
+        // An effect can make two minions of one player fight each other.
+        let striker = pass.outcomes.iter().find(|outcome| outcome.credit_to == Some(hit.unit_id));
+        let dealer = striker.and_then(|outcome| state.unit_index(outcome.source)).map_or_else(
+            || if Some(hit.unit_id) == attacker { 1 - battle.attacker_player } else { battle.attacker_player },
+            |index| state.units[index].controller,
+        );
         death_blows |= crate::effects::apply_damage_by(state, target, hit.amount, hit.lethal, dealer);
         if hit.draw_on_death {
             state.kill_credit.record_redirect_death_draw(hit.unit_id);

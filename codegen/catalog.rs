@@ -352,15 +352,69 @@ fn grant(card: &Card, line: &str) -> Option<Grant> {
     bound
 }
 
-/// A unit's typed ongoing effects, for the Lean board model.
+/// The typed ongoing effects of a permanent, for the Lean board model. Each is
+/// `effect:amount:area:flags:types:element`, and stands for one layered write.
 pub(super) fn board_rules(card: &Card, slot: &Slots) -> Vec<String> {
-    if card.kind != "Minion" { return vec![]; }
-    let grants = slot.sources.iter().filter_map(|(_, bound)| match bound {
-        Bound::Grant(grant) => Some(selectors::board_rule(*grant)),
-        _ => None,
-    });
-    let silences = slot.layers.iter().any(|(_, rule)| matches!(rule, layers::Rule::SilenceOthersByTimestamp));
-    grants.chain(silences.then(|| "silence:-:Nearby:other+minions:".into())).collect()
+    use crate::declarations::{PermanentStaticRuleSpec::DisableFaeriesHere, SiteAuraStaticRuleSpec::DisableSurfacePermanents};
+    use crate::dsl::printed::AuraFieldRule::*;
+    use core_plans::ops::AreaSilence;
+    use equipment_rule::EquipmentRule;
+    use layers::ops::{BearerPower::*, StaticPowerRule::*};
+    let mut rules = vec![];
+    if card.kind == "Minion" {
+        rules.extend(slot.sources.iter().filter_map(|(_, bound)| match bound {
+            Bound::Grant(grant) => Some(selectors::board_rule(*grant)),
+            _ => None,
+        }));
+    }
+    let mut rule = |rule: &str| rules.push(rule.to_owned());
+    // Printings that share the sentence each match it.
+    if slot.layers.iter().any(|(_, layer)| matches!(layer, layers::Rule::SilenceOthersByTimestamp)) {
+        rule("silence:-:Nearby:other+minions::");
+    }
+    for (_, layer) in &slot.layers {
+        match layer {
+            layers::Rule::SilenceArea => rule("silence:-:Here:minions::"),
+            layers::Rule::Bearer(Fixed(n)) | layers::Rule::Caster(_, n) => rule(&format!("power:{n}:Bearer:::")),
+            layers::Rule::Bearer(ElementCount) => rule("power-per-element:-:Bearer:::"),
+            layers::Rule::Static(UncontestedNearbyAllies) => rule("power:1:Nearby:allied+uncontested::"),
+            layers::Rule::Static(NearbyOrdinaryAlliesOfOrdinaryBearer) =>
+                rule("power:1:Nearby:allied+ordinary+lent+ordinary-bearer::"),
+            _ => {}
+        }
+    }
+    // Neither names Avatars, and an Avatar can't be silenced or disabled otherwise.
+    match slot.equipment {
+        Some((_, EquipmentRule::SilenceAndReattach)) => rule("silence:-:Bearer:minions::"),
+        Some((_, EquipmentRule::DisableBearer { .. })) => rule("disable:-:Bearer:minions::"),
+        _ => {}
+    }
+    if slot.printed.permanent_static.is_some_and(|r| r.op == DisableFaeriesHere) {
+        rule("disable:-:Here:minions:Faerie:");
+    }
+    if slot.printed.site_aura_static.is_some_and(|r| r.op == DisableSurfacePermanents) {
+        rule("disable:-:Here:minions+artifacts::");
+    }
+    match slot.printed.aura_field.map(|r| r.op) {
+        Some(AlliedEarthBuff) => rule("power:1:Here:allied+minions::Earth"),
+        Some(AlliedFireBuff) => rule("power:1:Here:allied+minions::Fire"),
+        Some(AlliedEvilBuff) => rule("power:1:Here:allied+minions:Undead+Demon+Monster:"),
+        Some(MidsummerFaerieMortal) => {
+            rule("disable:-:Here:minions:Mortal:");
+            rule("power-for-each-Mortal:-:Here:minions:Faerie:");
+        }
+        _ => {}
+    }
+    if let Some((.., AreaSilence::Affected { sites, artifacts })) = core_plans::bind(card, core_plans::AREA_SILENCE) {
+        if *sites { rule("silence:-:Here:sites::"); }
+        if *artifacts { rule("silence:-:Here:artifacts::"); }
+    }
+    rules
+}
+
+/// Whether the card always occupies a 2x2 area.
+pub(super) fn occupies_square(card: &Card) -> bool {
+    matches!(core_plans::bind(card, core_plans::BODY_SHAPE), Some((.., core_plans::ops::BodyShape::SquareTwoByTwo)))
 }
 
 pub(super) fn ongoing_grants(out: &mut String, cards: &[Card], slots: &[Slots]) {

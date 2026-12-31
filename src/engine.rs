@@ -1112,8 +1112,10 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
             let cast = crate::unit_magic::PreparedMagic::from_cemetery(state, player, cemetery_idx, caster_id)?;
             let owner = state.effective_cemetery_owner(player);
             cast.reserve_cemetery(state, owner, registry)?;
-            state.players[usize::from(owner)].remove_cemetery_card(cemetery_idx);
+            let card = state.players[usize::from(owner)].remove_cemetery_card(cemetery_idx);
             cast.cast::<TRACE, R>(state, owner, registry, trace);
+            crate::catalog::equipment_rules::record_bearer_magic_cast(state, caster_id);
+            crate::catalog::equipment_rules::level_artifacts_matching_cost(state, player, card);
         }
         Action::CastMagic { hand_idx, caster_id, .. }
         | Action::CastMagicWithX { hand_idx, caster_id, .. } => {
@@ -1346,7 +1348,7 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
                 if state.artifact_controller(&a) != Some(player) {
                     return Err(ActionError::RuleViolation("artifact not controlled"));
                 }
-                if state.acid_rain_at(a.sq) {
+                if state.artifact_silenced_by_acid_rain(&a) {
                     return Err(ActionError::RuleViolation("artifact is silenced"));
                 }
                 let ctx = EffectCtx {
@@ -1762,7 +1764,7 @@ impl PreparedStrike {
             modifiers: crate::damage::modify::Strike::unit(state, unit.controller, lance_bonus > 0),
             keeps_stealth: false,
             ranged: false,
-            healing_player: crate::combat::strike_modifiers::healing_player(&unit),
+            healing_player: crate::combat::strike_modifiers::healing_player(state, &unit),
             next_strike_healing: [0; 2],
         })
     }

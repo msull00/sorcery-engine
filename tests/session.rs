@@ -152,6 +152,82 @@ fn replay_only_accepted_replies_with_pinned_rules() {
     }
 }
 
+#[cfg(feature = "ecs-replay")]
+#[test]
+fn a_concession_survives_replay_restoration() {
+    for replies in 0..3 {
+        for seat in 0..2u8 {
+            let mut game = Session::recording(config(), "fixture").unwrap();
+            for _ in 0..replies {
+                let p = game.pending_players().next().unwrap();
+                let d = game.decision(p).unwrap();
+                game.submit(p, &d, keep(&d)).unwrap();
+            }
+            let seat = Player::try_from(seat).unwrap();
+            game.concede(seat).unwrap();
+            assert!(game.concede(seat).is_err());
+
+            let mut json = serde_json::to_value(game.replay().unwrap()).unwrap();
+            // A restored log records the same match, so recover it twice.
+            for _ in 0..2 {
+                let log: Replay = serde_json::from_value(json.clone()).unwrap();
+                let restored = log.restore("fixture").unwrap();
+                assert_eq!(restored.revision(), replies + 1);
+                assert_eq!(restored.revision(), game.revision());
+                assert_eq!(restored.state().phase, Phase::Over);
+                assert_eq!(restored.state().winner, Some(1 - u8::from(seat)));
+                assert_eq!(restored.pending_players().count(), 0);
+                assert_eq!(
+                    restored.events_since(seat, 0),
+                    game.events_since(seat, 0)
+                );
+                assert_eq!(
+                    sorcery_engine::ecs::snapshot::capture(restored.state()),
+                    sorcery_engine::ecs::snapshot::capture(game.state())
+                );
+                let again = serde_json::to_value(restored.replay().unwrap()).unwrap();
+                assert_eq!(again, json);
+                json = again;
+            }
+        }
+    }
+}
+
+// A build that predates concessions checks the schema and ignores the extra field.
+#[cfg(feature = "ecs-replay")]
+#[test]
+fn only_a_conceded_log_changes_the_replay_schema() {
+    let mut game = Session::recording(config(), "fixture").unwrap();
+    let p = game.pending_players().next().unwrap();
+    let d = game.decision(p).unwrap();
+    game.submit(p, &d, keep(&d)).unwrap();
+    let encode = |game: &Session| serde_json::to_value(game.replay().unwrap()).unwrap();
+    let ongoing = encode(&game);
+    assert_eq!(ongoing["schema"], 1);
+    let mut fields: Vec<_> = ongoing.as_object().unwrap().keys().collect();
+    fields.sort_unstable();
+    assert_eq!(fields, ["build", "config", "schema", "steps"]);
+
+    game.concede(p).unwrap();
+    let conceded = encode(&game);
+    assert_eq!(conceded["schema"], 2);
+    assert_eq!(conceded["steps"], ongoing["steps"]);
+
+    let restore = |v| serde_json::from_value::<Replay>(v).unwrap().restore("fixture").err();
+    assert_eq!(restore(conceded.clone()), None);
+    for (path, n, error) in [
+        ("/schema", 1, ReplayError::Incompatible),
+        ("/schema", 3, ReplayError::Incompatible),
+        ("/concession/revision", 0, ReplayError::InvalidStep(1)),
+        ("/concession/revision", 2, ReplayError::InvalidStep(1)),
+        ("/concession/seat", 2, ReplayError::InvalidStep(1)),
+    ] {
+        let mut bad = conceded.clone();
+        *bad.pointer_mut(path).unwrap() = n.into();
+        assert_eq!(restore(bad), Some(error), "{path} = {n}");
+    }
+}
+
 #[test]
 fn blind_atlas_locks_before_placement_and_expires_other_replies() {
     let p = 0.try_into().unwrap();
@@ -821,4 +897,133 @@ fn local_decisions_follow_the_opening_and_clear_stale_offers() {
     assert_eq!(state.actions(1), direct.actions(1));
     state.phase = Phase::Over;
     assert!(pending(&state).is_empty());
+}
+
+fn wolves() -> DeckSpec {
+    DeckSpec::new("Magician").unwrap().spellbook(60, "Grey Wolves").unwrap()
+}
+
+#[test]
+fn player_constants_match_their_seat_index() {
+    for (player, index) in [(Player::P0, 0u8), (Player::P1, 1)] {
+        assert_eq!(u8::from(player), index);
+        assert_eq!(u8::from(player.opponent()), 1 - index);
+        assert_eq!(player.opponent().opponent(), player);
+    }
+}
+
+#[test]
+fn deck_builder_appends_named_copies_in_order_and_names_unknown_cards() {
+    let deck = DeckSpec::new("seeker").unwrap()
+        .spellbook(2, "Grey Wolves").unwrap()
+        .spellbook(1, "Treasure Map [X=A1]").unwrap()
+        .spellbook(1, "Grey Wolves").unwrap()
+        .atlas(1, "Valley").unwrap()
+        .atlas(1, "Spire").unwrap()
+        .collection(1, "Wyvern").unwrap();
+    let names = |pile: &[CardId]| pile.iter().map(ToString::to_string).collect::<Vec<_>>();
+    assert_eq!(deck.avatar.name(), "Seeker");
+    assert_eq!(names(&deck.spellbook), ["Grey Wolves", "Grey Wolves", "Treasure Map [X=A1]", "Grey Wolves"]);
+    assert_eq!(names(&deck.atlas), ["Valley", "Spire"]);
+    assert_eq!(names(&deck.collection), ["Wyvern"]);
+
+    let unknown = |name: &str| UnknownCardName(name.to_owned());
+    assert_eq!(DeckSpec::new("Magican").unwrap_err(), unknown("Magican"));
+    // X cannot be in the middle column.
+    for name in ["Gray Wolves", "Treasure Map [X=C1]"] {
+        assert_eq!(wolves().spellbook(1, name).unwrap_err(), unknown(name));
+        assert_eq!(wolves().atlas(1, name).unwrap_err(), unknown(name));
+        assert_eq!(wolves().collection(1, name).unwrap_err(), unknown(name));
+    }
+    assert_eq!(unknown("Gray Wolves").to_string(), r#"No card matches "Gray Wolves""#);
+}
+
+#[test]
+fn config_defaults_and_setters_fill_every_field() {
+    let plain = GameConfig::new([wolves(), wolves()]);
+    assert_eq!((plain.seed, plain.first_player, plain.format), (0, 0, GameFormat::Constructed));
+    assert_eq!(plain.references, [None; 2]);
+    let dragon = card_by_name("Ignis Rex");
+    let set = plain.seed(17).first_player(Player::P1).format(GameFormat::Casual).references([None, dragon]);
+    assert_eq!((set.seed, set.first_player, set.format), (17, 1, GameFormat::Casual));
+    assert_eq!(set.references, [None, dragon]);
+}
+
+#[test]
+fn play_submits_an_offered_action_and_returns_that_players_events() {
+    let mut game = Session::new(GameConfig::new([wolves(), wolves()]).seed(17)).unwrap();
+    let delayed = game.decision(Player::P1).unwrap();
+    assert_eq!(game.play(Player::P0, Action::EndTurn), Err(PlayError::NotOffered(Action::EndTurn)));
+    assert_eq!(game.revision(), 0);
+
+    assert_eq!(game.play(Player::P0, Action::KeepHand), Ok(vec![]));
+    assert_eq!(game.play(Player::P0, Action::KeepHand), Err(PlayError::NotDeciding(Player::P0)));
+    assert_eq!(game.revision(), 1);
+    // A reply bound to its decision still expires.
+    assert_eq!(game.submit(Player::P1, &delayed, keep(&delayed)), Err(SubmitError::Stale));
+
+    let events = game.play(Player::P1, Action::KeepHand).unwrap();
+    assert_eq!(
+        format!("{events:?}"),
+        "[Event { revision: 2, kind: Phase { turn: 1, active: Player(0), phase: Main } }]"
+    );
+    game.play(Player::P0, Action::EndTurn).unwrap();
+    let draw = Action::DrawChoice { deck: DeckChoice::Spellbook };
+    let own = game.play(Player::P1, draw).unwrap();
+    let drawn = |events: &[Event]| events.iter().find_map(|e| match e.kind {
+        EventKind::ZoneMove { card, to: Zone::Hand, .. } => Some(card),
+        _ => None,
+    });
+    assert_eq!(drawn(&own), Some(card_by_name("Grey Wolves")));
+    assert_eq!(drawn(&game.last_events(Player::P0)), Some(None));
+}
+
+#[test]
+fn refusals_read_as_sentences() {
+    let text = |error: &dyn std::error::Error| error.to_string();
+    assert_eq!(text(&SubmitError::WrongViewer), "the decision was issued to the other player");
+    assert_eq!(text(&SubmitError::Stale), "the decision is out of date or belongs to another session");
+    assert_eq!(text(&SubmitError::InvalidChoice), "the choice is not available");
+    assert_eq!(text(&SubmitError::RevisionExhausted), "the session has no revision numbers left");
+    assert_eq!(text(&PlayError::NotDeciding(Player::P1)), "player 1 has no decision to make");
+    assert_eq!(text(&PlayError::NotOffered(Action::EndTurn)), "EndTurn is not among the visible choices");
+    assert_eq!(text(&PlayError::Refused(SubmitError::Stale)), text(&SubmitError::Stale));
+}
+
+#[test]
+fn session_and_decision_debug_output_omits_private_information() {
+    let illegal = DeckSpec::new("Magician").unwrap();
+    let error = Session::new(GameConfig::new([illegal.clone(), illegal])).unwrap_err();
+    assert!(matches!(error, SetupError::IllegalDeck { seat: 0, .. }));
+
+    // Exact text, so a new field has to be reviewed here before it can be printed.
+    let mut game = Session::new(GameConfig::new([wolves(), wolves()]).seed(17)).unwrap();
+    for player in [Player::P0, Player::P1] {
+        game.play(player, Action::KeepHand).unwrap();
+    }
+    assert_eq!(
+        format!("{game:?}"),
+        "Session { revision: 2, turn: 1, phase: Main, active_player: 0, winner: None, pending_players: [Player(0)], .. }"
+    );
+    let decision = game.decision(Player::P0).unwrap();
+    assert!(!decision.observation().hand.is_empty());
+    assert_eq!(format!("{decision:?}"), "Decision { revision: 2, viewer: Player(0), seat: Player(0), .. }");
+    for text in [format!("{game:#?}"), format!("{decision:#?}")] {
+        assert!(!text.contains("Wolves") && !text.contains("CardId"), "{text}");
+    }
+}
+
+#[test]
+fn card_ids_print_their_names_without_panicking_on_unknown_indices() {
+    let wolves = card_by_name("Grey Wolves").unwrap();
+    assert_eq!(wolves.to_string(), "Grey Wolves");
+    assert_eq!(format!("{wolves:?}"), format!("CardId({}, \"Grey Wolves\")", wolves.0));
+    let map = card_by_name("Treasure Map [X=A1]").unwrap();
+    assert_eq!(map.name(), "Treasure Map");
+    assert_eq!(map.to_string(), "Treasure Map [X=A1]");
+    assert_eq!(format!("{map:?}"), format!("CardId({}, \"Treasure Map\", mark: 1)", map.0));
+    let unknown = CardId(u16::MAX);
+    assert_eq!(unknown.name(), "Unknown card");
+    assert_eq!(unknown.to_string(), "Unknown card ID 65535");
+    assert_eq!(format!("{unknown:?}"), "CardId(65535, \"Unknown card\")");
 }

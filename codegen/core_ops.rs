@@ -225,7 +225,7 @@ pub enum SiteExchange {
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SiteContact {
-    KillEnteringSurfaceMinion { spare_airborne: bool },
+    KillEnteringMinion { spare_airborne: bool },
     CrossingDamage { enemies_only: bool, amount: i16 },
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

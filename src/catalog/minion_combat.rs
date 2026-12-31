@@ -4,7 +4,7 @@ use crate::abilities_layer::{active_rule, has_active_rule, trigger_sources};
 use crate::cards::CardId;
 use crate::ecs::geometry;
 use crate::effects::gain_avatar_life;
-use crate::grid::{GRID_H, TerrainMasks, bit, sq_of, xy_of};
+use crate::grid::{GRID_H, Region, TerrainMasks, bit, sq_of, xy_of};
 use crate::sites::rules::MinionPassive;
 use crate::state::{GameState, PlayerId, Unit};
 
@@ -69,7 +69,9 @@ pub(crate) fn enemies_cannot_defend_alone(state: &GameState, defender_player: Pl
 
 pub(crate) fn squares_without_nearby_allies(state: &GameState, player: PlayerId, wrap: bool) -> u32 {
     let occupied = state.units.iter().filter(|u| u.controller == player)
-        .fold(0, |mask, unit| mask | geometry::occupied_squares(unit));
+        .flat_map(|unit| geometry::locations(state, unit))
+        .filter(|&at| geometry::regions_at(state, at) & (1 << Region::Surface as u8) != 0)
+        .fold(0, |mask, at| mask | bit(at.sq));
     crate::grid::ALL_SQUARES_MASK & !geometry::surrounding_squares(occupied, wrap, true)
 }
 

@@ -21,7 +21,8 @@ impl Part {
 #[derive(Clone, Copy, Debug)]
 #[cfg_attr(feature = "ecs-replay", derive(serde::Serialize))]
 enum Choice {
-    Add { owner: Option<PlayerId> },
+    /// `taken` counts the minions this Genesis has banished so far.
+    Add { owner: Option<PlayerId>, taken: usize },
     Damage { amount: i16 },
 }
 #[derive(Clone, Debug)]
@@ -40,7 +41,8 @@ impl Decision {
     }
 }
 
-pub(crate) type Parts = [Option<Part>; 3];
+/// One Genesis adds up to three. The Geistwood lets it happen again on death.
+pub(crate) type Parts = smallvec::SmallVec<[Option<Part>; 3]>;
 
 /// Only units with live parts have an entry. Slots within one host stay stable
 /// when a wound destroys a part. Realm compaction cannot change the host ID.
@@ -61,15 +63,15 @@ impl Stitches {
         self.0.iter_mut().find(|(host, _)| *host == id).map(|(_, parts)| parts)
     }
 
-    fn add(&mut self, id: u16, card: CardId) -> usize {
+    fn add(&mut self, id: u16, card: CardId) {
         let part = Some(Part { card, damage: 0 });
-        if let Some(parts) = self.get_mut(id) {
-            let slot = parts.iter().position(Option::is_none).expect("open part slot");
-            parts[slot] = part;
-            slot
-        } else {
-            self.0.push((id, [part, None, None]));
-            0
+        let Some(parts) = self.get_mut(id) else {
+            self.0.push((id, smallvec::smallvec![part]));
+            return;
+        };
+        match parts.iter().position(Option::is_none) {
+            Some(slot) => parts[slot] = part,
+            None => parts.push(part),
         }
     }
 
@@ -95,13 +97,13 @@ pub(crate) fn parts_power(state: &GameState, u: &Unit) -> Option<i16> {
 }
 fn candidates(
     s: &GameState,
+    actor: PlayerId,
     owner: Option<PlayerId>,
 ) -> impl Iterator<Item = (PlayerId, usize)> + '_ {
-    (0..2u8)
-        .filter(move |&p| owner.is_none_or(|o| o == p))
-        .flat_map(|p| {
-            s.players[p as usize]
-                .cemetery
+    s.accessible_cemeteries(actor, true)
+        .filter(move |&(p, _)| owner.is_none_or(|o| o == p))
+        .flat_map(|(p, cemetery)| {
+            cemetery
                 .iter()
                 .enumerate()
                 .filter(|(_, c)| c.def().cast_type() == CardType::Minion)
@@ -109,11 +111,11 @@ fn candidates(
         })
 }
 pub(crate) fn start(s: &mut GameState, id: u16, player: PlayerId) {
-    if candidates(s, None).next().is_some() {
+    if candidates(s, player, None).next().is_some() {
         s.stitching.push_back(Decision {
             id,
             player,
-            choice: Choice::Add { owner: None },
+            choice: Choice::Add { owner: None, taken: 0 },
             entry: None,
         })
     }
@@ -122,16 +124,16 @@ pub(crate) fn player(s: &GameState) -> Option<PlayerId> {
     s.stitching.front().map(|d| d.player)
 }
 pub(crate) fn offer(s: &GameState, out: &mut Vec<Action>) {
-    let Some(&Decision { id, choice, .. }) = s.stitching.front() else {
+    let Some(&Decision { id, player, choice, .. }) = s.stitching.front() else {
         return;
     };
     match choice {
-        Choice::Add { owner } => {
+        Choice::Add { owner, .. } => {
             out.push(Action::Stitch {
                 unit_id: id,
                 card: None,
             });
-            out.extend(candidates(s, owner).map(|card| Action::Stitch {
+            out.extend(candidates(s, player, owner).map(|card| Action::Stitch {
                 unit_id: id,
                 card: Some(card),
             }));
@@ -202,16 +204,17 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
     };
     match (d.choice, a) {
         (
-            Choice::Add { .. },
+            Choice::Add { taken, .. },
             Action::Stitch {
                 card: Some((owner, index)),
                 ..
             },
         ) => {
             let card = crate::catalog::minion_conditions::banish_cemetery_card(s, owner, index).unwrap();
-            let slot = s.stitches.add(d.id, card);
-            if let Some(crate::generated_rule_permissions::EntryChoice::StitchFromOneCemetery{limit})=s.units[i].card.entry_choice() && slot+1 < usize::from(limit).min(Parts::default().len()) && candidates(s, Some(owner)).next().is_some() {
-                d.choice = Choice::Add { owner: Some(owner) };
+            s.stitches.add(d.id, card);
+            let taken = taken + 1;
+            if let Some(crate::generated_rule_permissions::EntryChoice::StitchFromOneCemetery{limit})=s.units[i].card.entry_choice() && taken < usize::from(limit) && candidates(s, d.player, Some(owner)).next().is_some() {
+                d.choice = Choice::Add { owner: Some(owner), taken };
                 s.stitching.push_front(d);
                 return Ok(());
             }
@@ -227,6 +230,14 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
             }
         }
         _ => {}
+    }
+    // A second hit has nothing left to divide once the first destroys every part.
+    while s.stitching.front().is_some_and(|next| {
+        matches!(next.choice, Choice::Damage { .. }) && s.realm.stitches.get(next.id).is_none()
+    }) {
+        if let Some(entry) = s.stitching.pop_front().and_then(|next| next.entry) {
+            crate::summon::EntryBatch::append_parent(&mut d.entry, entry);
+        }
     }
     if let Some(entry) = d.entry {
         let (batch, arrival) = *entry;
@@ -258,7 +269,7 @@ fn stitching_interrupts_a_suspended_catalog_prompt() {
     state.phase = crate::state::Phase::Main;
     state.permanent_actions.prompt = Some(AccessPrompt::new(&mut state, Altar { player: 0 }));
     let id = state.players[1].avatar_unit_id;
-    state.stitching.push_back(Decision { id, player: 1, choice: Choice::Add { owner: None }, entry: None });
+    state.stitching.push_back(Decision { id, player: 1, choice: Choice::Add { owner: None, taken: 0 }, entry: None });
     let skip = Action::Stitch { unit_id: id, card: None };
     assert_eq!(state.response_player(), Some(1));
     assert!(expand_actions_without_hooks(&state, 0).is_empty());
@@ -322,4 +333,63 @@ fn parts_follow_identity_across_branches_transforms_and_archive_restore() {
     banish_minion(&mut state, host, false);
     assert!(state.stitches.get(host).is_none());
     assert_eq!(state.redirect_counts(host), None);
+}
+
+#[test]
+fn a_hit_that_destroys_every_part_ends_the_hits_still_waiting() {
+    use crate::actions::expand_actions_without_hooks;
+    use crate::cards::card_by_name;
+    use crate::effects::summon_token_at;
+    use crate::engine::{DeckSpec, apply_action_without_hooks, create_game};
+    use crate::grid::Region;
+    use crate::state::Site;
+
+    let card = |name| card_by_name(name).unwrap();
+    let deck = || DeckSpec {
+        avatar: card("Sorcerer"), spellbook: vec![], atlas: vec![], collection: vec![],
+    };
+    let mut state = create_game([deck(), deck()], 42);
+    state.phase = crate::state::Phase::Main;
+    state.sites[6] = Some(Site::played(card("Valley"), 0, 6));
+    let host = summon_token_at(&mut state, "Stitched Abomination", 0, 6, Region::Surface).unwrap();
+    for _ in 0..2 { state.stitches.add(host, card("Foot Soldier")); }
+    let index = state.unit_index(host).unwrap();
+    for _ in 0..2 { assert!(damage(&mut state, index, 20, 0)); }
+    for slot in 0..2 {
+        let choice = Action::DamagePart { unit_id: host, slot, amount: if slot == 0 { 1 } else { 19 } };
+        assert!(expand_actions_without_hooks(&state, 0).contains(&choice));
+        apply_action_without_hooks(&mut state, 0, choice).unwrap();
+    }
+    assert!(state.unit_index(host).is_none());
+    assert!(state.stitching.is_empty() && !state.has_pending_response());
+}
+
+#[test]
+fn a_genesis_that_happens_again_stitches_three_more_minions() {
+    use crate::actions::expand_actions_without_hooks;
+    use crate::cards::card_by_name;
+    use crate::effects::summon_token_at;
+    use crate::engine::{DeckSpec, apply_action_without_hooks, create_game};
+    use crate::grid::Region;
+    use crate::state::Site;
+
+    let card = |name| card_by_name(name).unwrap();
+    let deck = || DeckSpec {
+        avatar: card("Sorcerer"), spellbook: vec![], atlas: vec![], collection: vec![],
+    };
+    let mut state = create_game([deck(), deck()], 42);
+    state.phase = crate::state::Phase::Main;
+    state.sites[6] = Some(Site::played(card("Valley"), 0, 6));
+    state.players[0].cemetery = std::iter::repeat_n(card("Cave Trolls"), 8).collect();
+    let host = summon_token_at(&mut state, "Stitched Abomination", 0, 6, Region::Surface).unwrap();
+    // The Geistwood repeats it when the Abomination dies.
+    for total in [3, 6] {
+        start(&mut state, host, 0);
+        while state.has_pending_response() {
+            let choice = Action::Stitch { unit_id: host, card: Some((0, 0)) };
+            assert!(expand_actions_without_hooks(&state, 0).contains(&choice));
+            apply_action_without_hooks(&mut state, 0, choice).unwrap();
+        }
+        assert_eq!(state.stitches.get(host).unwrap().iter().flatten().count(), total);
+    }
 }

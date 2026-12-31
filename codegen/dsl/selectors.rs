@@ -127,7 +127,7 @@ pub(super) fn board_rule(grant: Grant) -> String {
     };
     let flags: Vec<_> = [(s.allied, "allied"), (s.other, "other"), (s.minions, "minions")]
         .into_iter().filter(|flag| flag.0).map(|flag| flag.1).collect();
-    format!("{effect}:{:?}:{}:{types}", s.area, flags.join("+"))
+    format!("{effect}:{:?}:{}:{types}:", s.area, flags.join("+"))
 }
 
 pub(super) fn review(grant: Grant) -> String {

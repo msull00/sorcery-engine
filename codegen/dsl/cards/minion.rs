@@ -283,7 +283,7 @@ printings! { Minion;
     /// (1), Sacrifice a Skeleton token → Summon Bone Jumble from your cemetery there.
     BoneJumble {
         keywords [Charge];
-        minion_condition => SacrificeSkeletonToSummonFromCemetery { mana_cost: 1, use_skeleton_region: false };
+        minion_condition => SacrificeSkeletonToSummonFromCemetery { mana_cost: 1, use_skeleton_region: true };
     },
     /// Whenever you play an earth site, you may summon Bone Rabble from your cemetery to that site.
     BoneRabble {
@@ -732,7 +732,7 @@ printings! { Minion;
     /// (1), Sacrifice a Skeleton token → Summon Fowl Bones from your cemetery there.
     FowlBones {
         keywords [Airborne];
-        minion_condition => SacrificeSkeletonToSummonFromCemetery { mana_cost: 1, use_skeleton_region: false };
+        minion_condition => SacrificeSkeletonToSummonFromCemetery { mana_cost: 1, use_skeleton_region: true };
     },
     /// Genesis → Take target nearby artifact that can be carried and hide it beneath this site.
     FriskyRedSquirrel {

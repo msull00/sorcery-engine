@@ -195,6 +195,8 @@ impl Scenario {
                         .filter(|_| !matches!(piece.card.def().name, "Buried Treasure" | "Sunken Treasure"))
                         .and_then(|id| state.unit_index(id))
                         .map(|slot| state.units[slot]);
+                    // Minions can bring artifacts with them, and fill the realm.
+                    if state.artifacts.is_full() { continue; }
                     let id = state.alloc_id();
                     state.artifacts.push(Artifact {
                         id,

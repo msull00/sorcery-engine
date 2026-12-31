@@ -387,7 +387,8 @@ impl ArtifactTransform {
 
     pub(crate) fn commit(self, world: &mut GameState) -> u16 {
         assert_eq!(world.artifacts[self.index].id, self.unit.id, "stale artifact transform plan");
-        commit_artifact_removal(world, self.index, ArtifactDestination::Banished, ArtifactOrder::KeepOrder);
+        let cemetery = world.cemetery_destination();
+        commit_artifact_removal(world, self.index, ArtifactDestination::Banished, ArtifactOrder::KeepOrder, cemetery);
         world.units.push(self.unit);
         if self.copied_token {
             world.copied_tokens.push(self.unit.id);
@@ -415,7 +416,9 @@ pub(crate) fn remove_artifact_at(
     if !reserved {
         return Err(RemoveFault::Capacity);
     }
-    let removed = commit_artifact_removal(world, index, destination, order);
+    // A Core that gives Kor Crematory its fire is still here as it's destroyed.
+    let cemetery = world.cemetery_destination();
+    let removed = commit_artifact_removal(world, index, destination, order, cemetery);
     world.refresh_ongoing_effects();
     Ok(removed)
 }
@@ -450,9 +453,18 @@ fn necessary_globe(world: &GameState, removes: impl Fn(&Artifact) -> bool) -> Op
 /// abilities. Stable identities survive compaction of every preceding row.
 pub(crate) fn destroy_artifacts(world: &mut GameState, ids: &[u16]) {
     let protected = necessary_globe(world, |a| ids.contains(&a.id));
+    let ids: smallvec::SmallVec<[u16; 8]> = ids.iter().copied().filter(|&id| Some(id) != protected).collect();
+    destroy_every_artifact(world, &ids);
+}
+
+/// Destroy these artifacts together, with no exception for a necessary Globe.
+/// One of them can turn Kor Crematory on or off, so all go to the same place.
+pub(crate) fn destroy_every_artifact(world: &mut GameState, ids: &[u16]) {
+    world.begin_destruction();
+    let cemetery = world.cemetery_destination();
     for &id in ids {
-        if Some(id) != protected && let Some(i) = world.artifacts.iter().position(|a| a.id == id) {
-            commit_artifact_removal(world, i, ArtifactDestination::Cemetery, ArtifactOrder::KeepOrder);
+        if let Some(i) = world.artifacts.iter().position(|a| a.id == id) {
+            commit_artifact_removal(world, i, ArtifactDestination::Cemetery, ArtifactOrder::KeepOrder, cemetery);
         }
     }
     if !ids.is_empty() {
@@ -465,9 +477,8 @@ fn commit_artifact_removal(
     index: usize,
     destination: ArtifactDestination,
     order: ArtifactOrder,
+    cemetery: crate::cemetery::Destination,
 ) -> Artifact {
-    // A Core that gives Kor Crematory its fire is still here as it's destroyed.
-    let cemetery = world.cemetery_destination();
     let artifact = match order {
         ArtifactOrder::KeepOrder => world.artifacts.remove(index),
         ArtifactOrder::Swap => world.artifacts.swap_remove(index),
@@ -560,10 +571,12 @@ impl DispelPlan {
 
     /// Commit against the same rows used by the check, without callbacks.
     fn commit(self, world: &mut GameState) {
+        world.begin_destruction();
+        let cemetery = world.cemetery_destination();
         let mut index = 0;
         while index < world.artifacts.len() {
             if self.matches_artifact(&world.artifacts[index]) {
-                commit_artifact_removal(world, index, ArtifactDestination::Cemetery, ArtifactOrder::Swap);
+                commit_artifact_removal(world, index, ArtifactDestination::Cemetery, ArtifactOrder::Swap, cemetery);
             } else {
                 index += 1;
             }
@@ -634,10 +647,18 @@ pub(crate) fn banish_aura(world: &mut GameState, index: usize) {
     world.refresh_ongoing_effects();
 }
 
+/// Destroy every Aura and artifact at a location, including Automatons.
 pub(crate) fn dispel_at(world: &mut GameState, at: Loc) -> Result<(), RemoveFault> {
     let plan = DispelPlan::prepare(world, at, None)?;
     plan.reserve(world)?;
+    let regions = super::geometry::regions_at(world, at);
+    let automatons = crate::catalog::zone_choices::automatons_where(world, |other| {
+        other.sq == at.sq && super::geometry::regions_at(world, other) & regions != 0
+    });
     plan.commit(world);
+    for id in automatons {
+        crate::effects::kill_unit_id(world, id);
+    }
     Ok(())
 }
 
@@ -985,8 +1006,9 @@ pub fn banish_unit(world: &mut GameState, id: UnitId, with_cargo: bool) -> Resul
     }
     reserve_stolen_returns(world, &removed, [0; 2])?;
 
+    let cemetery = world.cemetery_destination();
     for &slot in &artifacts {
-        commit_artifact_removal(world, slot, ArtifactDestination::Banished, ArtifactOrder::Swap);
+        commit_artifact_removal(world, slot, ArtifactDestination::Banished, ArtifactOrder::Swap, cemetery);
     }
     for &id in &removed {
         let slot = world.unit_index(id).expect("validated banishment target");

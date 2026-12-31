@@ -882,7 +882,9 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
         }
         (Step::Morph { .. }, Action::ChooseCard { card: None }) => None,
         (Step::PullAdjacent { site, .. }, Action::ChooseGenesisTarget { id: Some(id), .. }) => {
-            let leg = Leg::along(state, id, &[Loc { sq: site, region: Region::Surface }]);
+            let goal = Loc { sq: site, region: Region::Surface };
+            let leg = state.live_unit(id).and_then(|unit| geometry::step_onto(state, &unit, goal))
+                .and_then(|step| Leg::along(state, id, &[step]));
             ForcedMovement::new(me, leg, Tail::DrawAfterPull(ctx)).run::<TRACE, R>(state, registry, trace);
             return Ok(());
         }
@@ -1091,11 +1093,15 @@ fn continuation(ctx: EffectCtx) -> Option<ZoneContinuation> {
 
 fn pullable(state: &GameState, caster: PlayerId, site: u8, subject: PullSubject) -> impl Iterator<Item = u16> + '_ {
     let near = adjacent_mask(site, state.edges_connected());
+    let goal = Loc { sq: site, region: Region::Surface };
     state.units.iter().filter(move |unit| {
+        let occupied = geometry::occupied_squares(unit);
         unit.region == Region::Surface
-            && unit.footprint.is_none()
             && !unit.marked_for_death
-            && near & bit(unit.sq) != 0
+            && near & occupied != 0
+            && occupied & bit(site) == 0
+            && !geometry::expands(unit)
+            && geometry::step_onto(state, unit, goal).is_some()
             && (subject != PullSubject::SurfaceMinion || !unit.is_avatar)
             && !crate::movement::protected_from_forced_move(state, caster, unit)
     }).map(|unit| unit.id)
@@ -1186,8 +1192,19 @@ const SACRIFICE_KINDS: [SacrificeKind; 3] = [
     SacrificeKind::Minion, SacrificeKind::Artifact, SacrificeKind::Aura,
 ];
 
-fn is_automaton(state: &GameState, unit: &Unit) -> bool {
-    state.unit_keywords(unit).has(Keywords::AUTOMATON)
+/// "Automatons are artifacts that are minions" (Codex, Automaton). Silence
+/// leaves a printed type.
+pub(crate) fn is_automaton(state: &GameState, unit: &Unit) -> bool {
+    !unit.is_avatar && (unit.card.def().keywords.has(Keywords::AUTOMATON)
+        || state.unit_keywords(unit).has(Keywords::AUTOMATON))
+}
+
+/// Every Automaton with a location that `at` accepts.
+pub(crate) fn automatons_where(state: &GameState, at: impl Fn(crate::grid::Loc) -> bool) -> SmallVec<[u16; 4]> {
+    state.units.iter()
+        .filter(|unit| is_automaton(state, unit) && geometry::locations(state, unit).any(&at))
+        .map(|unit| unit.id)
+        .collect()
 }
 
 fn is_animated_aura(state: &GameState, id: u16) -> bool {

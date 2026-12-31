@@ -89,7 +89,7 @@ pub(crate) fn activate<const TRACE: bool, R: ScriptRegistry>(
     }
 
     let affects_site =
-        state.sites[sq as usize].is_some_and(|site| !site.card.immutable_site());
+        state.sites[sq as usize].is_some_and(|site| !crate::sites::rules::site_is_fixed(state, &site));
     let reactions = vindictive_reactions(state, player, if affects_site { bit(sq) } else { 0 });
     // The old and new flooding change together. Other sources stay in place.
     for site in state.sites.iter_mut().flatten() {

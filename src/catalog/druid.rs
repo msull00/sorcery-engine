@@ -111,7 +111,7 @@ pub(crate) fn site_entry_damage(
     if state.phase == Phase::Over
         || to.sq != site.sq
         || from.is_some_and(|at| at.sq == site.sq)
-        || site.card.immutable_site()
+        || crate::sites::rules::site_is_fixed(state, &site)
         || crate::courts::site_is_disabled(state, &site)
         || state
             .unit_index(id)

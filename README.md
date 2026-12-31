@@ -58,26 +58,22 @@ event log per revision.
 ```rust
 use sorcery_engine::session::*;
 
-let deck = DeckSpec {
-    avatar: card_by_name("Magician").unwrap(),
-    spellbook: vec![card_by_name("Grey Wolves").unwrap(); 60],
-    atlas: vec![],
-    collection: vec![],
-};
-let mut session = Session::new(GameConfig {
-    references: [None; 2],
-    decks: [deck.clone(), deck],
-    first_player: 0,
-    seed: 17,
-    format: GameFormat::Constructed,
-}).unwrap();
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let deck = DeckSpec::new("Magician")?.spellbook(60, "Grey Wolves")?;
+    let mut game = Session::new(GameConfig::new([deck.clone(), deck]).seed(17))?;
 
-let p0 = Player::try_from(0).unwrap();
-let req = session.decision(p0).unwrap();
-let keep = req.observation().visible_choices.iter().position(|a| *a == Action::KeepHand).unwrap();
-session.submit(p0, &req, Choice::Visible(keep)).unwrap();
-let _events = session.last_events(Viewer::spectator());
+    // Both players keep their opening hands, then turn one begins.
+    game.play(Player::P0, Action::KeepHand)?;
+    let events = game.play(Player::P1, Action::KeepHand)?;
+    println!("{events:?}");
+    // [Event { revision: 2, kind: Phase { turn: 1, active: Player(0), phase: Main } }]
+    Ok(())
+}
 ```
+
+`play` suits local games, tests and bots. A server with remote players must
+issue a `decision` and `submit` the reply against it, so that a late reply is
+refused. See [Hosting a match](docs/integration.md#hosting-a-match).
 
 ## Try a match
 

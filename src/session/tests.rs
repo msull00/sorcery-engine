@@ -730,3 +730,13 @@ fn seven_league_boots_allow_a_long_detour_without_listing_every_route() {
     assert_eq!(game.state.artifacts[0].sq, 18);
     assert_eq!(game.route_extensions(player, &decision, id, path), Err(SubmitError::Stale));
 }
+
+#[test]
+fn card_debug_keeps_copies_with_different_serials_distinct() {
+    let map = card("Treasure Map");
+    let copy = crate::cards::CardRef(map.0, 77, 3);
+    assert_eq!(copy, map);
+    assert_eq!(format!("{copy:?}"), format!("CardId({}, \"Treasure Map\", serial: 77, mark: 3)", map.0));
+    // Marks from a corrupt log still format.
+    assert!(!crate::cards::CardRef(u16::MAX, 1, u8::MAX).to_string().is_empty());
+}

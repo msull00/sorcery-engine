@@ -833,8 +833,10 @@ fn project_random_decision(
                     }
                 }
                 Continuation::Chaoswish { .. } => RandomSelection::Spell { card: CardId(outcome) },
-                Continuation::DamageUnit { .. } => RandomSelection::Unit { id: outcome },
-                Continuation::TeleportSource(_) => RandomSelection::Square {
+                Continuation::DamageUnit { .. } | Continuation::Hunt(_) => RandomSelection::Unit { id: outcome },
+                Continuation::TeleportSource(_)
+                | Continuation::TeleportArtifact { .. }
+                | Continuation::Landing { .. } => RandomSelection::Square {
                     sq: u8::try_from(outcome).ok()?,
                 },
                 Continuation::MutateSource(_) => RandomSelection::Mutation {
