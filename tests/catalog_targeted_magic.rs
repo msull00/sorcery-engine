@@ -2,7 +2,7 @@ use sorcery_engine::actions::expand_actions_without_hooks;
 use sorcery_engine::cards::{Keywords, card_by_name};
 use sorcery_engine::effects::summon_token_at;
 use sorcery_engine::engine::{
-    Action, DeckChoice, DeckSpec, apply_action_with, create_game_in_format,
+    Action, DeckChoice, DeckSpec, HandChoice, apply_action_with, create_game_in_format,
 };
 use sorcery_engine::grid::{Loc, Region};
 use sorcery_engine::state::{Artifact, GameFormat, GameState, Phase, Site};
@@ -326,6 +326,78 @@ fn four_fat_frogs_summons_frog_tokens() {
     sorcery_engine::engine::check_state_based(&mut state);
     assert!(state.unit_index(id).is_none());
     assert!(!state.players[0].cemetery.contains(&card));
+}
+
+#[test]
+fn tokens_a_spell_summons_enter_their_site() {
+    // Bottomless Pit kills each non-Airborne minion that enters it.
+    let pit = |spell: &str, sq: usize| {
+        let mut state = realm(spell);
+        state.sites[sq] = Some(Site::played(card_by_name("Bottomless Pit").unwrap(), 0, sq as u8));
+        state
+    };
+    // Tokens that enter together trigger the site at once, so the site's player orders the triggers.
+    let settle = |state: &mut GameState| {
+        while let Some(action) = expand_actions_without_hooks(state, 0)
+            .into_iter()
+            .find(|action| matches!(action, Action::OrderSummonSite { .. }))
+        {
+            apply(state, 0, action).unwrap();
+        }
+    };
+    let tokens = |state: &GameState, name: &str, sq: u8| {
+        state.units.iter().filter(|u| u.is_alive() && u.sq == sq && u.card.def().name == name).count()
+    };
+
+    let mut frogs = pit("Four Fat Frogs", 6);
+    cast(&mut frogs, Some(6), None);
+    settle(&mut frogs);
+    assert_eq!(tokens(&frogs, "Frog", 6), 0);
+
+    let mut gift = pit("Gift of the Frog", 6);
+    let ally = summon_token_at(&mut gift, "Foot Soldier", 0, 6, Region::Surface).unwrap();
+    cast(&mut gift, None, Some(ally));
+    assert_eq!(tokens(&gift, "Frog", 6), 0);
+    assert!(gift.unit_index(ally).is_some(), "it was already there");
+    assert_eq!(gift.players[0].hand.len(), 1);
+
+    let mut exhume = pit("Exhume", 6);
+    cast(&mut exhume, Some(6), None);
+    settle(&mut exhume);
+    assert_eq!(tokens(&exhume, "Skeleton", 6), 0);
+
+    let mut ambush = pit("Undead Ambush", 7);
+    let enemy = summon_token_at(&mut ambush, "Foot Soldier", 1, 6, Region::Surface).unwrap();
+    cast_unit(&mut ambush, enemy);
+    assert_eq!([1, 5, 7, 11].map(|sq| tokens(&ambush, "Skeleton", sq)), [1, 1, 0, 1]);
+
+    for (state, spell) in
+        [(&frogs, "Four Fat Frogs"), (&gift, "Gift of the Frog"), (&exhume, "Exhume"), (&ambush, "Undead Ambush")]
+    {
+        let spell = card_by_name(spell).unwrap();
+        assert_eq!(state.players[0].cemetery.iter().filter(|&&c| c == spell).count(), 1);
+        assert!(expand_actions_without_hooks(state, 0).contains(&Action::EndTurn), "nothing is left to choose");
+    }
+}
+
+#[test]
+fn gift_of_the_frog_draws_after_the_frog_enters() {
+    // Troll Bridge asks for a discard. The card Gift draws isn't in hand yet.
+    let mut state = realm("Gift of the Frog");
+    state.sites[6] = Some(Site::played(card_by_name("Troll Bridge").unwrap(), 1, 6));
+    let ally = summon_token_at(&mut state, "Foot Soldier", 0, 6, Region::Surface).unwrap();
+    cast(&mut state, None, Some(ally));
+    assert!(!expand_actions_without_hooks(&state, 0).iter().any(|action| {
+        matches!(action, Action::ChooseHandCard { choice: HandChoice::Discard { .. } })
+    }));
+    while let Some(action) = expand_actions_without_hooks(&state, 0)
+        .into_iter()
+        .find(|action| matches!(action, Action::ChooseHandCard { .. }))
+    {
+        apply(&mut state, 0, action).unwrap();
+    }
+    assert!(!state.units.iter().any(|u| u.is_alive() && u.card.def().name == "Frog"));
+    assert_eq!(state.players[0].hand.len(), 1);
 }
 
 #[test]

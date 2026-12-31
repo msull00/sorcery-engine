@@ -466,10 +466,15 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
                     .and_then(|id| state.unit_index(id))
                     .map(|i| (state.units[i].sq, state.units[i].region)),
             };
+            let mut batch = summon::EntryBatch::default();
             if let Some((sq, region)) = loc {
-                summon_tokens_at(state, token, ctx.controller, sq, region, count);
+                summon_tokens_at(state, &mut batch, token, ctx.controller, sq, region, count);
             }
-            finish_with_draw::<TRACE, R>(state, ctx.controller, draw, registry, trace)
+            if draw > 0 {
+                batch.draw_after_entry(ctx.controller, draw as u8);
+            }
+            batch.settle::<TRACE, R>(state, registry, trace);
+            true
         }
         Rule::SilenceThisTurn { tap, draw } => {
             begin_immediate::<TRACE>(state, &ctx, owner, copied, trace);
@@ -623,6 +628,7 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
         }
         Rule::SummonAdjacent { token, count } => {
             begin_immediate::<TRACE>(state, &ctx, owner, copied, trace);
+            let mut batch = summon::EntryBatch::default();
             if let Some((_, idx)) = unblocked_target(state, &ctx) {
                 let wrap = state.edges_connected();
                 let mut adj = 0u32;
@@ -634,6 +640,7 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
                 for sq in squares(adj & !occupied & site_mask(state)) {
                     summon_tokens_at(
                         state,
+                        &mut batch,
                         token,
                         ctx.controller,
                         sq,
@@ -642,7 +649,8 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
                     );
                 }
             }
-            finish_immediate::<TRACE, R>(state, registry, trace)
+            batch.settle::<TRACE, R>(state, registry, trace);
+            true
         }
     }
 }
@@ -730,8 +738,10 @@ fn modify_temp_power(state: &mut GameState, target: Option<u16>, delta: i8) {
     }
 }
 
+/// Add the tokens to `batch`, which then runs their entry into the site.
 pub(crate) fn summon_tokens_at(
     state: &mut GameState,
+    batch: &mut summon::EntryBatch,
     token: CardId,
     controller: PlayerId,
     sq: u8,
@@ -744,6 +754,8 @@ pub(crate) fn summon_tokens_at(
         if state.remaining_unit_slots() == 0 {
             break;
         }
-        let _ = summon::enter_in_batch(state, token, controller, dest, ban);
+        if let Some(id) = summon::enter_in_batch(state, token, controller, dest, ban) {
+            batch.push(id);
+        }
     }
 }

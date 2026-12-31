@@ -695,7 +695,7 @@ fn lady_returns<const TRACE: bool, R: ScriptRegistry>(
     let finish = AfterEntry::ShuffleIntoSpellbook(source);
     if card.def().cast_type() == CardType::Artifact {
         if crate::catalog::site_triggers::conjure_broken_artifact(state, player, owner, index, at) {
-            finish.apply(state);
+            finish.apply::<TRACE>(state, trace);
         }
     } else {
         let entry = crate::cemetery::entry(state, owner, index, player, at);

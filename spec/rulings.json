@@ -1907,6 +1907,52 @@
       ]
     ]
   },
+  "summoned_tokens_enter_their_site": {
+    "source": "https://sorcerytcg.com/codex/5b927a70-2900-4f83-bcf3-595f5a5f4212",
+    "section": "Enter, entry when a unit is summoned. See also RB26.10, Entering a Location, Site, or Void.",
+    "reviewed": "2026-12-30",
+    "decision": "A token summoned by a spell enters its location and site, so entry triggers apply to it.",
+    "examples": [
+      [
+        "Four Fat Frogs",
+        "Cast",
+        0,
+        "catalog_targeted_magic::tokens_a_spell_summons_enter_their_site"
+      ],
+      [
+        "Gift of the Frog",
+        "Cast",
+        0,
+        "catalog_targeted_magic::tokens_a_spell_summons_enter_their_site"
+      ],
+      [
+        "Undead Ambush",
+        "Cast",
+        0,
+        "catalog_targeted_magic::tokens_a_spell_summons_enter_their_site"
+      ],
+      [
+        "Exhume",
+        "Cast",
+        0,
+        "catalog_targeted_magic::tokens_a_spell_summons_enter_their_site"
+      ]
+    ]
+  },
+  "entry_triggers_precede_the_next_instruction": {
+    "source": "https://sorcerytcg.com/codex/081fc13c-49fb-4893-90c1-1ba5324e6241?sub=1c214da0a0a8",
+    "section": "Splitting Events on the Storyline.",
+    "reviewed": "2026-12-30",
+    "decision": "Entry splits the event. Gift of the Frog draws its card after the Frog's entry triggers finish.",
+    "examples": [
+      [
+        "Gift of the Frog",
+        "Cast",
+        0,
+        "catalog_targeted_magic::gift_of_the_frog_draws_after_the_frog_enters"
+      ]
+    ]
+  },
   "modification_marks": {
     "source": "https://sorcerytcg.com/codex/5b78b0b7-6d27-421b-898e-cc69bd33771b",
     "section": "Can't be Modified.",

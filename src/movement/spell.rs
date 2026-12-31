@@ -535,11 +535,12 @@ impl AfterFire {
                     finish_batch::<TRACE, R>(state, &self.moves, registry, trace);
                 } else {
                     crate::catalog::vaults::stopped_together::<TRACE>(state, &self.moves, trace);
+                    let mut tokens = crate::summon::EntryBatch::default();
                     if let Some(AfterFireTail::Raise { actor, sq, source }) = self.tail {
                         match source {
                             Raise::Spell { token, count, .. } => {
                                 crate::catalog::targeted_magic::summon_tokens_at(
-                                    state, token, actor, sq, Region::Surface, count,
+                                    state, &mut tokens, token, actor, sq, Region::Surface, count,
                                 );
                                 check_state_based_with::<TRACE, R>(state, registry, trace);
                             }
@@ -548,6 +549,7 @@ impl AfterFire {
                         }
                     }
                     self.finish_spell(state);
+                    tokens.resume::<TRACE, R>(state, registry, trace);
                     if let Some(movement) = self.move_attack.take() {
                         movement.resume::<TRACE, R>(state, registry, trace);
                     }
