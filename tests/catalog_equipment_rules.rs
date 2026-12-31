@@ -875,6 +875,130 @@ fn red_rock_of_ravannis_blocks_carrying_and_pulls_artifacts_at_turn_end() {
 }
 
 #[test]
+fn red_rock_pulls_automatons_unless_immune_to_forced_movement() {
+    let mut state = realm();
+    put_artifact(&mut state, "Red Rock of Ravannis", 0, 7, None);
+    let names = [
+        "Clay Golem", "Crave Golem", "Driftwood Marrows", "Hemogolem", "I Am Colossus!",
+        "Kairos the Archivist", "Purge Juggernaut", "Undertaker Engine", "Wicker Manikin",
+    ];
+    let ids = names.map(|name| {
+        let owner = u8::from(name == "Undertaker Engine");
+        put_automaton(&mut state, name, owner, 5, Region::Surface)
+    });
+    let talus = put_automaton(&mut state, "Iron Man Talus", 1, 0, Region::Surface);
+    act(&mut state, 0, Action::EndTurn);
+    assert_eq!(unit(&state, talus).sq, 0);
+    assert_eq!(ids.map(|id| unit(&state, id).sq), [6; 9]);
+}
+
+#[test]
+fn red_rock_chooses_one_step_for_an_automaton_and_its_equipment() {
+    let mut state = realm();
+    put_artifact(&mut state, "Red Rock of Ravannis", 1, 7, None);
+    let golem = put_automaton(&mut state, "Clay Golem", 0, 0, Region::Surface);
+    let other = put_automaton(&mut state, "Hemogolem", 0, 14, Region::Surface);
+    put_artifact(&mut state, "Sword and Shield", 0, 14, Some(other));
+    let step = |sq| Action::ChooseStep { dest: Some(Loc { sq, region: Region::Surface }) };
+    act(&mut state, 0, Action::EndTurn);
+    let reg = StaticScriptRegistry::build();
+    assert_eq!(expand_actions_with(&state, 1, &reg), vec![step(1), step(5)]);
+    act(&mut state, 1, step(5));
+    assert_eq!(expand_actions_with(&state, 1, &reg), vec![step(9), step(13)]);
+    act(&mut state, 1, step(13));
+    assert_eq!(unit(&state, golem).sq, 5);
+    assert_eq!(unit(&state, other).sq, 13);
+    assert_eq!((state.artifacts[1].sq, state.artifacts[1].carried_by), (13, Some(other)));
+}
+
+#[test]
+fn red_rock_pulls_animated_artifacts_even_when_they_change_back() {
+    let mut state = realm();
+    put_artifact(&mut state, "Tombstone Wardens", 0, 9, None);
+    next_turn(&mut state, 0);
+    put_artifact(&mut state, "Red Rock of Ravannis", 1, 7, None);
+    state.sites[0] = Some(Site::played(card("Infusion Factory"), 0, 0));
+    let sword = put_artifact(&mut state, "Sword and Shield", 0, 5, None);
+    sorcery_engine::engine::check_state_based(&mut state);
+    assert_eq!(unit(&state, sword).sq, 5);
+    let wardens = card("Tombstone Wardens");
+    assert!(state.units.iter().any(|u| u.card == wardens && u.sq == 9));
+    act(&mut state, 1, Action::EndTurn);
+    assert!(state.artifacts.iter().any(|a| a.id == sword && a.sq == 6));
+    assert!(state.artifacts.iter().any(|a| a.card == wardens && a.sq == 8));
+}
+
+#[test]
+fn red_rock_pulls_the_artifact_animated_by_poltergeist() {
+    let mut state = realm();
+    put_artifact(&mut state, "Red Rock of Ravannis", 0, 7, None);
+    let sword = put_artifact(&mut state, "Sword and Shield", 1, 5, None);
+    let ghost = put(&mut state, "Grösse Poltergeist", 0, 5, Region::Surface);
+    act(&mut state, 0, Action::ActivateAbility {
+        source_id: ghost,
+        ability: Activation::Printed { slot: 0, target_sq: None, target_unit: Some(sword) },
+    });
+    assert_eq!(unit(&state, sword).sq, 5);
+    act(&mut state, 0, Action::EndTurn);
+    assert_eq!(unit(&state, sword).sq, 6);
+    assert_eq!(unit(&state, ghost).sq, 5);
+}
+
+fn freeze_automaton(state: &mut GameState, player: u8, id: u16) {
+    let caster_id = state.players[player as usize].avatar_unit_id;
+    let pond = if player == 0 { 1 } else { 18 };
+    state.sites[pond] = Some(Site::played(card("Pond"), player, pond as u8));
+    state.players[player as usize].hand.clear();
+    state.players[player as usize].hand.push(card("Freeze"));
+    state.gain_mana(player, 1);
+    act(state, player, Action::CastMagic {
+        hand_idx: 0, caster_id, target_sq: None, target_unit: Some(id),
+    });
+    assert!(unit(state, id).is_disabled());
+}
+
+#[test]
+fn red_rock_pulls_a_frozen_factory_automaton() {
+    let mut state = realm();
+    put_artifact(&mut state, "Red Rock of Ravannis", 0, 7, None);
+    state.sites[0] = Some(Site::played(card("Infusion Factory"), 0, 0));
+    let sword = put_artifact(&mut state, "Sword and Shield", 1, 5, None);
+    sorcery_engine::engine::check_state_based(&mut state);
+    freeze_automaton(&mut state, 0, sword);
+    act(&mut state, 0, Action::EndTurn);
+    assert!(state.artifacts.iter().any(|a| a.id == sword && a.sq == 6));
+}
+
+#[test]
+fn red_rock_pulls_a_frozen_poltergeist_automaton() {
+    let mut state = realm();
+    put_artifact(&mut state, "Red Rock of Ravannis", 0, 7, None);
+    let sword = put_artifact(&mut state, "Sword and Shield", 1, 5, None);
+    let ghost = put(&mut state, "Grösse Poltergeist", 0, 5, Region::Surface);
+    act(&mut state, 0, Action::ActivateAbility {
+        source_id: ghost,
+        ability: Activation::Printed { slot: 0, target_sq: None, target_unit: Some(sword) },
+    });
+    freeze_automaton(&mut state, 0, sword);
+    act(&mut state, 0, Action::EndTurn);
+    assert_eq!(unit(&state, sword).sq, 6);
+    assert_eq!(unit(&state, ghost).sq, 5);
+}
+
+#[test]
+fn red_rock_pulls_frozen_tombstone_wardens() {
+    let mut state = realm();
+    put_artifact(&mut state, "Tombstone Wardens", 0, 14, None);
+    next_turn(&mut state, 0);
+    put_artifact(&mut state, "Red Rock of Ravannis", 1, 12, None);
+    let wardens = card("Tombstone Wardens");
+    let id = state.units.iter().find(|u| u.card == wardens).unwrap().id;
+    freeze_automaton(&mut state, 1, id);
+    act(&mut state, 1, Action::EndTurn);
+    assert!(state.artifacts.iter().any(|a| a.card == wardens && a.sq == 13));
+}
+
+#[test]
 fn red_rock_pulls_equipment_once_and_respects_forced_movement_immunity() {
     let mut state = realm();
     put_artifact(&mut state, "Red Rock of Ravannis", 0, 7, None);

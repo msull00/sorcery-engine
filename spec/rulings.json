@@ -2506,5 +2506,55 @@
         "codex_damage::life::kairos_returns_cards_without_rewinding_the_players_life_totals"
       ]
     ]
+  },
+  "red_rock_automatons": {
+    "source": "https://sorcerytcg.com/codex/169db6b5-aae8-407e-ae7f-07206707a5eb?sub=b75ec26e94ea",
+    "section": "Artifact / Automaton, first paragraph. Red Rock of Ravannis (Gothic), https://sorcerytcg.com/cards/red_rock_of_ravannis, end of turn ability and blocked-pull FAQ 83fe510e-5278-4352-9ea3-66b0726bca63. Iron Man Talus, https://sorcerytcg.com/cards/iron_man_talus. Codex, Disabled and Ordering Ongoing Effects, Layer Order.",
+    "reviewed": "2026-12-31",
+    "decision": "Red Rock of Ravannis pulls each Automaton as an artifact. Disabling an animated artifact removes abilities after type changes, so the artifact can still be pulled. Iron Man Talus resists forced movement. An Automaton and its equipment move together once.",
+    "examples": [
+      [
+        "Red Rock of Ravannis",
+        "EndOfTurn",
+        0,
+        "catalog_equipment_rules::red_rock_pulls_automatons_unless_immune_to_forced_movement"
+      ],
+      [
+        "Red Rock of Ravannis",
+        "EndOfTurn",
+        0,
+        "catalog_equipment_rules::red_rock_chooses_one_step_for_an_automaton_and_its_equipment"
+      ],
+      [
+        "Red Rock of Ravannis",
+        "EndOfTurn",
+        0,
+        "catalog_equipment_rules::red_rock_pulls_animated_artifacts_even_when_they_change_back"
+      ],
+      [
+        "Red Rock of Ravannis",
+        "EndOfTurn",
+        0,
+        "catalog_equipment_rules::red_rock_pulls_the_artifact_animated_by_poltergeist"
+      ],
+      [
+        "Red Rock of Ravannis",
+        "EndOfTurn",
+        0,
+        "catalog_equipment_rules::red_rock_pulls_a_frozen_factory_automaton"
+      ],
+      [
+        "Red Rock of Ravannis",
+        "EndOfTurn",
+        0,
+        "catalog_equipment_rules::red_rock_pulls_a_frozen_poltergeist_automaton"
+      ],
+      [
+        "Red Rock of Ravannis",
+        "EndOfTurn",
+        0,
+        "catalog_equipment_rules::red_rock_pulls_frozen_tombstone_wardens"
+      ]
+    ]
   }
 }
