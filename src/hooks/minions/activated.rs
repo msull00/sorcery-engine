@@ -251,7 +251,7 @@ pub(crate) fn choices_for(
         }
         UnitActivated::DiscardWaterSiteUntapSelf | UnitActivated::DiscardSpellDamageRandomOtherHere { .. } => {
             let water = effect == UnitActivated::DiscardWaterSiteUntapSelf;
-            if (water && !unit.tapped) || (!water && others_here(state, unit).next().is_none()) {
+            if water && !unit.tapped {
                 return;
             }
             for (hand_idx, card) in state.players[usize::from(unit.controller)].hand.iter().enumerate() {

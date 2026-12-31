@@ -2506,5 +2506,19 @@
         "codex_damage::life::kairos_returns_cards_without_rewinding_the_players_life_totals"
       ]
     ]
+  },
+  "nimbus_jinn_discard": {
+    "source": "https://sorcerytcg.com/cards/nimbus_jinn",
+    "section": "Beta, activated ability. No card FAQ or erratum applies. See RB26.10 p. 20, Activating Abilities, opening paragraphs, and Codex, Activating Abilities, final paragraph (https://sorcerytcg.com/codex/c7f83847-8d96-4d13-a8df-a510ba603f1e?sub=e8d76b1b1c0e) and Target, first paragraph (https://sorcerytcg.com/codex/98943611-2a6f-4756-ad9b-a7d6598e9729).",
+    "reviewed": "2026-12-31",
+    "decision": "The discard pays the cost. Random damage does not target a unit. We infer that Nimbus Jinn can discard a spell when alone at its location. In that case it deals no damage.",
+    "examples": [
+      [
+        "Nimbus Jinn",
+        "Activated",
+        0,
+        "catalog_minion_restrictions::nimbus_jinn_can_discard_without_another_unit_here"
+      ]
+    ]
   }
 }

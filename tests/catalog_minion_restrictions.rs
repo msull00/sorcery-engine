@@ -662,6 +662,26 @@ fn already_implemented_core_minions_2_cards() {
 }
 
 #[test]
+fn nimbus_jinn_can_discard_without_another_unit_here() {
+    let mut state = realm();
+    let jinn = summon_token_at(&mut state, "Nimbus Jinn", 0, 6, Region::Surface).unwrap();
+    state.players[0].hand = vec![card("Valley"), card("Foot Soldier")];
+    let discard = |hand_idx| Action::activate(jinn, Activation::Discard { hand_idx });
+    let actions = state.actions(Player::P0);
+    assert!(!actions.contains(&discard(0)));
+    assert!(actions.contains(&discard(1)));
+
+    state.apply(Player::P0, discard(1)).unwrap();
+    assert_eq!(state.players[0].hand, [card("Valley")]);
+    assert_eq!(
+        state.players[0].cemetery.last(),
+        Some(&card("Foot Soldier"))
+    );
+    assert_eq!(unit_mut(&mut state, jinn).damage, 0);
+    assert!(state.units.iter().all(|unit| unit.damage == 0));
+}
+
+#[test]
 fn choose_discard_by_hand_occurrence_and_reject_ineligible_payments() {
     for (name, hand, target_damage) in [
         ("Yokai Kappas", ["Pond", "Valley", "Floodplain"], 0),
