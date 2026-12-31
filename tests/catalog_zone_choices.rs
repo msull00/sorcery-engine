@@ -784,6 +784,122 @@ fn marine_voyage_covers_a_body_of_water_split_into_two() {
     assert!(!legal(&state, 0, move_to(swimmer, 3)), "the other body of water is not linked");
 }
 
+fn check_hollows_link(spell: &str, water: bool, chosen: u8) {
+    let mut state = realm(spell);
+    for (sq, slot) in state.sites.iter_mut().enumerate() {
+        let name = if (10..=14).contains(&sq) == water {
+            "Pond"
+        } else {
+            "Valley"
+        };
+        *slot = Some(Site::played(card(name), 0, sq as u8));
+    }
+    state.sites[12] = Some(Site::played(card("Gnome Hollows"), 1, 12));
+    if water {
+        state.flood_site(12, 1);
+    }
+    let hero = veteran(&mut state, "Intrepid Hero", 0, 14);
+    let soldier = veteran(&mut state, "Foot Soldier", 0, 14);
+    cast(&mut state);
+    choose(&mut state, 0, site(chosen));
+
+    assert!(legal(&state, 0, move_to(soldier, 12)));
+    assert!(legal(&state, 0, move_to(soldier, 10)));
+    assert!(!legal(&state, 0, move_to(hero, 12)));
+    assert!(legal(&state, 0, move_to(hero, 10)));
+
+    let index = state.unit_index(hero).unwrap();
+    let two = state.reachable_by(&state.units[index], state.terrain_masks(), 2);
+    assert_ne!(two[Region::Surface as usize] & (1 << 5), 0);
+    assert_eq!(two[Region::Surface as usize] & (1 << 12), 0);
+    let mut moved = state.clone();
+    choose(&mut moved, 0, move_to(hero, 10));
+    assert_eq!(moved.units[index].sq, 10);
+
+    // A change of terrain really does break the link.
+    let other = if water { "Valley" } else { "Pond" };
+    state.sites[11] = Some(Site::played(card(other), 0, 11));
+    assert!(!legal(&state, 0, move_to(hero, 10)));
+    assert!(!legal(&state, 0, move_to(soldier, 10)));
+}
+
+#[test]
+fn gnome_hollows_keeps_minecart_madness_connected() {
+    check_hollows_link("Minecart Madness", false, 10);
+}
+
+#[test]
+fn flooded_gnome_hollows_keeps_marine_voyage_connected() {
+    check_hollows_link("Marine Voyage", true, 10);
+}
+
+#[test]
+fn gnome_hollows_can_be_the_chosen_site_for_a_link() {
+    check_hollows_link("Minecart Madness", false, 12);
+    check_hollows_link("Marine Voyage", true, 12);
+}
+
+fn puffins_link(spell: &str, equipped: bool) -> (GameState, u16) {
+    let mut state = realm(spell);
+    let water = spell == "Marine Voyage";
+    for (sq, slot) in state.sites.iter_mut().enumerate() {
+        let name = if matches!(sq, 10 | 11 | 13 | 14) == water {
+            "Pond"
+        } else {
+            "Valley"
+        };
+        *slot = Some(Site::played(card(name), 0, sq as u8));
+    }
+    state.sites[13] = Some(Site::played(card("Gnome Hollows"), 1, 13));
+    if water {
+        state.flood_site(13, 1);
+    }
+    let id = veteran(&mut state, "Jussi Puffins", 0, 11);
+    if equipped {
+        conjure_artifact_for(
+            &mut state,
+            "Sword and Shield",
+            0,
+            11,
+            Region::Surface,
+            Some(id),
+        );
+    }
+    let unit = &state.units[state.unit_index(id).unwrap()];
+    assert_eq!(state.unit_power(unit), if equipped { 4 } else { 2 });
+    cast(&mut state);
+    choose(&mut state, 0, site(13));
+    (state, id)
+}
+
+#[test]
+fn jussi_puffins_do_not_join_separate_spans_or_bodies() {
+    for spell in ["Minecart Madness", "Marine Voyage"] {
+        let (state, id) = puffins_link(spell, false);
+        assert!(!legal(&state, 0, move_to(id, 14)), "{spell}");
+    }
+}
+
+#[test]
+fn equipped_jussi_puffins_cannot_link_across_separate_edges_at_gnome_hollows() {
+    for spell in ["Minecart Madness", "Marine Voyage"] {
+        let (state, id) = puffins_link(spell, true);
+        assert!(!legal(&state, 0, move_to(id, 14)), "{spell}");
+    }
+}
+
+#[test]
+fn magellan_globe_joins_the_chosen_group_until_flat_realm_society_blocks_it() {
+    for spell in ["Minecart Madness", "Marine Voyage"] {
+        let (mut state, id) = puffins_link(spell, true);
+        conjure_artifact_for(&mut state, "Magellan Globe", 0, 6, Region::Surface, None);
+        assert!(legal(&state, 0, move_to(id, 14)), "{spell}");
+        assert!(!legal(&state, 0, move_to(id, 13)), "{spell}");
+        veteran(&mut state, "Flat Realm Society", 1, 7);
+        assert!(!legal(&state, 0, move_to(id, 14)), "{spell}");
+    }
+}
+
 #[test]
 fn minecart_madness_links_every_site_of_the_chosen_span_of_land() {
     let mut state = realm("Minecart Madness");

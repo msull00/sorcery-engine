@@ -43,8 +43,16 @@ impl Link {
             },
             Self::Contiguous { source, controller, water } if controller == player => {
                 let Some(site) = source.find(state) else { return 0 };
-                let sites = if water { terrain.water } else { terrain.land };
-                crate::grid::connected_sites(sites, bit(site.sq), terrain.wrap)
+                // Gnome Hollows can bar entry without splitting the chosen span or body.
+                // Recover the site's current terrain only for connectivity.
+                let board = if terrain.three_power_entry_bans & !(terrain.land | terrain.water) != 0 {
+                    state.terrain_without_burrowing()
+                } else {
+                    terrain
+                };
+                let sites = if water { board.water } else { board.land };
+                // Jussi Puffins can cross an edge without connecting the sites.
+                crate::grid::connected_sites(sites, bit(site.sq), state.edges_connected())
             }
             _ => 0,
         }

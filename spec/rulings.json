@@ -2506,5 +2506,69 @@
         "codex_damage::life::kairos_returns_cards_without_rewinding_the_players_life_totals"
       ]
     ]
+  },
+  "gnome_hollows_movement_links": {
+    "source": "https://sorcerytcg.com/cards/gnome_hollows",
+    "section": "Gnome Hollows (Alpha and Beta), entry restriction and FAQ eXfZjLHocReFQIApZdOpJw. Codex, Span of Land, Body of Water and As If Adjacent.",
+    "reviewed": "2026-12-31",
+    "decision": "Gnome Hollows stays in the chosen span of land or, when flooded, body of water. A unit with 3 or more power can move between other linked sites without entering Gnome Hollows, even when the caster chose it. The entry restriction still applies at the destination.",
+    "examples": [
+      [
+        "Gnome Hollows",
+        "Static",
+        0,
+        "catalog_zone_choices::gnome_hollows_can_be_the_chosen_site_for_a_link"
+      ],
+      [
+        "Minecart Madness",
+        "Cast",
+        0,
+        "catalog_zone_choices::gnome_hollows_keeps_minecart_madness_connected"
+      ],
+      [
+        "Marine Voyage",
+        "Cast",
+        0,
+        "catalog_zone_choices::flooded_gnome_hollows_keeps_marine_voyage_connected"
+      ]
+    ]
+  },
+  "movement_links_across_realm_edges": {
+    "source": "https://sorcerytcg.com/codex/78dc99c6-354e-4bb0-86d6-e2f62bcb1e5b",
+    "section": "As If Connected, movement only. Jussi Puffins and Flat Realm Society (Frost Mage vs Lavamancer). Magellan Globe (Alpha and Beta), adjacency FAQ FWsVZ4rxgHCtjTP73mWqak.",
+    "reviewed": "2026-12-31",
+    "decision": "Minecart Madness and Marine Voyage use the edges connected for the whole realm. Jussi Puffins can cross edges without joining separate spans of land or bodies of water. Magellan Globe connects opposite edges unless Flat Realm Society forbids it.",
+    "examples": [
+      [
+        "Jussi Puffins",
+        "Static",
+        0,
+        "catalog_zone_choices::jussi_puffins_do_not_join_separate_spans_or_bodies"
+      ],
+      [
+        "Minecart Madness",
+        "Cast",
+        0,
+        "catalog_zone_choices::equipped_jussi_puffins_cannot_link_across_separate_edges_at_gnome_hollows"
+      ],
+      [
+        "Marine Voyage",
+        "Cast",
+        0,
+        "catalog_zone_choices::equipped_jussi_puffins_cannot_link_across_separate_edges_at_gnome_hollows"
+      ],
+      [
+        "Magellan Globe",
+        "Static",
+        0,
+        "catalog_zone_choices::magellan_globe_joins_the_chosen_group_until_flat_realm_society_blocks_it"
+      ],
+      [
+        "Flat Realm Society",
+        "Static",
+        1,
+        "catalog_zone_choices::magellan_globe_joins_the_chosen_group_until_flat_realm_society_blocks_it"
+      ]
+    ]
   }
 }
