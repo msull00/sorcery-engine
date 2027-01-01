@@ -344,6 +344,60 @@ fn shared_hand_activations_validate_the_selected_form_before_spending_anything()
     assert_eq!(state.available_mana(0), mana);
 }
 
+fn check_hand_transform(recipient: &str, form: &str, cost: u16, keeps_ward: bool) {
+    let mut state = realm();
+    let id = put(&mut state, recipient, 0, 6, Region::Surface);
+    unit_mut(&mut state, id).stealth = true;
+    unit_mut(&mut state, id).ward = true;
+    sorcery_engine::effects::conjure_artifact_for(
+        &mut state,
+        "Lance",
+        0,
+        6,
+        Region::Surface,
+        Some(id),
+    );
+    let drop = Action::Drop {
+        unit_id: id,
+        artifact_id: state.artifacts[0].id,
+    };
+    state.players[0].hand.push(card(form));
+    let mana = state.available_mana(0);
+    let transform = Action::activate(id, Activation::TransformFromHand { hand_idx: 0 });
+    let offers = actions(&state, 0);
+    assert!(offers.contains(&transform));
+    assert!(offers.contains(&drop));
+    act(&mut state, 0, transform);
+    assert!(state.players[0].hand.is_empty());
+    assert_eq!(state.available_mana(0), mana - cost);
+    let result = unit(&state, id);
+    assert_eq!(result.card, card(form));
+    assert_eq!(
+        (
+            result.stealth,
+            result.ward,
+            actions(&state, 0).contains(&drop)
+        ),
+        (true, keeps_ward, true),
+    );
+    act(&mut state, 0, drop);
+}
+
+#[test]
+fn sir_gareth_hand_transform_preserves_marks_and_drop() {
+    check_hand_transform("Order of the Sacred Oak", "Sir Gareth", 0, true);
+}
+
+#[test]
+fn slimy_mutants_hand_transform_keeps_stealth_and_drop_but_loses_ward_as_evil() {
+    check_hand_transform("Sewer Rats", "Slimy Mutants", 3, false);
+}
+
+#[test]
+fn bearserker_hand_transform_preserves_marks_and_drop() {
+    check_hand_transform("Band of Thieves", "Bearserker", 2, true);
+}
+
 // --- Bearserker ---
 
 fn bearserker_action(source: u16, hand_idx: usize) -> Action {

@@ -475,8 +475,11 @@ fn resume_effects<const TRACE: bool, R: ScriptRegistry>(
     trace: &mut Vec<TraceHit>,
     flames: &crate::catalog::collection_access::FlameSquares,
 ) {
-    if let Action::ActivateAbility { source_id, ability } = action {
-        // Every accepted unit activation interacts, regardless of its cost.
+    // For a transformation from hand, source_id identifies the recipient.
+    // The card in hand activates, so the unit stays at rest and doesn't interact.
+    if let Action::ActivateAbility { source_id, ability } = action
+        && !matches!(ability, Activation::TransformFromHand { .. })
+    {
         // StealArtifact explicitly lets the thief stay Stealthed.
         if !matches!(ability, Activation::StealArtifact { .. })
             && let Some(slot) = state.unit_index(source_id)

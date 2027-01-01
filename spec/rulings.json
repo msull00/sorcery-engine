@@ -2506,5 +2506,31 @@
         "codex_damage::life::kairos_returns_cards_without_rewinding_the_players_life_totals"
       ]
     ]
+  },
+  "hand_transform_interaction": {
+    "source": "https://sorcerytcg.com/codex/c27cbd3f-39d3-46b0-8133-37063e86df7e",
+    "section": "Transform, paragraph on Stealth and Ward marks. RB26.10 p. 36, Transform, first sentence and Ward, Evil restriction. See Codex Interact, At Rest, Stealth, Drop and Evil. Sir Gareth (Arthurian Legends, https://sorcerytcg.com/cards/sir_gareth), Bearserker (Frost Mage vs Lavamancer, https://sorcerytcg.com/cards/bearserker) and Slimy Mutants (Gothic, https://sorcerytcg.com/cards/slimy_mutants, FAQ 977f10b5-85a2-400e-8b92-043c6c41c21d on activating from hand).",
+    "reviewed": "2026-12-31",
+    "decision": "The card in hand activates. The transformation alone doesn't make the recipient interact or leave rest. It keeps Stealth and any unused right to Drop. Ward carries over unless the new form can't bear it, as with Evil Slimy Mutants.",
+    "examples": [
+      [
+        "Sir Gareth",
+        "Activated",
+        0,
+        "catalog_special_actions::sir_gareth_hand_transform_preserves_marks_and_drop"
+      ],
+      [
+        "Slimy Mutants",
+        "Activated",
+        0,
+        "catalog_special_actions::slimy_mutants_hand_transform_keeps_stealth_and_drop_but_loses_ward_as_evil"
+      ],
+      [
+        "Bearserker",
+        "Activated",
+        0,
+        "catalog_special_actions::bearserker_hand_transform_preserves_marks_and_drop"
+      ]
+    ]
   }
 }
