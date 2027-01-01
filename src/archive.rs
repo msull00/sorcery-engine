@@ -223,6 +223,10 @@ pub(crate) fn restore(s: &mut GameState, source: u16,banish_source:bool) {
                 u.retain_player_life(&s.units[i]);
             }
             let prior = s.units[i].id;
+            // A pending death belongs to this unit, not a later cast of the card.
+            if prior == u.id {
+                u.marked_for_death |= s.units[i].marked_for_death;
+            }
             s.remove_unit_components(prior);
             s.units[i] = u;
         } else if !s.units.is_full() && s.unit_index(u.id).is_none() {

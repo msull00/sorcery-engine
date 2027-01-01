@@ -2506,5 +2506,25 @@
         "codex_damage::life::kairos_returns_cards_without_rewinding_the_players_life_totals"
       ]
     ]
+  },
+  "kairos_pending_death": {
+    "source": "https://sorcerytcg.com/codex/56de42f7-3d67-4437-826c-6a89cd356458",
+    "section": "Die, paragraphs 2-3 and 5-6. Kairos the Archivist (Dragonlord), https://sorcerytcg.com/cards/kairos_the_archivist, Storyline FAQ fb19d66d-8800-4507-bc88-31eb5a738033. RB26.10, Attacking the Enemy, pp. 22-23 (fight and lethal damage), and Deathrite, p. 38.",
+    "reviewed": "2026-12-31",
+    "decision": "A unit that stayed in the realm keeps its death mark when Kairos restores it, even if the recorded damage is gone. Ward can prevent the mark in the first place.",
+    "examples": [
+      [
+        "Kairos the Archivist",
+        "Deathrite",
+        0,
+        "geometry::kairos_keeps_the_death_mark_after_a_mutual_kill"
+      ],
+      [
+        "Kairos the Archivist",
+        "Deathrite",
+        0,
+        "geometry::kairos_restores_the_dragonettes_when_ward_prevents_death"
+      ]
+    ]
   }
 }

@@ -1777,6 +1777,107 @@ fn archive_with_kairos(s: &mut GameState, registry: &StaticScriptRegistry) -> u1
     s.units.iter().find(|u| u.card == card("Kairos the Archivist")).unwrap().id
 }
 
+fn dragonettes_fight_kairos(warded: bool) -> (GameState, u16) {
+    let registry = StaticScriptRegistry::build();
+    let mut s = realm();
+    let mut rubble = Site::played(card("Rubble"), 0, 0);
+    rubble.is_rubble = true;
+    s.sites[0] = Some(rubble);
+    let attacker_id = minion(&mut s, "Colicky Dragonettes", 1, surface(7));
+    let target_id = archive_with_kairos(&mut s, &registry);
+    let shrine = card("Pilgrim's Shrine");
+    s.sites[0] = Some(Site::played(shrine, 1, 0));
+    assert!(s.sites[0].unwrap().ward);
+    s.active_player = 1;
+    let i = s.unit_index(attacker_id).unwrap();
+    s.units[i].sq = 6;
+    s.units[i].ward = warded;
+    let attack = Action::AttackUnit {
+        attacker_id,
+        target_id,
+    };
+    assert!(expand_actions_with(&s, 1, &registry).contains(&attack));
+    apply_action_with::<false, _>(&mut s, 1, attack, &registry, &mut vec![]).unwrap();
+
+    assert!(
+        s.players[0]
+            .banished
+            .contains(&card("Kairos the Archivist"))
+    );
+    assert!(s.players[1].banished.contains(&shrine));
+    assert!(s.sites[0].unwrap().is_rubble);
+    (s, attacker_id)
+}
+
+#[test]
+fn kairos_keeps_the_death_mark_after_a_mutual_kill() {
+    let (s, attacker_id) = dragonettes_fight_kairos(false);
+    assert!(s.unit_index(attacker_id).is_none());
+    assert_eq!(
+        s.players[1].cemetery.as_slice(),
+        &[card("Colicky Dragonettes")]
+    );
+}
+
+#[test]
+fn kairos_restores_the_dragonettes_when_ward_prevents_death() {
+    let (s, attacker_id) = dragonettes_fight_kairos(true);
+    assert_eq!(unit(&s, attacker_id).sq, 7);
+    assert!(s.players[1].cemetery.is_empty());
+}
+
+#[test]
+fn kairos_restores_a_recast_sea_raider_without_the_new_units_mark() {
+    let registry = StaticScriptRegistry::build();
+    let mut s = realm();
+    s.sites[10] = Some(Site::played(card("Deep Sea"), 0, 10));
+    let old = minion(&mut s, "Sea Raider", 1, surface(7));
+    let target_id = archive_with_kairos(&mut s, &registry);
+    let caster_id = s.players[0].avatar_unit_id;
+    s.players[0].hand.push(card("Upwelling"));
+    act(
+        &mut s,
+        &registry,
+        Action::CastMagic {
+            hand_idx: 0,
+            caster_id,
+            target_sq: Some(7),
+            target_unit: None,
+        },
+    );
+    s.active_player = 1;
+    s.sites[6] = Some(Site::played(card("Deep Sea"), 1, 6));
+    s.gain_mana(1, 3);
+    let cast = Action::CastMinion {
+        hand_idx: 0,
+        sq: 6,
+        region: Region::Surface,
+    };
+    apply_action_with::<false, _>(&mut s, 1, cast, &registry, &mut vec![]).unwrap();
+    let attacker_id = s
+        .units
+        .iter()
+        .find(|u| u.card == card("Sea Raider"))
+        .unwrap()
+        .id;
+    assert_ne!(old, attacker_id);
+    s.turn += 2;
+    let attack = Action::AttackUnit {
+        attacker_id,
+        target_id,
+    };
+    assert!(expand_actions_with(&s, 1, &registry).contains(&attack));
+    apply_action_with::<false, _>(&mut s, 1, attack, &registry, &mut vec![]).unwrap();
+    assert!(
+        s.players[0]
+            .banished
+            .contains(&card("Kairos the Archivist"))
+    );
+    assert!(s.unit_index(attacker_id).is_none());
+    assert_eq!(unit(&s, old).sq, 7);
+    assert!(s.players[1].cemetery.is_empty());
+}
+
 #[test]
 fn archive_reserves_slots_for_animated_artifacts() {
     use sorcery_engine::{effects::kill_unit_id, engine::check_state_based_with};
