@@ -2668,5 +2668,25 @@
         "card_faqs::magellan_globe::a_day_of_judgment_can_be_placed_across_the_edges"
       ]
     ]
+  },
+  "animated_aura_in_void": {
+    "source": "https://sorcerytcg.com/cards/enchantress",
+    "section": "Enchantress (Beta), FAQ eXfZjLHocReFQIApZdIAUm on timing and eXfZjLHocReFQIApZdKbZE on size. Codex, Cards with Multiple Types, first size rule, and Void, first paragraph. RB26.10 p. 12, The Void, banishment paragraph.",
+    "reviewed": "2027-01-01",
+    "decision": "After spell targets are chosen, Enchantress may animate an aura before the spell resolves. It keeps every occupied square. Banish it immediately if it lacks Voidwalk and any part occupies a void. Landmass (Gothic) cannot save Silence (Beta) by filling that void.",
+    "examples": [
+      [
+        "Enchantress",
+        "SpellCast",
+        0,
+        "catalog_magic::animated_silence_is_banished_before_landmass_can_fill_the_void"
+      ],
+      [
+        "Enchantress",
+        "SpellCast",
+        0,
+        "catalog_magic::landmass_leaves_unanimated_silence_and_animated_silence_outside_the_void"
+      ]
+    ]
   }
 }

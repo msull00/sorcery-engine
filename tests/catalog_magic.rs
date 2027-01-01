@@ -731,6 +731,69 @@ fn landmass_draws_site_and_allows_playing_land_site() {
     assert_eq!(state.sites[7].unwrap().card, valley);
 }
 
+fn landmass_with_silence(void: u8) -> (GameState, u16) {
+    use sorcery_engine::grid::bit;
+
+    let mut state = realm("Landmass");
+    let avatar = state.unit_index(state.players[0].avatar_unit_id).unwrap();
+    state.units[avatar].card = card_by_name("Enchantress").unwrap();
+    state.sites[usize::from(void)] = None;
+    let id = state.alloc_id();
+    state.auras.push(Aura {
+        id,
+        card: card_by_name("Silence").unwrap(),
+        controller: 0,
+        owner: 0,
+        sq_mask: bit(6) | bit(7) | bit(11) | bit(12),
+        entered_turn: 1,
+        entered_at: 1,
+        border: None,
+        animation: None,
+        copied_from: None,
+        mesmerism: None,
+    });
+    let mana = state.available_mana(0);
+    cast_untargeted(&mut state);
+    assert_eq!(state.available_mana(0), mana - 3);
+    assert!(state.players[0].hand.is_empty());
+    (state, id)
+}
+
+#[test]
+fn animated_silence_is_banished_before_landmass_can_fill_the_void() {
+    let (mut state, id) = landmass_with_silence(7);
+    apply(&mut state, 0, Action::AnimateAura { aura_id: Some(id) }).unwrap();
+    let silence = card_by_name("Silence").unwrap();
+    let valley = card_by_name("Valley").unwrap();
+    assert!(state.players[0].hand.contains(&valley));
+    assert!(state.players[0].banished.contains(&silence));
+    assert!(state.unit_index(id).is_none());
+    assert!(!state.auras.iter().any(|a| a.id == id));
+
+    for placement in [None, Some(Placement::Hand { hand_idx: 0, sq: 7 })] {
+        let mut branch = state.clone();
+        apply(&mut branch, 0, Action::ChoosePlacement { placement }).unwrap();
+        assert_eq!(branch.sites[7].map(|s| s.card), placement.map(|_| valley));
+        assert!(branch.players[0].banished.contains(&silence));
+    }
+}
+
+#[test]
+fn landmass_leaves_unanimated_silence_and_animated_silence_outside_the_void() {
+    for (void, animate) in [(7, false), (8, true)] {
+        let (mut state, id) = landmass_with_silence(void);
+        let aura_id = animate.then_some(id);
+        apply(&mut state, 0, Action::AnimateAura { aura_id }).unwrap();
+        let placement = Some(Placement::Hand {
+            hand_idx: 0,
+            sq: void,
+        });
+        apply(&mut state, 0, Action::ChoosePlacement { placement }).unwrap();
+        assert!(state.auras.iter().any(|a| a.id == id));
+        assert_eq!(state.unit_index(id).is_some(), animate);
+    }
+}
+
 #[test]
 fn font_of_life_heals_allies_by_body_of_water_size() {
     let mut state = realm("Font of Life");

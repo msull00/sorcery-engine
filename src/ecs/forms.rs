@@ -2,7 +2,7 @@
 use super::access::{AccessPayload, AccessPrompt};
 use super::geometry::{self, Footprint, squares};
 use super::lifecycle::{NewEntity, SpawnPlan};
-use crate::cards::CardId;
+use crate::cards::{CardId, Keywords};
 use crate::causes::quietly;
 use crate::effects::{ScriptRegistry, TraceHit};
 use crate::engine::{Action, PromptReply};
@@ -323,7 +323,8 @@ fn animate(state: &mut GameState, player: PlayerId, id: u16) {
     }
     let a = *row;
     let (footprint, sq) = shape(a.sq_mask).unwrap();
-    let region = if state.terrain_masks().void & bit(sq) != 0 {
+    let voids = state.terrain_masks().void;
+    let region = if voids & bit(sq) != 0 {
         Region::Void
     } else {
         Region::Surface
@@ -337,6 +338,16 @@ fn animate(state: &mut GameState, player: PlayerId, id: u16) {
     u.mesmerism = a.mesmerism;
     quietly(state, |state| state.units.push(u));
     state.refresh_ongoing_effects();
+
+    // The aura keeps every square. Check its new minion form before the spell resumes.
+    if a.sq_mask & voids != 0
+        && let Some(index) = state.unit_index(id)
+        && !state
+            .unit_keywords(&state.units[index])
+            .has(Keywords::VOIDWALK)
+    {
+        crate::effects::banish_minion(state, id, false);
+    }
 }
 
 fn animate_with_trace<const TRACE: bool>(
