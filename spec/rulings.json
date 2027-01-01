@@ -1057,6 +1057,26 @@
       ]
     ]
   },
+  "arctic_fox_bureau_access": {
+    "source": "https://sorcerytcg.com/cards/bureau_of_occult_control",
+    "section": "Bureau of Occult Control (Gothic), FAQ 8cb6085f-4ff6-4421-8fd1-823f6e683c9b, \"How does this effect resolve?\", paragraphs 1 to 4. Arctic Fox (Frost Mage vs Lavamancer), activated ability, https://sorcerytcg.com/cards/arctic_fox. RB26.10 p. 20, Activating Abilities, paragraph 1.",
+    "reviewed": "2026-12-31",
+    "decision": "Banishing Arctic Fox is part of the activation cost. The player must pay 1 mana plus 2 per active Bureau before choosing an ally, even when Mismanaged Mortuary swaps cemeteries. Without enough mana the player cannot activate the ability.",
+    "examples": [
+      [
+        "Arctic Fox",
+        "Activated",
+        0,
+        "catalog_special_actions::arctic_fox_pays_the_bureau_at_activation_from_either_cemetery"
+      ],
+      [
+        "Bureau of Occult Control",
+        "Static",
+        0,
+        "catalog_special_actions::arctic_fox_requires_two_extra_mana_only_while_the_bureau_is_active"
+      ]
+    ]
+  },
   "bureau_access_cost": {
     "source": "https://sorcerytcg.com/faqs",
     "section": "Bureau of Occult Control",

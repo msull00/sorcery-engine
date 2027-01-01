@@ -268,6 +268,55 @@ fn arctic_fox_is_activated_from_the_cemetery_for_one_mana_and_banishes_itself() 
 }
 
 #[test]
+fn arctic_fox_pays_the_bureau_at_activation_from_either_cemetery() {
+    for owner in [0, 1] {
+        let mut state = realm();
+        if owner == 1 {
+            state.sites[17] = Some(Site::played(card("Mismanaged Mortuary"), 1, 17));
+        }
+        state.sites[3] = Some(Site::played(card("Bureau of Occult Control"), 1, 3));
+        let fox = card("Arctic Fox");
+        state.players[usize::from(owner)].cemetery.push(fox);
+        let ally = put(&mut state, "Kettletop Leprechaun", 0, 7, Region::Surface);
+        let action = Action::activate(
+            avatar(&state, 0),
+            Activation::BanishFromCemetery { owner, index: 0 },
+        );
+        set_mana(&mut state, 0, 3);
+        assert!(actions(&state, 0).contains(&action));
+        act(&mut state, 0, action);
+        assert_eq!(state.available_mana(0), 0);
+        let seat = &state.players[usize::from(owner)];
+        assert!(seat.cemetery.is_empty() && seat.banished.contains(&fox));
+        assert!(!unit(&state, ally).stealth);
+        act(&mut state, 0, ally_pick(ally));
+        assert!(unit(&state, ally).stealth);
+    }
+}
+
+#[test]
+fn arctic_fox_requires_two_extra_mana_only_while_the_bureau_is_active() {
+    let mut state = realm();
+    state.sites[3] = Some(Site::played(card("Bureau of Occult Control"), 0, 3));
+    let fox = card("Arctic Fox");
+    state.players[0].cemetery.push(fox);
+    let action = fox_action(&state, 0);
+    set_mana(&mut state, 0, 2);
+    assert!(!actions(&state, 0).contains(&action));
+    assert!(apply(&mut state, 0, action).is_err());
+    assert_eq!(state.available_mana(0), 2);
+    assert_eq!(state.players[0].cemetery.as_slice(), &[fox]);
+    assert!(state.players[0].banished.is_empty());
+    assert!(state.players[1].cemetery.is_empty());
+
+    state.sites[3].as_mut().unwrap().silenced = true;
+    set_mana(&mut state, 0, 1);
+    assert!(actions(&state, 0).contains(&action));
+    act(&mut state, 0, action);
+    assert_eq!(state.available_mana(0), 0);
+}
+
+#[test]
 fn arctic_foxs_grant_stops_the_ally_being_disabled_and_survives_silence() {
     let mut state = realm();
     state.players[0].cemetery.push(card("Arctic Fox"));

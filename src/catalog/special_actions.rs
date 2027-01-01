@@ -422,12 +422,12 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
 // Arctic Fox: an ability activated from the cemetery
 // ---------------------------------------------------------------------------
 
-fn cemetery_cost(cemetery: &[CardId], index: usize) -> Option<u8> {
+fn cemetery_cost(state: &GameState, cemetery: &[CardId], index: usize) -> Option<u8> {
     let card = cemetery.get(index)?;
     let Special::BanishFromCemeteryForStealthAndDisableImmunity { mana } = card.special_action()? else {
         return None;
     };
-    (!cemetery[..index].contains(card)).then_some(mana)
+    (!cemetery[..index].contains(card)).then(|| mana + crate::collection::access_cost(state))
 }
 
 pub(crate) fn offer_abilities(state: &GameState, player: PlayerId, out: &mut Vec<Action>) {
@@ -437,7 +437,7 @@ pub(crate) fn offer_abilities(state: &GameState, player: PlayerId, out: &mut Vec
     let owner = state.effective_cemetery_owner(player);
     let cemetery = &state.players[usize::from(owner)].cemetery;
     for index in 0..cemetery.len() {
-        if cemetery_cost(cemetery, index).is_some_and(|cost| mana >= u16::from(cost)) {
+        if cemetery_cost(state, cemetery, index).is_some_and(|cost| mana >= u16::from(cost)) {
             out.push(Action::activate(avatar.id, Activation::BanishFromCemetery { owner, index }));
         }
     }
@@ -456,7 +456,7 @@ pub(crate) fn activate_ability<const TRACE: bool, R: ScriptRegistry>(
         return Err(ActionError::RuleViolation("invalid cemetery activation"));
     }
     let owner = state.effective_cemetery_owner(player);
-    let mana = cemetery_cost(&state.players[usize::from(owner)].cemetery, index)
+    let mana = cemetery_cost(state, &state.players[usize::from(owner)].cemetery, index)
         .ok_or("invalid cemetery activation")?;
     if !state.pay_mana(player, mana) {
         return Err(ActionError::InsufficientResources("insufficient mana"));
