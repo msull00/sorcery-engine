@@ -2668,5 +2668,49 @@
         "card_faqs::magellan_globe::a_day_of_judgment_can_be_placed_across_the_edges"
       ]
     ]
+  },
+  "landmass_after_boneyard": {
+    "source": "https://sorcerytcg.com/cards/boneyard",
+    "section": "Boneyard (Beta), FAQ on resolution order. Landmass (Gothic), https://sorcerytcg.com/cards/landmass. Frost Elemental (Frost Mage vs Lavamancer), Genesis, https://sorcerytcg.com/cards/frost_elemental. Mirror Realm (Beta), FAQ on copying before entry, https://sorcerytcg.com/cards/mirror_realm. RB26.10 p. 19, Casting Magics, final paragraph, and p. 31, Triggered Abilities, interruption and resumption. Imperial Road (Beta), Genesis and FAQ on site triggers, https://sorcerytcg.com/cards/imperial_road. Plague Pits (Gothic), Genesis, https://sorcerytcg.com/cards/plague_pits.",
+    "reviewed": "2027-01-01",
+    "decision": "When Landmass plays Boneyard or Mirror Realm copying it, both players choose their summons before either minion enters. Resolve the non-active player's triggers first. Finish Landmass after the last entry trigger and send the spell to its normal destination before the next main action. If Imperial Road plays Boneyard, Landmass waits for the rest of Imperial Road, including any Plague Pits trigger.",
+    "examples": [
+      [
+        "Landmass",
+        "Cast",
+        0,
+        "site_traversal::landmass_finishes_after_both_boneyard_genesis_choices"
+      ],
+      [
+        "Boneyard",
+        "Genesis",
+        0,
+        "site_traversal::landmass_finishes_after_both_boneyard_genesis_choices"
+      ],
+      [
+        "Frost Elemental",
+        "Genesis",
+        0,
+        "site_traversal::landmass_finishes_after_both_boneyard_genesis_choices"
+      ],
+      [
+        "Mirror Realm",
+        "Static",
+        0,
+        "site_traversal::landmass_finishes_when_mirror_realm_copies_boneyard"
+      ],
+      [
+        "Imperial Road",
+        "Genesis",
+        0,
+        "site_traversal::landmass_waits_for_imperial_road_after_boneyard_is_declined"
+      ],
+      [
+        "Plague Pits",
+        "Genesis",
+        0,
+        "site_traversal::landmass_waits_for_imperial_road_after_boneyard_is_declined"
+      ]
+    ]
   }
 }

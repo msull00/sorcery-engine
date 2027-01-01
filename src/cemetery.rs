@@ -593,7 +593,10 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
                 let (index, region) = selection?;
                 Some(controlled_entry(state, controller, index, Loc { sq: ctx.sq, region }, Fee::PAID))
             });
-            EffectEntries::new(EntrySource::Effect(ctx), entries)
+            // Boneyard's summons can pause for Genesis. The last entry finishes the spell.
+            let summons = EffectEntries::new(EntrySource::Effect(ctx), entries);
+            summons
+                .finishing(crate::sites::play::OverflowSpell::take_after_site(state))
                 .resume::<TRACE, R>(state, registry, trace);
         }
         (

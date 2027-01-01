@@ -73,6 +73,18 @@ impl OverflowSpell {
         finish_site_play::<TRACE, R>(state, registry, trace);
     }
 
+    pub(crate) fn take_after_site(state: &mut GameState) -> Option<crate::unit_magic::FinalZone> {
+        let Some(SiteFollowUp::OverflowAfterSite(spell)) = state.site_follow_up else {
+            return None;
+        };
+        // Imperial Road can play Boneyard before its own Genesis finishes.
+        if crate::catalog::spell_sequences::site_pending(state) {
+            return None;
+        }
+        state.site_follow_up = None;
+        Some(spell.zone)
+    }
+
     fn complete(self, state: &mut GameState) {
         self.zone.transfer(state);
     }

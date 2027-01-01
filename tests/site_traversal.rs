@@ -837,6 +837,115 @@ fn cast_landmass(state: &mut GameState, registry: &StaticScriptRegistry) {
 }
 
 #[test]
+fn landmass_finishes_after_both_boneyard_genesis_choices() {
+    let placement = Action::ChoosePlacement {
+        placement: Some(Placement::Hand { hand_idx: 0, sq: 3 }),
+    };
+    check_boneyard("Boneyard", placement, &[0]);
+    check_boneyard("Boneyard", placement, &[1, 0]);
+}
+
+#[test]
+fn landmass_finishes_when_mirror_realm_copies_boneyard() {
+    let copy = Action::PlaySiteCopy {
+        hand_idx: Some(0),
+        sq: 3,
+        source_sq: 2,
+    };
+    check_boneyard("Mirror Realm", copy, &[0]);
+}
+
+fn check_boneyard(site: &str, placement: Action, players: &[u8]) {
+    let registry = StaticScriptRegistry::build();
+    let mut state = landmass_realm();
+    if site == "Mirror Realm" {
+        state.sites[2] = Some(Site::played(card("Boneyard"), 0, 2));
+    }
+    let spell = card("Landmass");
+    state.players[0].hand = vec![spell];
+    state.players[0].atlas.push(card(site));
+    for &player in players {
+        state.players[player as usize]
+            .cemetery
+            .push(card("Frost Elemental"));
+    }
+    let targets =
+        [2, 8].map(|sq| summon_token_at(&mut state, "Bosk Troll", 0, sq, Region::Surface).unwrap());
+    let mana = state.available_mana(0);
+    cast_landmass(&mut state, &registry);
+    assert_eq!(state.available_mana(0), mana - 3);
+    act(&mut state, &registry, 0, placement);
+    for &player in players {
+        let placement = Some(Placement::Cemetery {
+            index: 0,
+            region: Region::Surface,
+        });
+        act(
+            &mut state,
+            &registry,
+            player,
+            Action::ChoosePlacement { placement },
+        );
+    }
+    for (&player, id) in players.iter().zip(targets) {
+        assert!(!state.players[0].cemetery.contains(&spell));
+        assert!(!offered(&state, &registry, 0, &Action::EndTurn));
+        let target = Action::ChooseGenesisTarget {
+            id: Some(id),
+            at: None,
+        };
+        act(&mut state, &registry, player, target);
+    }
+    for id in targets.into_iter().take(players.len()) {
+        assert!(state.units[state.unit_index(id).unwrap()].is_disabled());
+    }
+    assert_eq!(state.players[0].cemetery.as_slice(), &[spell]);
+    assert!(!state.has_pending_response());
+    assert!(offered(&state, &registry, 0, &Action::EndTurn));
+}
+
+#[test]
+fn landmass_waits_for_imperial_road_after_boneyard_is_declined() {
+    let registry = StaticScriptRegistry::build();
+    let mut state = landmass_realm();
+    state.sites[8] = None;
+    let spell = card("Landmass");
+    state.players[0].hand = vec![spell, card("Plague Pits")];
+    state.players[0].atlas.push(card("Imperial Road"));
+    state.players[1].hand = vec![card("Boneyard")];
+    state.players[1].cemetery.extend([card("Bosk Troll"); 3]);
+
+    cast_landmass(&mut state, &registry);
+    let placement = Some(Placement::Hand { hand_idx: 1, sq: 3 });
+    act(
+        &mut state,
+        &registry,
+        0,
+        Action::ChoosePlacement { placement },
+    );
+    let via_road = |sq| Action::ChooseGenesisTarget {
+        id: Some(0),
+        at: Some(surface(sq)),
+    };
+    act(&mut state, &registry, 1, via_road(4));
+    act(
+        &mut state,
+        &registry,
+        1,
+        Action::ChoosePlacement { placement: None },
+    );
+    act(&mut state, &registry, 0, via_road(8));
+
+    assert_eq!(
+        state.players[1].banished.as_slice(),
+        &[card("Bosk Troll"); 3]
+    );
+    assert!(!state.players[0].banished.contains(&spell));
+    assert_eq!(state.players[0].cemetery.as_slice(), &[spell]);
+    assert!(!state.has_pending_response());
+}
+
+#[test]
 fn landmass_draws_from_the_atlas_and_offers_only_land_sites_from_hand() {
     let registry = StaticScriptRegistry::build();
     let mut state = landmass_realm();
