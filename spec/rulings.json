@@ -2506,5 +2506,25 @@
         "codex_damage::life::kairos_returns_cards_without_rewinding_the_players_life_totals"
       ]
     ]
+  },
+  "vivien_animist": {
+    "source": "https://sorcerytcg.com/cards/vivien_the_enchantress",
+    "section": "Vivien the Enchantress (Arthurian Legends, updated text), FAQ f0420c53 on Spellcaster. Animist (Gothic), second ability and FAQs 11dcae7b and 7d452d86 on power and magic effects. Codex, Printed Ability and You, first paragraphs. RB26.10 p. 17, Casting Spells, choice of Spellcaster. Card pages: Animist, https://sorcerytcg.com/cards/animist.",
+    "reviewed": "2026-12-31",
+    "decision": "While Vivien has the opposing Animist's printed ability in the realm, her controller may cast a magic from hand as a Spirit through a legal caster. Vivien needn't tap or be the caster. The Spirit has power equal to the unmodified cost and ignores the magic's text.",
+    "examples": [
+      [
+        "Vivien the Enchantress",
+        "Static",
+        0,
+        "animist::vivien_borrows_the_opposing_animists_spirit_cast"
+      ],
+      [
+        "Animist",
+        "Static",
+        0,
+        "animist::vivien_borrows_the_opposing_animists_spirit_cast"
+      ]
+    ]
   }
 }

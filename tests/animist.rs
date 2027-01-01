@@ -23,18 +23,18 @@ fn surface(sq: u8) -> Loc {
 }
 
 fn realm() -> GameState {
+    realm_with("Animist", "Sorcerer")
+}
+
+fn realm_with(first: &str, second: &str) -> GameState {
     let deck = |avatar| DeckSpec {
         avatar: card(avatar),
         collection: vec![],
         spellbook: vec![],
         atlas: vec![],
     };
-    let mut state = create_game_in_format(
-        [deck("Animist"), deck("Sorcerer")],
-        1,
-        0,
-        GameFormat::Constructed,
-    );
+    let mut state =
+        create_game_in_format([deck(first), deck(second)], 1, 0, GameFormat::Constructed);
     state.phase = Phase::Main;
     state.turn = 3;
     for (sq, name, player) in [
@@ -82,6 +82,54 @@ fn play_as(state: &mut GameState, player: u8, action: Action, registry: &StaticS
 
 fn play(state: &mut GameState, action: Action, registry: &StaticScriptRegistry) {
     play_as(state, 0, action, registry);
+}
+
+#[test]
+fn vivien_borrows_the_opposing_animists_spirit_cast() {
+    let registry = StaticScriptRegistry::build();
+    let mut state = realm_with("Sorcerer", "Animist");
+    state.sites.fill(None);
+    state.sites[5] = Some(Site::played(card("Steppe"), 0, 5));
+    state.sites[11] = Some(Site::played(card("Haystack"), 0, 11));
+    state.sites[6] = Some(Site::played(card("Steppe"), 1, 6));
+    let enemy = state.unit_index(state.players[1].avatar_unit_id).unwrap();
+    state.units[enemy].sq = 6;
+    let life = state.units[enemy].life;
+    assert!(state.pay_mana(0, (state.available_mana(0) - 4) as u8));
+    let smite = card("Smite");
+    state.players[0].hand.push(smite);
+    let vivien =
+        summon_token_at(&mut state, "Vivien the Enchantress", 0, 5, Region::Surface).unwrap();
+    let slot = state.unit_index(vivien).unwrap();
+    state.units[slot].tapped = true;
+    let action = declare(&state, 11, None);
+    assert_eq!(state.available_mana(0), 4);
+    let mut unavailable = state.clone();
+    unavailable.units[slot].controller = 1;
+    assert!(!expand_actions_with(&unavailable, 0, &registry).contains(&action));
+    unavailable.units[slot].controller = 0;
+    unavailable.units[slot].disabled = true;
+    assert!(!expand_actions_with(&unavailable, 0, &registry).contains(&action));
+    unavailable.units[slot].disabled = false;
+    unavailable.units[slot].silenced = true;
+    assert!(!expand_actions_with(&unavailable, 0, &registry).contains(&action));
+    unavailable.units.remove(slot);
+    assert!(!expand_actions_with(&unavailable, 0, &registry).contains(&action));
+    assert!(
+        apply_action_with::<true, _>(&mut unavailable, 0, action, &registry, &mut Vec::new())
+            .is_err()
+    );
+
+    play(&mut state, action, &registry);
+    let spirit = state.units.iter().find(|unit| unit.card == smite).unwrap();
+    assert_eq!(
+        (spirit.controller, spirit.sq, state.unit_attack(spirit)),
+        (0, 11, 4)
+    );
+    assert_eq!(state.avatar_of(1).unwrap().life, life);
+    assert_eq!(state.available_mana(0), 0);
+    assert!(state.players[0].hand.is_empty());
+    assert!(state.players[0].cemetery.is_empty());
 }
 
 #[test]

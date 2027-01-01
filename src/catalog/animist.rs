@@ -5,14 +5,31 @@ use crate::grid::{Loc, NUM_SQUARES, Region, TerrainMasks, bit};
 use crate::state::{GameState, PlayerId};
 use crate::summon::MinionEntry;
 
-/// The power a Spirit has for each mana its spell costs, while the Avatar can cast magics as Spirits.
+/// Animist's permission belongs to the player, even when Vivien supplies it.
 fn power_per_cost(state: &GameState, player: PlayerId) -> Option<i16> {
     use crate::generated_rule_permissions::AvatarCastMode::HandMagicAsSpirit;
-    let avatar = state.avatar_of(player).filter(|avatar| !avatar.silenced && !avatar.is_disabled())?;
-    crate::abilities_layer::rule(state, avatar, |card| match card.avatar_cast_mode() {
-        Some(HandMagicAsSpirit { power_per_cost }) => Some(power_per_cost),
-        _ => None,
-    })
+    use crate::generated_rule_permissions::borrowing::Borrow::PrintedInRealm;
+
+    let borrowers = state.units.iter().filter(|unit| {
+        unit.controller == player
+            && matches!(
+                unit.card.borrowing(),
+                Some(PrintedInRealm { avatars: true, .. })
+            )
+    });
+    state
+        .avatar_of(player)
+        .into_iter()
+        .chain(borrowers)
+        .find_map(|unit| {
+            if unit.silenced || unit.is_disabled() {
+                return None;
+            }
+            crate::abilities_layer::rule(state, unit, |card| match card.avatar_cast_mode() {
+                Some(HandMagicAsSpirit { power_per_cost }) => Some(power_per_cost),
+                _ => None,
+            })
+        })
 }
 
 fn is_spirit_spell(state: &GameState, player: PlayerId, card: CardId) -> bool {
