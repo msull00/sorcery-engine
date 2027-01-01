@@ -535,7 +535,8 @@ fn a_removed_public_top_is_hidden_during_remaining_spellbook_choices() {
     assert!(browse.has_pending_response());
     assert_eq!(seen(&browse), None);
 
-    cast_minion(&mut state, "Kingswood Poachers", 7);
+    let unit_id = cast_minion(&mut state, "Kingswood Poachers", 7);
+    choose(&mut state, Action::OrderEntryKeyword { unit_id });
     choose(&mut state, Action::ChoosePlayer { player: 0 });
     choose(&mut state, Action::ChooseFoundCard { card: Some(SearchPick::Spellbook(top)) });
     assert!(state.has_pending_response());
@@ -1086,6 +1087,8 @@ fn yvain_realm() -> (GameState, u16, u16, u16) {
     let enemy = put(&mut state, "Beast of Burden", 1, 6, Region::Surface);
     put(&mut state, "Foot Soldier", 0, 2, Region::Surface);
     let yvain = cast_minion(&mut state, "Sir Yvain", 7);
+    choose(&mut state, Action::OrderGenesis { unit_id: yvain });
+    assert!(state.artifacts.is_empty());
     assert!(actions(&state, 1).is_empty());
     let offered = actions(&state, 0);
     assert!(offered.contains(&yes(beast)) && offered.contains(&yes(other)));
@@ -1100,6 +1103,7 @@ fn sir_yvain_and_his_chosen_beast_have_plus_two_power_while_adjacent() {
     let (knight_before, beast_before) = (state.unit_attack(&unit(&state, yvain)), state.unit_attack(&unit(&state, beast)));
     choose(&mut state, yes(beast));
     assert_eq!(state.unit_attack(&unit(&state, yvain)), knight_before + 2);
+    assert_eq!(state.artifacts[0].carried_by, Some(yvain));
     assert_eq!(state.unit_attack(&unit(&state, beast)), beast_before + 2);
     assert_eq!(state.unit_defence(&unit(&state, beast)), 2 + 2, "defence rises with power too");
     let unchosen = state.unit_attack(&unit(&state, other));

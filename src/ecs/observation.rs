@@ -652,6 +652,7 @@ fn policy_for_seat(
             | Action::OrderAttackedSite { .. }
             | Action::OrderAttackedSiteAura { .. }
             | Action::OrderGenesis { .. }
+            | Action::OrderEntryKeyword { .. }
             | Action::OrderGrantedGenesis { .. }
             | Action::OrderEndTrigger { .. }
             | Action::OrderEndSiteTrigger { .. }
@@ -1105,6 +1106,7 @@ fn recorded_prompt(window: Option<crate::ecs::interrupt::Window>, action: Action
             | Action::OrderSiteDeathTrigger { .. }
             | Action::OrderPassiveEntry { .. }
             | Action::OrderGenesis { .. }
+            | Action::OrderEntryKeyword { .. }
             | Action::OrderGrantedGenesis { .. }
             | Action::OrderSummonSite { .. }
             | Action::OrderSummonAura { .. }

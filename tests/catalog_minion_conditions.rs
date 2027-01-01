@@ -1036,6 +1036,10 @@ fn genesis_with_lone_neighbor(state: &mut GameState, name: &str, target: &str) -
     let id = summon_token_at(state, target, 1, 8, Region::Surface).unwrap();
     state.players[0].hand.push(card(name));
     apply(state, 0, Action::CastMinion { hand_idx: 0, sq: 7, region: Region::Surface }).unwrap();
+    if name == "Shameless Squire" {
+        let unit_id = state.units.last().unwrap().id;
+        apply(state, 0, Action::OrderGenesis { unit_id }).unwrap();
+    }
     id
 }
 
@@ -1071,6 +1075,10 @@ fn targeted_entry_cannot_bypass_stealth_or_spend_ward_and_still_resolve() {
             assert!(state.treats_as_evil(unit(&state, id), 0));
             state.players[0].hand.push(card(name));
             apply(&mut state, 0, Action::CastMinion { hand_idx: 0, sq: 7, region: Region::Surface }).unwrap();
+            if name == "Shameless Squire" {
+                let unit_id = state.units.last().unwrap().id;
+                apply(&mut state, 0, Action::OrderGenesis { unit_id }).unwrap();
+            }
             assert!(state.unit_index(id).is_some(), "{name}");
             let target = unit(&state, id);
             assert_eq!((target.ward, target.tapped, target.sq), (false, false, 8), "{name} ward={ward}");

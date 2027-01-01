@@ -870,7 +870,8 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
     {
         return Err(ActionError::InvalidChoice("no successful site attack choice pending"));
     }
-    if matches!(action, Action::OrderPassiveEntry { .. } | Action::OrderGenesis { .. } | Action::OrderGrantedGenesis { .. }
+    if matches!(action, Action::OrderPassiveEntry { .. } | Action::OrderGenesis { .. }
+        | Action::OrderEntryKeyword { .. } | Action::OrderGrantedGenesis { .. }
         | Action::OrderSummonSite { .. } | Action::OrderSummonAura { .. }) {
         return Err(ActionError::InvalidChoice("no simultaneous entry pending"));
     }

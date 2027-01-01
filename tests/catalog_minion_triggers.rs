@@ -223,6 +223,7 @@ fn archangel_gabriel_gives_another_allied_minion_a_private_spell() {
     state.players[0].spellbook.push(card("Lava Elemental"));
     let hand_before = state.players[0].hand.len();
     let gabriel = cast_minion(&mut state, 0, "Archangel Gabriel", 6);
+    act(&mut state, 0, Action::OrderEntryKeyword { unit_id: gabriel });
     let offers = actions(&state, 0);
     assert!(offers.contains(&choose(Some(ally))) && offers.contains(&choose(Some(other))));
     assert!(!offers.contains(&choose(Some(enemy))) && !offers.contains(&choose(Some(gabriel))));
@@ -235,17 +236,92 @@ fn archangel_gabriel_gives_another_allied_minion_a_private_spell() {
 }
 
 #[test]
+fn printed_entry_keywords_compete_with_genesis() {
+    for name in [
+        "Archangel Gabriel", "Archangel Michael", "Archangel Raphael", "Archangel Samael",
+        "Kingswood Poachers", "Morgana le Fay", "Shameless Squire", "Sir Yvain",
+    ] {
+        let mut state = realm();
+        put(&mut state, "Frog", 1, 7, Region::Surface);
+        put(&mut state, "Frog", 0, 8, Region::Surface);
+        let unit_id = cast_minion(&mut state, 0, name, 6);
+        let entrant = unit(&state, unit_id);
+        assert!(!entrant.ward && !entrant.stealth && state.artifacts.is_empty(), "{name}");
+        let offers = actions(&state, 0);
+        assert!(offers.contains(&Action::OrderGenesis { unit_id }), "{name}");
+        assert!(offers.contains(&Action::OrderEntryKeyword { unit_id }), "{name}");
+        assert_eq!(offers.len(), 2, "{name}");
+        assert!(actions(&state, 1).is_empty());
+        act(&mut state, 0, Action::OrderEntryKeyword { unit_id });
+        let entrant = unit(&state, unit_id);
+        match name {
+            "Kingswood Poachers" | "Morgana le Fay" => assert!(entrant.stealth),
+            "Shameless Squire" | "Sir Yvain" => {
+                assert_eq!(state.artifacts.len(), 1);
+                assert_eq!(state.artifacts[0].carried_by, Some(unit_id));
+            }
+            _ => assert!(entrant.ward),
+        }
+    }
+}
+
+#[test]
 fn archangel_michael_finishes_genesis_after_a_bridge_choice() {
     let mut state = realm();
     state.sites[7] = Some(Site::played(card("Troll Bridge"), 1, 7));
     state.players[0].hand = vec![card("Wild Boars")];
     let michael = cast_minion(&mut state, 0, "Archangel Michael", 6);
+    act(&mut state, 0, Action::OrderEntryKeyword { unit_id: michael });
     act(&mut state, 0, Action::ChooseUnitStep { unit_id: michael, dest: surface(7) });
     act(&mut state, 0, Action::ChooseHandCard { choice: HandChoice::DeclineDiscard });
     assert_eq!(unit(&state, michael).sq, 7);
     assert!(!unit(&state, michael).ward, "the bridge consumed Michael's Ward");
     assert_eq!(unit(&state, michael).damage, 0);
     assert!(actions(&state, 0).contains(&Action::EndTurn));
+}
+
+#[test]
+fn michael_can_take_the_bridge_strike_before_gaining_ward() {
+    let mut state = realm();
+    state.sites[7] = Some(Site::played(card("Troll Bridge"), 1, 7));
+    state.players[0].hand = vec![card("Wild Boars")];
+    let unit_id = cast_minion(&mut state, 0, "Archangel Michael", 6);
+    act(&mut state, 0, Action::OrderGenesis { unit_id });
+    act(&mut state, 0, Action::ChooseUnitStep { unit_id, dest: surface(7) });
+    assert!(!unit(&state, unit_id).ward);
+    act(&mut state, 0, Action::ChooseHandCard { choice: HandChoice::DeclineDiscard });
+    assert_eq!(unit(&state, unit_id).damage, 3);
+    assert!(unit(&state, unit_id).ward);
+    assert!(!state.has_pending_response());
+}
+
+#[test]
+fn michael_can_step_out_of_range_of_the_pale_worm_before_gaining_ward() {
+    for genesis_first in [false, true] {
+        let mut state = realm();
+        put(&mut state, "Order of the Pale Worm", 1, 5, Region::Surface);
+        let unit_id = cast_minion(&mut state, 0, "Archangel Michael", 6);
+        assert!(!unit(&state, unit_id).ward);
+        let first = if genesis_first {
+            Action::OrderGenesis { unit_id }
+        } else {
+            Action::OrderEntryKeyword { unit_id }
+        };
+        act(&mut state, 0, first);
+        act(&mut state, 0, Action::ChooseUnitStep { unit_id, dest: surface(7) });
+        assert_eq!(unit(&state, unit_id).ward, genesis_first);
+    }
+}
+
+#[test]
+fn michael_keeps_a_declared_ward_trigger_when_his_step_silences_him() {
+    let mut state = realm();
+    put(&mut state, "Sisters of Silence", 1, 8, Region::Surface);
+    let unit_id = cast_minion(&mut state, 0, "Archangel Michael", 6);
+    act(&mut state, 0, Action::OrderGenesis { unit_id });
+    act(&mut state, 0, Action::ChooseUnitStep { unit_id, dest: surface(7) });
+    assert!(unit(&state, unit_id).silenced);
+    assert!(unit(&state, unit_id).ward);
 }
 
 #[test]
@@ -257,6 +333,7 @@ fn archangel_michael_steps_then_strikes_every_enemy_at_his_new_location() {
     let left_behind = put(&mut state, "Foot Soldier", 1, 6, Region::Surface);
     let elsewhere = put(&mut state, "Foot Soldier", 1, 11, Region::Surface);
     let michael = cast_minion(&mut state, 0, "Archangel Michael", 6);
+    act(&mut state, 0, Action::OrderEntryKeyword { unit_id: michael });
     let steps: Vec<u8> = actions(&state, 0)
         .into_iter()
         .filter_map(|a| match a {
@@ -283,6 +360,7 @@ fn archangel_michael_with_no_legal_step_still_strikes_where_he_stands() {
     }
     let enemy = put(&mut state, "Gloam Toads", 1, 2, Region::Surface);
     let michael = cast_minion(&mut state, 0, "Archangel Michael", 2);
+    act(&mut state, 0, Action::OrderEntryKeyword { unit_id: michael });
     assert!(!state.has_pending_response(), "no step to declare");
     assert_eq!(unit(&state, michael).sq, 2);
     assert_eq!(unit(&state, enemy).damage, 4);
@@ -295,6 +373,7 @@ fn archangel_raphael_strikes_or_wards_a_nearby_avatar() {
     let enemy_avatar = state.players[1].avatar_unit_id;
     unit_mut(&mut state, enemy_avatar).sq = 7;
     let raphael = cast_minion(&mut state, 0, "Archangel Raphael", 6);
+    act(&mut state, 0, Action::OrderEntryKeyword { unit_id: raphael });
     let strike = |unit_id| Action::ChooseUnitEffect { unit_id, effect: UnitEffect::Strike };
     let grant = |unit_id| Action::ChooseUnitEffect { unit_id, effect: UnitEffect::GrantWard };
     let offers = actions(&state, 0);
@@ -326,12 +405,14 @@ fn archangel_raphael_strikes_or_wards_a_nearby_avatar() {
 #[test]
 fn archangel_raphael_ignores_avatars_that_are_not_nearby() {
     let mut apart = realm();
-    cast_minion(&mut apart, 0, "Archangel Raphael", 17);
+    let unit_id = cast_minion(&mut apart, 0, "Archangel Raphael", 17);
+    act(&mut apart, 0, Action::OrderGenesis { unit_id });
     assert!(!apart.has_pending_response(), "both Avatars are two or more steps away");
 
     let mut close = realm();
     let far = close.players[1].avatar_unit_id;
-    cast_minion(&mut close, 0, "Archangel Raphael", 18);
+    let unit_id = cast_minion(&mut close, 0, "Archangel Raphael", 18);
+    act(&mut close, 0, Action::OrderGenesis { unit_id });
     let offers = actions(&close, 0);
     assert!(offers.iter().any(|a| matches!(a, Action::ChooseUnitEffect { unit_id, .. } if *unit_id == far)));
 }

@@ -66,7 +66,8 @@ resolve first; refresh offers and match `ChoicePurpose::ResolveSpell`
 `ChooseWard`, `ChooseDirection`, `ChooseMovement`).
 
 For simultaneous entries, `OrderPassiveEntry` sets continuous-effect order,
-followed by `OrderGenesis`, `OrderGrantedGenesis`, `OrderSummonSite`,
+followed by `OrderGenesis`, `OrderEntryKeyword` (Ward, Stealth or Lance),
+`OrderGrantedGenesis`, `OrderSummonSite`,
 `OrderSummonAura` or a hunt (`OrderPursuit` / `Pursue`). The non-active
 player orders and resolves their own events first. Movement steps that
 trigger multiple abilities reuse `OrderSummonSite` and `OrderSummonAura`

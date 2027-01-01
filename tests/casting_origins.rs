@@ -144,6 +144,7 @@ fn morgana_draws_to_a_private_zone_that_follows_her_control() {
         .iter()
         .find(|unit| unit.card == card("Morgana le Fay"))
         .unwrap();
+    apply(&mut state, 0, Action::OrderGenesis { unit_id: morgana.id }).unwrap();
     assert!(state.players[0].hand.is_empty());
     let registry = StaticScriptRegistry::build();
     let visible = observe_for_policy(&state, Player::try_from(0).unwrap(), &registry);
@@ -936,6 +937,8 @@ fn a_private_craterize_needs_a_site_to_discard() {
         let cast = Action::CastMinion { hand_idx: 0, sq: 3, region: Region::Surface };
         apply(&mut state, 0, cast).unwrap();
         state.gain_mana(0, 20);
+        let unit_id = state.units.last().unwrap().id;
+        apply(&mut state, 0, Action::OrderGenesis { unit_id }).unwrap();
         if site {
             state.players[0].hand.push(card("Pond"));
         }
@@ -959,6 +962,7 @@ fn morgana_casts_her_hand_only_while_she_is_a_spellcaster() {
     state.players[0].hand.push(card("Morgana le Fay"));
     apply(&mut state, 0, Action::CastMinion { hand_idx: 0, sq: 3, region: Region::Surface }).unwrap();
     let id = state.units.iter().find(|unit| unit.card == card("Morgana le Fay")).unwrap().id;
+    apply(&mut state, 0, Action::OrderGenesis { unit_id: id }).unwrap();
     let private = spell(CastSource::Private(0), id, CastTarget::Artifact(surface(2)));
     let morgana = |state: &mut GameState, change: fn(&mut sorcery_engine::state::Unit)| {
         change(state.units.iter_mut().find(|unit| unit.id == id).unwrap());

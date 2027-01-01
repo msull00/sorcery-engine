@@ -885,7 +885,7 @@ pub(crate) struct Arrival {
     pub(crate) loc: Loc,
 }
 
-pub(crate) use entry_marks::{has as gained_marks, settle as settle_marks};
+pub(crate) use entry_marks::{HeldMarks, has as gained_marks, ordered as entry_marks_for, settle as settle_marks};
 
 impl Arrival {
     fn finish<const TRACE: bool, R: ScriptRegistry>(
@@ -1187,8 +1187,19 @@ impl EntryBatch {
             let (orders, grouped) = crate::resolution::arrival_order::capture(state, &self.pending, registry);
             self.grouped = std::num::NonZeroU32::new(grouped);
             if let Some(orders) = orders {
-                if !orders[usize::from(1 - state.active_player)].remaining().is_empty() {
-                    self.held_marks = self.pending.iter().filter_map(|&id| entry_marks::hold(state, id)).collect();
+                let opposing = !orders[usize::from(1 - state.active_player)].remaining().is_empty();
+                for &id in &self.pending {
+                    let Some(index) = state.unit_index(id) else { continue };
+                    let unit = &state.units[index];
+                    let Some(held) = entry_marks::marks(state, unit) else { continue };
+                    let order = &orders[usize::from(unit.controller)];
+                    if !order.remaining().iter().any(|trigger| {
+                        matches!(trigger, crate::resolution::arrival_order::Trigger::EntryKeyword(m) if m.unit == id)
+                    }) {
+                        if !opposing || unit.controller != state.active_player { continue; }
+                        self.held_marks.push(held);
+                    }
+                    entry_marks::hold(state, held);
                 }
                 self.site_order = Some(Box::new(orders));
                 let entrants = std::mem::take(&mut self.pending);
@@ -1245,7 +1256,7 @@ impl EntryBatch {
                 }
                 let mut trigger = orders[usize::from(1 - active)].next_declared();
                 if trigger.is_none() {
-                    // Of their own triggers, a player gives the marks first.
+                    // Entrants without their own Genesis still wait for opposing triggers.
                     for held in std::mem::take(&mut self.held_marks) {
                         held.grant(state);
                     }

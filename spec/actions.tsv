@@ -99,6 +99,7 @@ ChooseEntity	selection	{ entity_id: Option<u16> }
 ChooseArtifact	selection	{ artifact_id: Option<u16> }
 OrderPassiveEntry	magic	{ unit_id: u16 }
 OrderGenesis	magic	{ unit_id: u16 }
+OrderEntryKeyword	summon	{ unit_id: u16 }
 OrderGrantedGenesis	summon	{ unit_id: u16, card: CardId, deathrite: bool }
 OrderSummonSite	resolution/arrival_order	{ unit_id: u16, sq: u8, granted: bool }
 OrderSummonAura	resolution/arrival_order	{ unit_id: u16, aura_id: u16 }

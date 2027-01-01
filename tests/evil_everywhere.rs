@@ -53,6 +53,10 @@ fn archangel_samael_counts_the_evil_that_corruptor_and_the_saint_leave() {
         state.players[0].hand.push(card("Archangel Samael"));
         act(&mut state, Action::CastMinion { hand_idx: 0, sq: 7, region: Region::Surface });
         let own = i16::from(avatar == "Corruptor" && !saint);
+        let unit_id = state.units.last().unwrap().id;
+        if offered(&state, Action::OrderGenesis { unit_id }) {
+            act(&mut state, Action::OrderGenesis { unit_id });
+        }
         assert_eq!(before - state.avatar_of(0).unwrap().life, lost + own, "{avatar} {saint}");
     }
 }

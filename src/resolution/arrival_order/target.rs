@@ -301,7 +301,15 @@ impl Trigger {
                 };
                 let rule = Genesis::for_unit(&unit)?;
                 let force = !matches!(rule, Genesis::Prompted | Genesis::Hide { .. });
-                (binding, rule.choices(state, &unit), force)
+                let mut offers = rule.choices(state, &unit);
+                // The Squire now declares here, outside its usual MinionEntry prompt.
+                // Apply target precedence at declaration only, before either trigger runs.
+                if matches!(rule, Genesis::Entry(minion_entry::Step::TapAndDrop)) && offers.len() > 1 {
+                    let mut targets = offers.into_vec();
+                    crate::resolution::target_priority::filter_targets(state, &mut targets);
+                    offers = targets.into();
+                }
+                (binding, offers, force)
             }
             Self::Site {
                 source,

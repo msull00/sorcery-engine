@@ -582,7 +582,9 @@ fn kingswood_poachers_banish_up_to_three_beasts_from_a_chosen_spellbook() {
         card("Raal Dromedary"),
     ]
     .into();
-    cast_minion(&mut state, 0, "Kingswood Poachers", 7);
+    let unit_id = cast_minion(&mut state, 0, "Kingswood Poachers", 7);
+    apply(&mut state, 0, Action::OrderGenesis { unit_id }).unwrap();
+    assert!(!unit(&state, unit_id).stealth);
     let pick = |owner: u8| Action::ChoosePlayer { player: owner };
     assert!(actions(&state, 0).contains(&pick(0)) && actions(&state, 0).contains(&pick(1)));
     apply(&mut state, 0, pick(1)).unwrap();
@@ -599,6 +601,7 @@ fn kingswood_poachers_banish_up_to_three_beasts_from_a_chosen_spellbook() {
     assert!(actions(&state, 0).contains(&STOP), "up to three");
     apply(&mut state, 0, book("Ominous Owl")).unwrap();
     apply(&mut state, 0, STOP).unwrap();
+    assert!(unit(&state, unit_id).stealth);
     assert!(!state.has_pending_response());
     let banished = &state.players[1].banished;
     assert!(banished.contains(&card("Namira Cheetah")) && banished.contains(&card("Ominous Owl")));
@@ -607,7 +610,9 @@ fn kingswood_poachers_banish_up_to_three_beasts_from_a_chosen_spellbook() {
     // At most three, even with more Beasts available.
     let mut state = realm();
     state.players[0].spellbook = vec![card("Sand Worm"); 5].into();
-    cast_minion(&mut state, 0, "Kingswood Poachers", 7);
+    let unit_id = cast_minion(&mut state, 0, "Kingswood Poachers", 7);
+    apply(&mut state, 0, Action::OrderGenesis { unit_id }).unwrap();
+    assert!(!unit(&state, unit_id).stealth);
     apply(&mut state, 0, pick(0)).unwrap();
     for _ in 0..3 {
         assert_eq!(actions(&state, 0), [book("Sand Worm"), STOP]);

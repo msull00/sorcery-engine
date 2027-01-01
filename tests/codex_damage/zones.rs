@@ -61,6 +61,7 @@ fn dreadwing_cannot_discard_from_morganas_private_hand() {
     for ordinary in [None, Some("Valley"), Some("Bosk Troll")] {
         let mut state = morgana_state();
         let morgana = cast_minion(&mut state, "Morgana le Fay", 3);
+        act(&mut state, 0, Action::OrderEntryKeyword { unit_id: morgana });
         if let Some(name) = ordinary {
             state.players[0].hand.push(card(name));
         }
@@ -95,6 +96,7 @@ fn each_private_draw_for_morgana_triggers_the_players_chains() {
         None,
     );
     let morgana = cast_minion(&mut state, "Morgana le Fay", 3);
+    act(&mut state, 0, Action::OrderEntryKeyword { unit_id: morgana });
     assert_eq!(
         state.private_spell_at(morgana, 2, 0),
         Some(card("Bosk Troll"))
@@ -428,6 +430,7 @@ fn only_morgana_can_cast_a_spell_from_her_hand() {
     use sorcery_engine::engine::{CastSource, CastTarget};
     let mut state = morgana_state();
     let morgana = cast_minion(&mut state, "Morgana le Fay", 3);
+    act(&mut state, 0, Action::OrderEntryKeyword { unit_id: morgana });
     let wizard = minion(&mut state, "Apprentice Wizard", 0, 3);
     let victim = minion(&mut state, "Bosk Troll", 1, 7);
     state.players[0].hand.push(card("Zap!"));
