@@ -416,7 +416,17 @@ pub(crate) fn run<const TRACE: bool, R: ScriptRegistry>(
         _ => {}
     }
 
-    begin_immediate::<TRACE>(state, &ctx, owner, copied, trace);
+    // The Crematory can leave in the destruction it replaces. Check the spell separately.
+    let defer_spell = matches!(
+        rule,
+        MagicRule::DestroyEverything | MagicRule::DestroyUniqueOrElite
+    ) && crate::catalog::site_triggers::banish_instead_of_cemetery(state);
+    if defer_spell {
+        ctx.begin_cast::<TRACE>(state, trace);
+        record_magic_credit(state, &ctx);
+    } else {
+        begin_immediate::<TRACE>(state, &ctx, owner, copied, trace);
+    }
     match rule {
         MagicRule::WardAlliesAtTargetSite => {
             if let Some(sq) = ctx.target_sq {
@@ -685,7 +695,12 @@ pub(crate) fn run<const TRACE: bool, R: ScriptRegistry>(
         | MagicRule::DrawPerUniqueAlly
         | MagicRule::DrawPerAlliedMinionRarity => unreachable!(),
     }
-    finish_immediate::<TRACE, R>(state, registry, trace)
+    let handled = finish_immediate::<TRACE, R>(state, registry, trace);
+    if defer_spell {
+        // A dying minion can still affect the surviving sites' Fire until it leaves.
+        crate::unit_magic::FinalZone::resolved(ctx.source_card, owner, copied).after_deaths(state);
+    }
+    handled
 }
 
 pub(crate) fn damage_hits(state: &GameState, ctx: &EffectCtx, area: DamageArea, amount: i16) -> AreaHits {

@@ -2506,5 +2506,67 @@
         "codex_damage::life::kairos_returns_cards_without_rewinding_the_players_life_totals"
       ]
     ]
+  },
+  "crematory_after_destruction": {
+    "source": "https://sorcerytcg.com/codex/30561063-e0e1-41f7-9ab2-903475629dde?sub=15e7982a07ba",
+    "section": "Magic Characteristics, opening paragraph. RB26.10 p. 19, Casting Magics, second sentence. Codex, Simultaneous Effects, paragraph 2, Replacement Effect, paragraph 1, and Die, paragraph 2. Kor Crematory (Gothic) https://sorcerytcg.com/cards/kor_crematory, Armageddon (Gothic) https://sorcerytcg.com/cards/armageddon, Peasant Revolt (Arthurian Legends) https://sorcerytcg.com/cards/peasant_revolt, Pillar of Zeiros (Beta) https://sorcerytcg.com/cards/pillar_of_zeiros, Granary Rats (Gothic) https://sorcerytcg.com/cards/granary_rats and Arid Desert (Beta) https://sorcerytcg.com/cards/arid_desert. No direct FAQ. See the Scorched Earth FAQ on simultaneous destruction with Gilded Aegis (https://sorcerytcg.com/cards/scorched_earth).",
+    "reviewed": "2026-12-31",
+    "decision": "At 4 Fire, Kor Crematory banishes itself and cards destroyed with it. Peasant Revolt and Armageddon move after resolving. Each goes to its owner's cemetery unless an active Crematory still replaces that move. Check Fire after destroyed minions leave. When Granary Rats leave a warded Arid Desert, it provides Fire again. A surviving Crematory banishes Armageddon at 4 Fire but not at 3.",
+    "examples": [
+      [
+        "Armageddon",
+        "Cast",
+        0,
+        "catalog_site_triggers::kor_crematory_banishes_itself_and_what_is_destroyed_with_it"
+      ],
+      [
+        "Peasant Revolt",
+        "Cast",
+        0,
+        "catalog_site_triggers::peasant_revolt_reaches_the_cemetery_after_kor_crematory_banishes_both_sites"
+      ],
+      [
+        "Peasant Revolt",
+        "Cast",
+        0,
+        "catalog_site_triggers::warded_kor_crematory_still_banishes_peasant_revolt"
+      ],
+      [
+        "Kor Crematory",
+        "Static",
+        0,
+        "catalog_site_triggers::kor_crematory_banishes_itself_and_what_is_destroyed_with_it"
+      ],
+      [
+        "Kor Crematory",
+        "Static",
+        0,
+        "catalog_site_triggers::peasant_revolt_reaches_the_cemetery_after_kor_crematory_banishes_both_sites"
+      ],
+      [
+        "Kor Crematory",
+        "Static",
+        0,
+        "catalog_site_triggers::warded_kor_crematory_still_banishes_peasant_revolt"
+      ],
+      [
+        "Armageddon",
+        "Cast",
+        0,
+        "catalog_site_triggers::armageddon_checks_fire_after_granary_rats_leave_a_warded_site"
+      ],
+      [
+        "Granary Rats",
+        "Static",
+        0,
+        "catalog_site_triggers::armageddon_checks_fire_after_granary_rats_leave_a_warded_site"
+      ],
+      [
+        "Kor Crematory",
+        "Static",
+        0,
+        "catalog_site_triggers::armageddon_checks_fire_after_granary_rats_leave_a_warded_site"
+      ]
+    ]
   }
 }

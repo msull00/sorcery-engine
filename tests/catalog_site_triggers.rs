@@ -1356,6 +1356,90 @@ fn cast_at(state: &mut GameState, name: &str, target_sq: Option<u8>) {
     act(state, &StaticScriptRegistry::build(), 0, action);
 }
 
+fn revolt_realm(crematory: u8) -> GameState {
+    let mut state = crematory_at(crematory);
+    for sq in 1..=3 {
+        state.sites[sq] = Some(Site::played(card("Arid Desert"), 0, sq as u8));
+    }
+    state
+}
+
+#[test]
+fn warded_kor_crematory_still_banishes_peasant_revolt() {
+    let mut state = revolt_realm(12);
+    state.sites[12].as_mut().unwrap().ward = true;
+
+    cast_at(&mut state, "Peasant Revolt", None);
+
+    let site = state.sites[12].unwrap();
+    assert!(!site.ward && !site.is_rubble);
+    assert!(state.players[0].cemetery.is_empty());
+    assert_eq!(state.players[0].banished, [card("Peasant Revolt")]);
+}
+
+#[test]
+fn peasant_revolt_reaches_the_cemetery_after_kor_crematory_banishes_both_sites() {
+    for (crematory, pillar) in [(11, 12), (12, 11)] {
+        let mut state = revolt_realm(crematory);
+        state.sites[usize::from(pillar)] = Some(Site::played(card("Pillar of Zeiros"), 1, pillar));
+
+        cast_at(&mut state, "Peasant Revolt", None);
+
+        for sq in [crematory, pillar] {
+            assert!(state.sites[usize::from(sq)].unwrap().is_rubble);
+        }
+        assert!(state.players[1].cemetery.is_empty());
+        for name in ["Kor Crematory", "Pillar of Zeiros"] {
+            assert!(state.players[1].banished.contains(&card(name)), "{name}");
+        }
+        assert_eq!(
+            state.players[0].cemetery.as_slice(),
+            [card("Peasant Revolt")]
+        );
+        assert!(state.players[0].banished.is_empty());
+    }
+}
+
+fn cast_armageddon(state: &mut GameState) {
+    for (sq, name) in [
+        "Arid Desert",
+        "Remote Desert",
+        "Pond",
+        "Spring River",
+        "Cloud City",
+        "Dark Tower",
+    ]
+    .iter()
+    .enumerate()
+    {
+        state.sites[sq + 4] = Some(Site::played(card(name), 0, sq as u8 + 4));
+    }
+    cast_at(state, "Armageddon", None);
+}
+
+#[test]
+fn armageddon_checks_fire_after_granary_rats_leave_a_warded_site() {
+    for saved in [2, 3] {
+        let mut state = crematory_at(12);
+        state.sites[18] = Some(Site::played(card("Arid Desert"), 1, 18));
+        state.sites[12].as_mut().unwrap().ward = true;
+        for sq in 15..15 + saved {
+            state.sites[sq].as_mut().unwrap().ward = true;
+        }
+        summon_token_at(&mut state, "Granary Rats", 1, 15, Region::Surface).unwrap();
+        assert_eq!(state.thresholds_of(1).fire, 4);
+        cast_armageddon(&mut state);
+
+        assert_eq!(state.thresholds_of(1).fire, saved as u8 + 1);
+        for name in ["Granary Rats", "Arid Desert"] {
+            assert!(state.players[1].banished.contains(&card(name)), "{name}");
+        }
+        let spell = card("Armageddon");
+        assert_eq!(state.players[0].banished.contains(&spell), saved == 3);
+        assert_eq!(state.players[0].cemetery.contains(&spell), saved == 2);
+    }
+}
+
 /// Everything destroyed by 1 effect goes together, so the Crematory still replaces it all.
 #[test]
 fn kor_crematory_banishes_itself_and_what_is_destroyed_with_it() {
@@ -1363,14 +1447,11 @@ fn kor_crematory_banishes_itself_and_what_is_destroyed_with_it() {
     summon_token_at(&mut state, "Field Laborers", 1, 12, Region::Surface).unwrap();
     summon_token_at(&mut state, "Bosk Troll", 0, 3, Region::Surface).unwrap();
     sorcery_engine::effects::conjure_artifact_for(&mut state, "Toolbox", 1, 13, Region::Surface, None);
-    for (sq, name) in ["Arid Desert", "Remote Desert", "Pond", "Spring River", "Cloud City", "Dark Tower"].iter().enumerate() {
-        state.sites[sq + 4] = Some(Site::played(card(name), 0, sq as u8 + 4));
-    }
-    cast_at(&mut state, "Armageddon", None);
+    cast_armageddon(&mut state);
     assert!(state.sites[12].unwrap().is_rubble);
-    for player in &state.players {
-        assert!(player.cemetery.is_empty(), "{:?}", player.cemetery);
-    }
+    assert_eq!(state.players[0].cemetery.as_slice(), [card("Armageddon")]);
+    assert!(!state.players[0].banished.contains(&card("Armageddon")));
+    assert!(state.players[1].cemetery.is_empty());
     for name in ["Kor Crematory", "Field Laborers", "Arid Desert", "Valley"] {
         assert!(state.players[1].banished.contains(&card(name)), "{name}");
     }
