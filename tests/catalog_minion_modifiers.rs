@@ -476,6 +476,139 @@ fn saracen_raiders_scout_and_weathered_trunks_cast_locations() {
     assert!(!legal.contains(&Action::CastMinion { hand_idx: 0, sq: 5, region: Region::Surface }));
 }
 
+fn special_site_cast(sq: u8, region: Region) -> Action {
+    Action::CastMinion {
+        hand_idx: 0,
+        sq,
+        region,
+    }
+}
+
+fn special_site_realm(name: &str) -> GameState {
+    let mut state = realm();
+    state.sites.fill(None);
+    state.sites[0] = Some(Site::played(card("Avalon"), 0, 0));
+    state.sites[6] = Some(Site::played(card("Valley"), 0, 6));
+    state.sites[19] = Some(Site::played(card("Valley"), 1, 19));
+    state.players[0].hand = vec![card(name)];
+    state
+}
+
+#[test]
+fn special_sites_trunks_needs_an_enemy_on_allied_land_to_burrow() {
+    let mut state = special_site_realm("Weathered Trunks");
+    state.sites[6] = Some(Site::played(card("Kingdom of Agartha"), 0, 6));
+    let enemy = state.players[1].avatar_unit_id;
+    unit_mut(&mut state, enemy).sq = 6;
+    set_mana(&mut state, 0, 4);
+    let surface = special_site_cast(6, Region::Surface);
+    let below = special_site_cast(6, Region::Underground);
+    let actions = state.actions(Player::P0);
+    assert!(actions.contains(&surface));
+    assert!(!actions.contains(&below));
+
+    state.sites[7] = Some(Site::played(card("Valley"), 0, 7));
+    unit_mut(&mut state, enemy).sq = 19;
+    let actions = state.actions(Player::P0);
+    for sq in [6, 19] {
+        for region in [Region::Surface, Region::Underground] {
+            assert!(!actions.contains(&special_site_cast(sq, region)));
+        }
+    }
+
+    unit_mut(&mut state, enemy).sq = 6;
+    let actions = state.actions(Player::P0);
+    assert!(actions.contains(&surface));
+    assert!(actions.contains(&below));
+    apply(&mut state, 0, below).unwrap();
+    assert!(
+        state
+            .units
+            .iter()
+            .any(|u| u.card == card("Weathered Trunks")
+                && u.sq == 6
+                && u.region == Region::Underground)
+    );
+}
+
+fn check_any_site(name: &str) {
+    let mut state = special_site_realm(name);
+    set_mana(&mut state, 0, 5);
+    let below = special_site_cast(19, Region::Underground);
+    let actions = state.actions(Player::P0);
+    assert!(actions.contains(&special_site_cast(19, Region::Surface)));
+    assert!(!actions.contains(&below));
+    state.sites[7] = Some(Site::played(card("Kingdom of Agartha"), 0, 7));
+    let actions = state.actions(Player::P0);
+    assert!(!actions.contains(&special_site_cast(0, Region::Underground)));
+    assert!(!actions.contains(&special_site_cast(0, Region::Underwater)));
+    assert!(actions.contains(&below));
+    apply(&mut state, 0, below).unwrap();
+    assert!(
+        state
+            .units
+            .iter()
+            .any(|u| u.card == card(name) && u.sq == 19 && u.region == Region::Underground)
+    );
+}
+
+#[test]
+fn special_sites_fey_changeling_can_burrow_under_enemy_land() {
+    check_any_site("Fey Changeling");
+}
+
+#[test]
+fn special_sites_roaming_monster_can_burrow_under_enemy_land() {
+    check_any_site("Roaming Monster");
+}
+
+#[test]
+fn special_sites_keep_hellmouth_burrowing_local_to_nearby_evil_minions() {
+    let mut state = special_site_realm("Fey Changeling");
+    state.sites[18] = Some(Site::played(card("Hellmouth"), 0, 18));
+    set_mana(&mut state, 0, 5);
+    let below = special_site_cast(19, Region::Underground);
+    assert!(!state.actions(Player::P0).contains(&below));
+    state.players[0].hand = vec![card("Roaming Monster")];
+    let actions = state.actions(Player::P0);
+    assert!(!actions.contains(&special_site_cast(6, Region::Underground)));
+    let mut flooded = state.clone();
+    flooded.sites[18].as_mut().unwrap().flooded_at = Some(1);
+    assert!(!flooded.actions(Player::P0).contains(&below));
+    assert!(actions.contains(&below));
+    apply(&mut state, 0, below).unwrap();
+}
+
+#[test]
+fn special_sites_harbinger_marks_do_not_make_enemy_land_allied_underground() {
+    use sorcery_engine::engine::{CastSource, CastTarget, MinionCost};
+    use sorcery_engine::grid::Loc;
+
+    let mut state = special_site_realm("Weathered Trunks");
+    state.sites[7] = Some(Site::played(card("Kingdom of Agartha"), 0, 7));
+    let caster_id = state.players[0].avatar_unit_id;
+    unit_mut(&mut state, caster_id).card = card("Harbinger");
+    state.harbinger_squares[0] = bit(6) | bit(7) | bit(19);
+    set_mana(&mut state, 0, 3);
+    let marked = |sq| Action::CastSpell {
+        source: CastSource::Hand(0),
+        caster_id,
+        target: CastTarget::Minion {
+            dest: Loc {
+                sq,
+                region: Region::Underground,
+            },
+            cost: MinionCost::MARKED,
+        },
+    };
+    assert!(!state.actions(Player::P0).contains(&marked(19)));
+    let enemy = state.players[1].avatar_unit_id;
+    unit_mut(&mut state, enemy).sq = 6;
+    assert!(state.actions(Player::P0).contains(&marked(6)));
+    apply(&mut state, 0, marked(6)).unwrap();
+    assert_eq!(state.available_mana(0), 0);
+}
+
 #[test]
 fn white_knight_costs_2_less_when_behind_in_life() {
     let cast = Action::CastMinion { hand_idx: 0, sq: 6, region: Region::Surface };

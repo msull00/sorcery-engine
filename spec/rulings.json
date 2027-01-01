@@ -2506,5 +2506,67 @@
         "codex_damage::life::kairos_returns_cards_without_rewinding_the_players_life_totals"
       ]
     ]
+  },
+  "burrowing_at_special_sites": {
+    "source": "https://sorcerytcg.com/codex/43a73161-4f77-46b1-a23a-f916223a748c?sub=98ab218df961",
+    "section": "Casting Minions, paragraphs 1-3. See Burrowing, Must Be Cast and Ally, and the card rulings in authorities.md.",
+    "reviewed": "2027-01-01",
+    "decision": "At declaration, Burrowing permits an underground cast at a qualifying land site. Weathered Trunks needs an enemy on a site you control, even with a Harbinger mark. Fey Changeling and Roaming Monster may use either player's land. Kingdom of Agartha grants Burrowing at 3 Earth. Hellmouth can grant it to Roaming Monster for a nearby underground cast only while Hellmouth is land.",
+    "examples": [
+      [
+        "Weathered Trunks",
+        "Static",
+        0,
+        "catalog_minion_modifiers::special_sites_trunks_needs_an_enemy_on_allied_land_to_burrow"
+      ],
+      [
+        "Weathered Trunks",
+        "Static",
+        0,
+        "catalog_minion_modifiers::special_sites_harbinger_marks_do_not_make_enemy_land_allied_underground"
+      ],
+      [
+        "Fey Changeling",
+        "Static",
+        0,
+        "catalog_minion_modifiers::special_sites_fey_changeling_can_burrow_under_enemy_land"
+      ],
+      [
+        "Fey Changeling",
+        "Static",
+        0,
+        "catalog_minion_modifiers::special_sites_keep_hellmouth_burrowing_local_to_nearby_evil_minions"
+      ],
+      [
+        "Roaming Monster",
+        "Static",
+        0,
+        "catalog_minion_modifiers::special_sites_roaming_monster_can_burrow_under_enemy_land"
+      ],
+      [
+        "Roaming Monster",
+        "Static",
+        0,
+        "catalog_minion_modifiers::special_sites_keep_hellmouth_burrowing_local_to_nearby_evil_minions"
+      ],
+      [
+        "Kingdom of Agartha",
+        "Static",
+        0,
+        "catalog_minion_modifiers::special_sites_trunks_needs_an_enemy_on_allied_land_to_burrow"
+      ],
+      [
+        "Hellmouth",
+        "Static",
+        0,
+        "catalog_minion_modifiers::special_sites_keep_hellmouth_burrowing_local_to_nearby_evil_minions"
+      ],
+      [
+        "Harbinger",
+        "Static",
+        0,
+        "catalog_minion_modifiers::special_sites_harbinger_marks_do_not_make_enemy_land_allied_underground"
+      ]
+    ]
   }
 }
