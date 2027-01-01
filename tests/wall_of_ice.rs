@@ -280,3 +280,135 @@ fn windblast_declares_pseudopods_before_pushing_the_group_together() {
     assert_eq!(squares(&state, soldier), bit(2));
     assert!(!state.has_pending_response());
 }
+
+fn wall_during_blink(sq: u8, direction: CardinalDirection) -> (GameState, u16) {
+    let registry = StaticScriptRegistry::build();
+    let mut state = realm(&["Wall of Ice", "Blink"]);
+    let caster_id = state.players[0].avatar_unit_id;
+    let caster = state.unit_index(caster_id).unwrap();
+    state.units[caster].card = card("Enchantress");
+    state.players[0].spellbook.push(card("Blink"));
+    commit(&mut state, wall(sq, direction), &registry);
+    // The wall was already in play when this turn began.
+    state.auras[0].entered_turn = 1;
+    let id = state.auras[0].id;
+    commit(
+        &mut state,
+        Action::CastMagic {
+            hand_idx: 0,
+            caster_id,
+            target_sq: None,
+            target_unit: None,
+        },
+        &registry,
+    );
+    commit(
+        &mut state,
+        Action::AnimateAura { aura_id: Some(id) },
+        &registry,
+    );
+    (state, id)
+}
+
+fn animated_wall(sq: u8, direction: CardinalDirection) -> (GameState, u16) {
+    let registry = StaticScriptRegistry::build();
+    let (mut state, id) = wall_during_blink(sq, direction);
+    let caster_id = state.players[0].avatar_unit_id;
+    commit(
+        &mut state,
+        Action::Teleport {
+            unit_id: caster_id,
+            dest: Loc {
+                sq: 1,
+                region: Region::Surface,
+            },
+        },
+        &registry,
+    );
+    commit(
+        &mut state,
+        Action::DrawChoice {
+            deck: sorcery_engine::engine::DeckChoice::Spellbook,
+        },
+        &registry,
+    );
+    (state, id)
+}
+
+#[test]
+fn animated_ice_cannot_step_on_the_ground_in_either_orientation() {
+    let registry = StaticScriptRegistry::build();
+    for (sq, direction, dest) in [(2, East, 7), (2, East, 3), (8, North, 3), (8, North, 7)] {
+        let (state, id) = animated_wall(sq, direction);
+        reject(&state, move_to(id, dest), &registry);
+    }
+}
+
+#[test]
+fn dock_needs_a_legal_step_from_animated_ice() {
+    use sorcery_engine::engine::SiteTarget;
+
+    let registry = StaticScriptRegistry::build();
+    let (mut state, id) = animated_wall(2, East);
+    state.sites[4] = Some(Site::played(card("Innsmouth Dock"), 0, 4));
+    let lure = |unit| Action::ActivateSite {
+        sq: 4,
+        target: SiteTarget::Unit(unit),
+    };
+    let other = summon(&mut state, "Field Laborers", 3);
+    reject(&state, lure(id), &registry);
+    let mut flying = state.clone();
+    let index = flying.unit_index(id).unwrap();
+    flying.units[index].temp_keywords.0 |= sorcery_engine::cards::Keywords::AIRBORNE;
+    commit(&mut flying, lure(id), &registry);
+    assert_eq!(flying.auras[0].sq_mask, bit(3) | bit(4));
+    commit(&mut state, lure(other), &registry);
+    assert_eq!(state.units[state.unit_index(other).unwrap()].sq, 4);
+}
+
+#[test]
+fn animated_ice_can_fly_or_teleport_and_keeps_its_border() {
+    let registry = StaticScriptRegistry::build();
+    for fly in [true, false] {
+        let (mut state, id) = if fly {
+            animated_wall(2, East)
+        } else {
+            wall_during_blink(2, East)
+        };
+        let index = state.unit_index(id).unwrap();
+        if fly {
+            state.units[index].temp_keywords.0 |= sorcery_engine::cards::Keywords::AIRBORNE;
+            commit(&mut state, move_to(id, 7), &registry);
+        } else {
+            commit(
+                &mut state,
+                Action::Teleport {
+                    unit_id: id,
+                    dest: Loc {
+                        sq: 7,
+                        region: Region::Surface,
+                    },
+                },
+                &registry,
+            );
+        }
+        assert_eq!(state.units[index].sq, 7);
+        assert_eq!(state.auras[0].sq_mask, bit(7) | bit(8));
+        assert_eq!(state.auras[0].border, Some(border(7, East)));
+    }
+}
+
+#[test]
+fn silenced_ice_can_step_and_a_giant_can_straddle_stationary_ice() {
+    let registry = StaticScriptRegistry::build();
+    let (mut state, id) = animated_wall(2, East);
+    summon(&mut state, "Sisters of Silence", 3);
+    sorcery_engine::engine::check_state_based(&mut state);
+    assert!(state.units[state.unit_index(id).unwrap()].silenced);
+    commit(&mut state, move_to(id, 7), &registry);
+
+    let mut state = realm(&["Wall of Ice"]);
+    let giant = summon(&mut state, "Mountain Giant", 6);
+    commit(&mut state, wall(6, East), &registry);
+    commit(&mut state, move_to(giant, 7), &registry);
+}

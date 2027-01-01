@@ -1047,6 +1047,14 @@ pub(crate) fn footprint_reachability(
     max_steps: u8,
     power_restricted: bool,
 ) -> [u32; 4] {
+    // Wall of Ice FAQ: the animated wall carries its own border, unlike
+    // a unit straddling a stationary border excluded below.
+    let blocks_own_ground_steps = matches!(
+        unit.card.wall_rule(),
+        Some(crate::generated_rule_permissions::WallRule::BlockGround)
+    ) && !unit.silenced
+        && !unit.is_disabled()
+        && !keywords.has(Keywords::AIRBORNE);
     let start = Loc {
         sq: unit.sq,
         region: unit.region,
@@ -1085,19 +1093,24 @@ pub(crate) fn footprint_reachability(
                             region,
                         };
                         if fits_during_step(&placed, to, terrain.wrap, rules.vertical_wrap)
-                            && translated_parts(&placed, to, terrain)
-                                .all(|(before, after)| {
-                                    reachable_masks_with_rules(
-                                        anchor_terrain,
-                                        before,
-                                        keywords,
-                                        unit.is_avatar,
-                                        1,
-                                        rules,
-                                    )[after.region as usize]
-                                        & bit(after.sq)
-                                        != 0
-                                })
+                            && translated_parts(&placed, to, terrain).all(|(before, after)| {
+                                if blocks_own_ground_steps
+                                    && before.region == Region::Surface
+                                    && after.region == Region::Surface
+                                {
+                                    return false;
+                                }
+                                reachable_masks_with_rules(
+                                    anchor_terrain,
+                                    before,
+                                    keywords,
+                                    unit.is_avatar,
+                                    1,
+                                    rules,
+                                )[after.region as usize]
+                                    & bit(after.sq)
+                                    != 0
+                            })
                         {
                             next[region as usize] |= bit(destination);
                         }

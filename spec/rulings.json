@@ -2506,5 +2506,37 @@
         "codex_damage::life::kairos_returns_cards_without_rewinding_the_players_life_totals"
       ]
     ]
+  },
+  "animated_wall_of_ice": {
+    "source": "https://sorcerytcg.com/cards/wall_of_ice",
+    "section": "Wall of Ice FAQ, animation by Enchantress (ygoDG8fb7HS97qCW69hja1) Printings: Wall of Ice (Alpha, Beta).",
+    "reviewed": "2026-12-31",
+    "decision": "An animated Wall of Ice cannot take a ground step while its ability applies, even when lured. It can fly or teleport and keeps its border between its new squares.",
+    "examples": [
+      [
+        "Wall of Ice",
+        "Static",
+        0,
+        "wall_of_ice::animated_ice_cannot_step_on_the_ground_in_either_orientation"
+      ],
+      [
+        "Wall of Ice",
+        "Static",
+        0,
+        "wall_of_ice::dock_needs_a_legal_step_from_animated_ice"
+      ],
+      [
+        "Wall of Ice",
+        "Static",
+        0,
+        "wall_of_ice::animated_ice_can_fly_or_teleport_and_keeps_its_border"
+      ],
+      [
+        "Wall of Ice",
+        "Static",
+        0,
+        "wall_of_ice::silenced_ice_can_step_and_a_giant_can_straddle_stationary_ice"
+      ]
+    ]
   }
 }
