@@ -2506,5 +2506,25 @@
         "codex_damage::life::kairos_returns_cards_without_rewinding_the_players_life_totals"
       ]
     ]
+  },
+  "avatar_site_interaction": {
+    "source": "https://sorcerytcg.com/codex/c60b2516-48e8-4c55-9bc9-9971d98d829e",
+    "section": "Interact, third bullet. See Special Ability, opening paragraph, and Drop, first condition. RB26.10 p. 20, Playing Sites, and p. 16, Start Phase, final step. Animist (Gothic), first ability, https://sorcerytcg.com/cards/animist. No site exception in its FAQ. See also Gargantula FAQ 09bd5981-658c-493a-a65d-7efaa2e7ea21 on tapping to free a trapped minion.",
+    "reviewed": "2026-12-31",
+    "decision": "An Avatar interacts when it taps to play or draw a site. It cannot use Drop for the rest of that turn. The normal start draw does not activate the ability.",
+    "examples": [
+      [
+        "Animist",
+        "Activated",
+        0,
+        "codex_damage::interaction::avatar_site_ability_blocks_single_and_grouped_drops"
+      ],
+      [
+        "Animist",
+        "Activated",
+        0,
+        "codex_damage::interaction::start_draw_leaves_drop_available_on_the_next_turn"
+      ]
+    ]
   }
 }

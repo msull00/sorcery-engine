@@ -231,3 +231,77 @@ fn ward_cannot_restore_drop_or_stealth_to_the_spellcaster() {
         }
     }
 }
+
+#[test]
+fn avatar_site_ability_blocks_single_and_grouped_drops() {
+    use sorcery_engine::cards::CardType;
+
+    for avatar in sorcery_engine::generated_cards::CARDS
+        .iter()
+        .filter(|c| c.card_type == CardType::Avatar && !matches!(c.name, "Magician" | "Pathfinder"))
+    {
+        let mut state = realm_with_avatar(0, avatar.name);
+        state.sites[1] = None;
+        state.players[0].hand.push(card("Valley"));
+        let unit_id = state.players[0].avatar_unit_id;
+        let play = Action::AvatarPlaySite { hand_idx: 0, sq: 1 };
+        for count in 1..=2 {
+            give_artifact(&mut state, unit_id);
+            let drops: Vec<_> = choices(&state, 0)
+                .into_iter()
+                .filter(|a| matches!(a, Action::Drop { .. } | Action::DropArtifacts { .. }))
+                .collect();
+            assert_eq!(
+                drops.len(),
+                if count == 1 { 1 } else { 3 },
+                "{}",
+                avatar.name
+            );
+            for action in [play, Action::AvatarDrawSite] {
+                let mut next = state.clone();
+                act(&mut next, 0, action);
+                let offers = choices(&next, 0);
+                for &drop in &drops {
+                    assert!(
+                        !offers.contains(&drop),
+                        "{} offered {drop:?} after {action:?}",
+                        avatar.name
+                    );
+                    assert!(
+                        apply_action_with::<false, _>(&mut next, 0, drop, &*CARDS, &mut vec![])
+                            .is_err(),
+                        "{} accepted {drop:?} after {action:?}",
+                        avatar.name
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn start_draw_leaves_drop_available_on_the_next_turn() {
+    use sorcery_engine::engine::DeckChoice;
+
+    let mut state = realm_with_avatar(0, "Animist");
+    let id = state.players[0].avatar_unit_id;
+    let drop = give_artifact(&mut state, id);
+    let mut empty = state.clone();
+    empty.players[0].atlas.clear();
+    assert!(
+        apply_action_with::<false, _>(&mut empty, 0, Action::AvatarDrawSite, &*CARDS, &mut vec![])
+            .is_err()
+    );
+    act(&mut empty, 0, drop);
+
+    act(&mut state, 0, Action::AvatarDrawSite);
+    assert!(!choices(&state, 0).contains(&drop));
+    let draw = Action::DrawChoice {
+        deck: DeckChoice::Atlas,
+    };
+    for player in [0, 1] {
+        act(&mut state, player, Action::EndTurn);
+        act(&mut state, 1 - player, draw);
+    }
+    act(&mut state, 0, drop);
+}

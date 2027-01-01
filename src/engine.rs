@@ -1077,6 +1077,7 @@ pub(crate) fn apply_action_inner<const TRACE: bool, R: ScriptRegistry>(
             }
             let avatar = state.units[idx];
             state.units[idx].tapped = true;
+            state.units[idx].interact();
             site_play::druid_follow_up(state, &avatar, player);
             crate::resolution::draw::cards::<TRACE>(state, player, DeckChoice::Atlas, 1, trace);
             site_play::finish_site_play::<TRACE, R>(state, registry, trace);
