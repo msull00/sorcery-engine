@@ -347,8 +347,10 @@ fn banishment_search_hides_order_multiplicity_and_copy_metadata() {
             pile[299] = worm;
         }
         game.state.players[1].spellbook = pile.into();
+        let unit_id = game.state.next_id;
         for action in [
             Action::CastMinion { hand_idx: 0, sq: 7, region: Region::Surface },
+            Action::OrderEntryKeyword { unit_id },
             Action::ChoosePlayer { player: 1 },
         ] {
             let decision = game.decision(p).unwrap();

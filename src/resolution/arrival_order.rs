@@ -17,6 +17,7 @@ use target::Binding;
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) enum Trigger {
     Hunt(pursuit::Trigger),
+    EntryKeyword(crate::summon::HeldMarks),
     Genesis {
         unit_id: u16, card: CardId,
         #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
@@ -51,6 +52,7 @@ impl Trigger {
     pub(crate) fn action(self, purpose: Option<ChoicePurpose>) -> Action {
         match self {
             Self::Hunt(event) => event.action(purpose),
+            Self::EntryKeyword(held) => Action::OrderEntryKeyword { unit_id: held.unit },
             Self::Genesis { unit_id, .. } => Action::OrderGenesis { unit_id },
             Self::GrantedGenesis { unit_id, card, deathrite, .. } =>
                 Action::OrderGrantedGenesis { unit_id, card, deathrite },
@@ -69,6 +71,10 @@ impl Trigger {
         self, state: &mut GameState, registry: &R, trace: &mut Vec<TraceHit>,
     ) -> bool {
         match self {
+            Self::EntryKeyword(held) => {
+                held.resolve(state);
+                false
+            }
             Self::Hunt(event) => {
                 event.resolve(state);
                 false
@@ -274,15 +280,21 @@ pub(crate) fn capture<R: ScriptRegistry>(
     let mut count = 0;
     let mut genesis_count = 0;
     let mut granted_genesis = false;
+    let mut entry_keyword = false;
     let mut site_trigger = false;
     let mut watched = false;
     for &unit_id in units {
         let Some(index) = state.unit_index(unit_id) else { continue };
         let unit = &state.units[index];
         if has_genesis(unit, registry) {
+            // Check targets at declaration, after provisional Stealth is withdrawn.
             orders[usize::from(unit.controller)].push(Trigger::Genesis { unit_id, card: unit.card, binding: None });
             genesis_count += 1;
             count += 1;
+            if let Some(held) = crate::summon::entry_marks_for(state, unit) {
+                orders[usize::from(unit.controller)].push(Trigger::EntryKeyword(held));
+                entry_keyword = true;
+            }
         }
         if !unit.is_animist_spirit() && !unit.silenced && !unit.is_disabled() {
             let repeat = crate::catalog::borrowed_abilities::deathrites_are_genesis(state, unit);
@@ -368,7 +380,7 @@ pub(crate) fn capture<R: ScriptRegistry>(
         && units.iter().any(|&id| crate::summon::gained_marks(state, id));
     // Simultaneous Genesis abilities use the same declaration window even
     // when no site reacts. The first can change the second's legal choices.
-    let ordered = granted_genesis || genesis_count > 1 || watched || before_marks
+    let ordered = entry_keyword || granted_genesis || genesis_count > 1 || watched || before_marks
         || (site_trigger && (count > 1 || needs_site_settlement));
     (ordered.then_some(orders), grouped)
 }

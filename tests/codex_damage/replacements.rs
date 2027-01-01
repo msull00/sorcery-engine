@@ -52,6 +52,9 @@ fn a_bodyguard_may_accept_or_decline_damage_from_each_kind_of_genesis() {
                 minion(&mut state, "Bosk Troll", seat, 5);
             }
             let source = summon(&mut state, name, origin);
+            if matches!(name, "Archangel Michael" | "Archangel Raphael") {
+                act(&mut state, seat, Action::OrderEntryKeyword { unit_id: source });
+            }
             let amount = match name {
                 "Vile Imp" | "Lava Elemental" => {
                     act(

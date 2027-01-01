@@ -2668,5 +2668,115 @@
         "card_faqs::magellan_globe::a_day_of_judgment_can_be_placed_across_the_edges"
       ]
     ]
+  },
+  "entry_keyword_and_genesis": {
+    "source": "https://sorcerytcg.com/codex/081fc13c-49fb-4893-90c1-1ba5324e6241?sub=b05a5698a7f3",
+    "section": "Simultaneous Triggers, opening paragraph. Codex changelog, 12 October 2026, Stealth, Ward and Lance. RB26.10 p. 31, The Storyline and Triggered Abilities (QUEUE). RB26.10 p. 37, summary of simultaneous events. Card printings and relevant FAQ questions (paraphrased). Gothic: https://sorcerytcg.com/cards/golden_dawn (FAQ: When do the dealt minions enter?) https://sorcerytcg.com/cards/archangel_gabriel (FAQ: Does the chosen minion need Spellcaster?) https://sorcerytcg.com/cards/archangel_michael (FAQ: Does Michael strike if he cannot step?) https://sorcerytcg.com/cards/archangel_raphael https://sorcerytcg.com/cards/archangel_samael https://sorcerytcg.com/cards/evil_twin (FAQ: Can the copy enter off the surface?) https://sorcerytcg.com/cards/chaoswish (FAQ: Where does the copied spell come from?) https://sorcerytcg.com/cards/order_of_the_pale_worm. Arthurian Legends: https://sorcerytcg.com/cards/hunting_party https://sorcerytcg.com/cards/kingswood_poachers https://sorcerytcg.com/cards/morgana_le_fay (FAQ: Where do I keep Morgana's hand of cards?) https://sorcerytcg.com/cards/shameless_squire https://sorcerytcg.com/cards/sir_yvain https://sorcerytcg.com/cards/lance https://sorcerytcg.com/cards/troll_bridge (FAQ: What is a lone enemy?) https://sorcerytcg.com/cards/vengeful_heir. Alpha: https://sorcerytcg.com/cards/blasted_oak (FAQ: How do I tell whether an ability targets?) https://sorcerytcg.com/cards/boneyard (FAQ: When does the effect resolve?) https://sorcerytcg.com/cards/sisters_of_silence https://sorcerytcg.com/cards/giant_shark (FAQ: What happens if the Shark moves through Silence?) https://sorcerytcg.com/cards/bottomless_pit https://sorcerytcg.com/cards/deathspeaker (FAQ: Does Genesis trigger before banishment?) https://sorcerytcg.com/cards/selfsame_simulacrum (FAQ: Does it copy Genesis abilities?). No other card FAQ changes this timing.",
+    "reviewed": "2027-01-01",
+    "decision": "When a minion has both Genesis and a printed Ward, Stealth or Lance trigger, its controller chooses their order. Declare targets before resolution. Grant the mark or token when its trigger resolves. Silence at entry prevents the trigger. Later silence leaves the declared event on the storyline. Morgana draws her private hand on Genesis. Check Ward loss when Ward resolves. Michael can step away from Order of the Pale Worm first. Check the Squire's target after withdrawing provisional Stealth. A lost mark does not cancel a printed trigger. If Michael kills Hunting Party first, Morgana can gain Stealth. Sir Yvain chooses a Beast on resolution.",
+    "examples": [
+      [
+        "Archangel Gabriel",
+        "Keyword",
+        1,
+        "catalog_minion_triggers::printed_entry_keywords_compete_with_genesis"
+      ],
+      [
+        "Archangel Michael",
+        "Keyword",
+        1,
+        "catalog_minion_triggers::printed_entry_keywords_compete_with_genesis"
+      ],
+      [
+        "Archangel Raphael",
+        "Keyword",
+        1,
+        "catalog_minion_triggers::printed_entry_keywords_compete_with_genesis"
+      ],
+      [
+        "Archangel Samael",
+        "Keyword",
+        0,
+        "catalog_minion_triggers::printed_entry_keywords_compete_with_genesis"
+      ],
+      [
+        "Kingswood Poachers",
+        "Keyword",
+        0,
+        "catalog_minion_triggers::printed_entry_keywords_compete_with_genesis"
+      ],
+      [
+        "Morgana le Fay",
+        "Keyword",
+        1,
+        "catalog_minion_triggers::printed_entry_keywords_compete_with_genesis"
+      ],
+      [
+        "Shameless Squire",
+        "Keyword",
+        0,
+        "catalog_minion_triggers::printed_entry_keywords_compete_with_genesis"
+      ],
+      [
+        "Sir Yvain",
+        "Keyword",
+        0,
+        "catalog_minion_triggers::printed_entry_keywords_compete_with_genesis"
+      ],
+      [
+        "Archangel Michael",
+        "Genesis",
+        0,
+        "catalog_minion_triggers::michael_can_take_the_bridge_strike_before_gaining_ward"
+      ],
+      [
+        "Archangel Michael",
+        "Genesis",
+        0,
+        "catalog_minion_triggers::michael_keeps_a_declared_ward_trigger_when_his_step_silences_him"
+      ],
+      [
+        "Boneyard",
+        "Genesis",
+        0,
+        "ongoing_layers::boneyard_orders_both_players_entry_keywords_before_resolving_either"
+      ],
+      [
+        "Shameless Squire",
+        "Genesis",
+        0,
+        "catalog_minion_entry::squire_declares_its_target_before_lance_resolves"
+      ],
+      [
+        "Blasted Oak",
+        "Static",
+        0,
+        "catalog_artifacts_avatars::blasted_oak_binds_every_choice_that_prints_target_and_no_other"
+      ],
+      [
+        "Morgana le Fay",
+        "Genesis",
+        0,
+        "core/casting/origin_tests::private_and_stolen_casts_share_the_declared_location_and_keep_card_ownership"
+      ],
+      [
+        "Order of the Pale Worm",
+        "Static",
+        0,
+        "catalog_minion_triggers::michael_can_step_out_of_range_of_the_pale_worm_before_gaining_ward"
+      ],
+      [
+        "Shameless Squire",
+        "Genesis",
+        0,
+        "ongoing_layers::boneyard_squire_can_target_morgana_before_she_gains_stealth"
+      ],
+      [
+        "Morgana le Fay",
+        "Keyword",
+        1,
+        "ongoing_layers::golden_dawn_lets_michael_remove_hunting_party_before_morgana_gains_stealth"
+      ]
+    ]
   }
 }

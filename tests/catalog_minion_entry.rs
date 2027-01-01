@@ -371,11 +371,30 @@ fn town_priest_returns_a_target_adjacent_evil_minion_to_its_owners_hand() {
 }
 
 #[test]
+fn squire_declares_its_target_before_lance_resolves() {
+    let mut state = realm();
+    let first = put(&mut state, "Foot Soldier", 1, 7, Region::Surface);
+    let second = put(&mut state, "Foot Soldier", 1, 11, Region::Surface);
+    state.next_id = u16::MAX - 1; // Room for the entrant and exactly 1 Lance.
+    let unit_id = cast_minion(&mut state, 0, "Shameless Squire", 6);
+    act(&mut state, 0, Action::OrderEntryKeyword { unit_id });
+    assert!(state.artifacts.is_empty());
+    let offers = actions(&state, 0);
+    assert!(offers.contains(&choose(Some(first))) && offers.contains(&choose(Some(second))));
+    act(&mut state, 0, choose(Some(second)));
+    assert!(!unit(&state, first).tapped);
+    assert!(unit(&state, second).tapped);
+    assert_eq!(state.artifacts.len(), 1);
+    assert_eq!(state.artifacts[0].carried_by, Some(unit_id));
+}
+
+#[test]
 fn shameless_squire_taps_a_nearby_enemy_and_makes_it_drop_its_cargo() {
     let mut state = realm();
     let knight = put(&mut state, "Sir Lancelot", 1, 12, Region::Surface);
     let lance = state.artifacts.iter().find(|a| a.carried_by == Some(knight)).unwrap().id;
     let squire = cast_minion(&mut state, 0, "Shameless Squire", 6);
+    act(&mut state, 0, Action::OrderGenesis { unit_id: squire });
     assert!(state.artifacts.iter().any(|a| a.carried_by == Some(squire)), "Squire has Lance");
     assert!(unit(&state, knight).tapped);
     let dropped = state.artifacts.iter().find(|a| a.id == lance).unwrap();

@@ -514,6 +514,8 @@ fn poachers_only_trigger_after_searching_the_opponents_book() {
         s.sites[19] = Some(Site::played(card("Fertile Earth"), 1, 19));
         s.players[1].spellbook.push(card("The Inquisition"));
         play(&mut s, &r, "Kingswood Poachers", 6);
+        let unit_id = s.units.last().unwrap().id;
+        act(&mut s, &r, Action::OrderEntryKeyword { unit_id });
         let action = Action::SummonRevealed { card: card("The Inquisition"), sq: 19, region: Region::Surface };
         assert!(!expand_actions_with(&s, 1, &r).contains(&action));
         act(

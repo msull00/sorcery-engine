@@ -673,6 +673,8 @@ pub enum Action {
     ChooseArtifact { artifact_id: Option<u16> },
     OrderPassiveEntry { unit_id: u16 },
     OrderGenesis { unit_id: u16 },
+    /// Resolve the printed Ward, Stealth or Lance trigger for this entrant.
+    OrderEntryKeyword { unit_id: u16 },
     /// A borrowed Genesis or a Deathrite that is also a Genesis on this entry.
     OrderGrantedGenesis { unit_id: u16, card: CardId, deathrite: bool },
     OrderSummonSite { unit_id: u16, sq: u8, granted: bool },

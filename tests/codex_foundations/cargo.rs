@@ -426,6 +426,8 @@ fn the_squire_and_attack_by_night_apply_the_same_active_drop_prohibitions() {
                         region: Region::Surface,
                     },
                 );
+                let unit_id = state.units.last().unwrap().id;
+                play(&mut state, Action::OrderGenesis { unit_id });
                 assert!(unit(&state, id).tapped);
             } else {
                 let caster_id = state.players[0].avatar_unit_id;

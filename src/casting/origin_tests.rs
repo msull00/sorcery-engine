@@ -214,6 +214,9 @@ fn private_and_stolen_casts_share_the_declared_location_and_keep_card_ownership(
             ("Pith Imp", CastSource::Stolen(0), 1)
         };
         let caster = hand_minion(&mut state, name, 6);
+        if private {
+            act(&mut state, Action::OrderGenesis { unit_id: caster }).unwrap();
+        }
         enlarge(&mut state, caster, 6);
         let index = state.unit_index(caster).unwrap();
         state.units[index].extra_keywords.0 |= Keywords::SPELLCASTER | Keywords::VOIDWALK;

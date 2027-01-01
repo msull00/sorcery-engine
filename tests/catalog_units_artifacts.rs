@@ -71,6 +71,10 @@ fn cast_with_native_genesis(state: &mut GameState, player: u8, name: &str, sq: u
     let mut trace = Vec::new();
     apply_action_with::<true, _>(state, player, action, &reg, &mut trace).unwrap();
     let id = card(name);
+    if name == "Archangel Samael" {
+        let unit_id = state.units.last().unwrap().id;
+        apply_action_with::<true, _>(state, player, Action::OrderGenesis { unit_id }, &reg, &mut trace).unwrap();
+    }
     assert!(reg.genesis(id).is_none(), "duplicate script owner for {name}");
     assert!(sorcery_engine::generated_effects::CARD_IR[id.0 as usize].genesis.is_empty());
     let hits = trace.iter().filter(|hit| {

@@ -659,7 +659,8 @@ fn haystack_limits_kingswood_poachers_to_the_top_three_of_either_spellbook() {
         let mut state = realm();
         haystack(&mut state, 1);
         set_spellbook(&mut state, owner, &book);
-        cast_minion(&mut state, "Kingswood Poachers", 6);
+        let unit_id = cast_minion(&mut state, "Kingswood Poachers", 6);
+        act(&mut state, 0, Action::OrderEntryKeyword { unit_id });
         let choose_owner = Action::ChoosePlayer { player: owner };
         act(&mut state, 0, choose_owner);
         let beast = |name| Action::ChooseFoundCard {

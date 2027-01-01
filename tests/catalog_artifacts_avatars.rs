@@ -1143,6 +1143,10 @@ fn blasted_oak_binds_every_choice_that_prints_target_and_no_other() {
         let player = state.active_player;
         apply_action_with::<false, _>(&mut state, player, play, &registry, &mut Vec::new())
             .unwrap_or_else(|error| panic!("{name}: {error:?}"));
+        if name == "Shameless Squire" {
+            let unit_id = state.units.last().unwrap().id;
+            apply_action_with::<false, _>(&mut state, player, Action::OrderGenesis { unit_id }, &registry, &mut Vec::new()).unwrap();
+        }
         let own = pointed_at(&state, &offers(&state));
         (own, id, state)
     };

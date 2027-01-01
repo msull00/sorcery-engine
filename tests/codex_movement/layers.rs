@@ -98,6 +98,8 @@ fn gabriel_draw(name: &str) -> (GameState, u16, u16) {
             region: Surface,
         },
     );
+    let unit_id = state.units.last().unwrap().id;
+    act(&mut state, 0, Action::OrderEntryKeyword { unit_id });
     act(
         &mut state,
         0,
@@ -392,6 +394,7 @@ fn taking_morgana_moves_private_permissions_but_still_requires_threshold() {
         .find(|u| u.card == card("Morgana le Fay"))
         .unwrap()
         .id;
+    act(&mut state, 0, Action::OrderGenesis { unit_id: morgana });
     let find_zap = |s: &GameState, p| {
         s.actions(p).into_iter().find(|a| matches!(
         a, Action::CastSpell { source: CastSource::Private(0), caster_id, .. } if *caster_id == morgana

@@ -239,6 +239,7 @@ fn morgana_uses_the_book_for_her_private_minion_without_exposing_the_slot() {
         .iter()
         .find(|unit| unit.card == morgana)
         .unwrap();
+    apply_action_without_hooks(&mut state, 0, Action::OrderGenesis { unit_id: caster.id }).unwrap();
     let book = state
         .artifacts
         .iter_mut()

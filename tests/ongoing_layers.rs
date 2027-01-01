@@ -511,6 +511,85 @@ fn overpower_chooses_an_ally_after_payment_and_expires_at_turn_end() {
 }
 
 #[test]
+fn boneyard_squire_can_target_morgana_before_she_gains_stealth() {
+    let mut s = realm();
+    s.players[1].cemetery.push(card("Shameless Squire"));
+    s.players[0].cemetery.push(card("Morgana le Fay"));
+    s.players[0].spellbook.extend([card("Wild Boars"); 3]);
+    s.sites[4] = None;
+    s.players[0].hand.push(card("Boneyard"));
+    apply_action_without_hooks(&mut s, 0, Action::AvatarPlaySite { hand_idx: 0, sq: 4 }).unwrap();
+    for player in [1, 0] {
+        let placement = Some(Placement::Cemetery { index: 0, region: Region::Surface });
+        apply_action_without_hooks(&mut s, player, Action::ChoosePlacement { placement }).unwrap();
+    }
+    let squire = s.units.iter().find(|u| u.card == card("Shameless Squire")).unwrap().id;
+    let morgana = s.units.iter().find(|u| u.card == card("Morgana le Fay")).unwrap().id;
+    apply_action_without_hooks(&mut s, 1, Action::OrderGenesis { unit_id: squire }).unwrap();
+    apply_action_without_hooks(&mut s, 0, Action::OrderEntryKeyword { unit_id: morgana }).unwrap();
+    assert!(unit(&s, morgana).tapped);
+    assert!(unit(&s, morgana).stealth);
+    assert!(!s.has_pending_response());
+}
+
+#[test]
+fn golden_dawn_lets_michael_remove_hunting_party_before_morgana_gains_stealth() {
+    let mut s = realm();
+    let party = minion(&mut s, "Hunting Party", 1, 5);
+    let caster_id = s.players[0].avatar_unit_id;
+    s.players[0].hand.push(card("Golden Dawn"));
+    s.players[0].spellbook.extend(["Blink", "Shrink", "Lash", "Morgana le Fay", "Archangel Michael"].map(card));
+    let cast = Action::CastMagic { hand_idx: 0, caster_id, target_sq: None, target_unit: None };
+    apply_action_without_hooks(&mut s, 0, cast).unwrap();
+    deal(&mut s, &NoopRegistry);
+    let michael = s.units.iter().find(|u| u.card == card("Archangel Michael")).unwrap().id;
+    let morgana = s.units.iter().find(|u| u.card == card("Morgana le Fay")).unwrap().id;
+    apply_action_without_hooks(&mut s, 0, Action::OrderPassiveEntry { unit_id: michael }).unwrap();
+    for stealth_first in [false, true] {
+        let mut branch = s.clone();
+        let step = Action::OrderGenesis { unit_id: michael };
+        let stealth = Action::OrderEntryKeyword { unit_id: morgana };
+        let first = if stealth_first { [stealth, step] } else { [step, stealth] };
+        for action in first {
+            apply_action_without_hooks(&mut branch, 0, action).unwrap();
+        }
+        apply_action_without_hooks(&mut branch, 0, Action::OrderEntryKeyword { unit_id: michael }).unwrap();
+        let dest = sorcery_engine::grid::Loc { sq: 5, region: Region::Surface };
+        apply_action_without_hooks(&mut branch, 0, Action::ChooseUnitStep { unit_id: michael, dest }).unwrap();
+        assert!(branch.unit_index(party).is_none());
+        assert_eq!(unit(&branch, morgana).stealth, !stealth_first);
+    }
+}
+
+#[test]
+fn boneyard_orders_both_players_entry_keywords_before_resolving_either() {
+    let mut s = realm();
+    s.players[1].cemetery.push(card("Archangel Michael"));
+    s.players[0].cemetery.push(card("Morgana le Fay"));
+    s.players[0].spellbook.extend([card("Wild Boars"); 3]);
+    s.sites[3] = None;
+    s.players[0].hand.push(card("Boneyard"));
+    apply_action_without_hooks(&mut s, 0, Action::AvatarPlaySite { hand_idx: 0, sq: 3 }).unwrap();
+    for player in [1, 0] {
+        let placement = Some(Placement::Cemetery { index: 0, region: Region::Surface });
+        apply_action_without_hooks(&mut s, player, Action::ChoosePlacement { placement }).unwrap();
+    }
+    let michael = s.units.iter().find(|u| u.card == card("Archangel Michael")).unwrap().id;
+    let morgana = s.units.iter().find(|u| u.card == card("Morgana le Fay")).unwrap().id;
+    apply_action_without_hooks(&mut s, 1, Action::OrderEntryKeyword { unit_id: michael }).unwrap();
+    assert!(!unit(&s, michael).ward && !unit(&s, morgana).stealth);
+    apply_action_without_hooks(&mut s, 0, Action::OrderGenesis { unit_id: morgana }).unwrap();
+    assert!(unit(&s, michael).ward);
+    assert!(!unit(&s, morgana).stealth);
+    assert_eq!(s.players[0].spellbook.len(), 3);
+    let dest = sorcery_engine::grid::Loc { sq: 8, region: Region::Surface };
+    apply_action_without_hooks(&mut s, 1, Action::ChooseUnitStep { unit_id: michael, dest }).unwrap();
+    assert!(unit(&s, morgana).stealth);
+    assert!(s.players[0].spellbook.is_empty());
+    assert!(!s.has_pending_response());
+}
+
+#[test]
 fn boneyard_orders_passive_kings_active_first_even_though_genesis_is_reversed() {
     let mut s = realm();
     let soldier = minion(&mut s, "Foot Soldier", 1, 14);

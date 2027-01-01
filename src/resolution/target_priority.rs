@@ -174,6 +174,17 @@ pub(crate) fn filter(s: &GameState, player: PlayerId, actions: &mut Vec<Action>)
 pub(crate) fn filter_as(
     s: &GameState, player: PlayerId, actions: &mut Vec<Action>, borrowed: Option<(u16, CardId)>,
 ) {
+    filter_by(s, actions, |a| declaration(s, player, a, borrowed));
+}
+
+/// A declaration collected before its prompt opens already identifies the targets.
+pub(crate) fn filter_targets(s: &GameState, actions: &mut Vec<Action>) {
+    filter_by(s, actions, binding);
+}
+
+fn filter_by(
+    s: &GameState, actions: &mut Vec<Action>, identify: impl Fn(Action) -> Option<(Action, Targets)>,
+) {
     let live: SmallVec<[_; 2]> = sources(s).collect();
     if live.is_empty() {
         return;
@@ -196,7 +207,7 @@ pub(crate) fn filter_as(
     }).max().unwrap_or(0);
     // The target with the higher precedence counts first, and then the other one.
     let ranked: Vec<Option<(Action, [u8; 2])>> = actions.iter().map(|&a| {
-        let (key, targets) = declaration(s, player, a, borrowed)?;
+        let (key, targets) = identify(a)?;
         let mut levels = [0; 2];
         for (slot, &target) in levels.iter_mut().zip(&targets) { *slot = level(target); }
         levels.sort_unstable_by(|a, b| b.cmp(a));

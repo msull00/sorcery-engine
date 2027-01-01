@@ -18,7 +18,8 @@ fn morganas_own_hand_counts_toward_the_one_spell() {
         act(&mut state, 1, Action::EndTurn);
         act(&mut state, 0, Action::DrawChoice { deck: first_draw });
         let spells = state.players[0].spellbook.len();
-        cast_minion(&mut state, "Morgana le Fay", at(2, Surface));
+        let unit_id = cast_minion(&mut state, "Morgana le Fay", at(2, Surface));
+        act(&mut state, 0, Action::OrderGenesis { unit_id });
         let label = format!("Garden of Eden: {garden}, first draw: {first_draw:?}");
         assert_eq!(spells - state.players[0].spellbook.len(), drawn, "{label}");
         // Only she can cast them.

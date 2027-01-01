@@ -121,6 +121,7 @@ fn morgana_uses_her_local_slot_under_new_control_and_the_spell_returns_to_its_ow
         .unwrap()
         .id;
     let morgana_index = state.unit_index(morgana).unwrap();
+    act(&mut state, 0, Action::OrderGenesis { unit_id: morgana }).unwrap();
     state.units[morgana_index].controller = 1;
     act(&mut state, 0, Action::EndTurn).unwrap();
     act(&mut state, 1, DRAW).unwrap();
