@@ -4,7 +4,7 @@ use sorcery_engine::engine::PreventionKind;
 use sorcery_engine::actions::expand_actions_with;
 use sorcery_engine::cards::{CardId, card_by_name};
 use sorcery_engine::effects::summon_token_at;
-use sorcery_engine::engine::{Action, DeckChoice, DeckSpec, apply_action_with, create_game_in_format};
+use sorcery_engine::engine::{Action, DeckChoice, DeckSpec, PullApartSource, apply_action_with, create_game_in_format};
 use sorcery_engine::grid::{CardinalDirection, Loc, Region};
 use sorcery_engine::state::{Artifact, GameFormat, GameState, Phase, Site, Unit};
 use sorcery_engine::StaticScriptRegistry;
@@ -1371,6 +1371,77 @@ fn imperial_road_lets_a_player_place_rift_valley_on_a_void() {
     play_site(&mut state, "Imperial Road", 6);
     act(&mut state, 1, Action::ChooseGenesisTarget { id: Some(0), at: Some(surface(7)) });
     assert!(state.sites[7].is_some_and(|site| site.card == card("Rift Valley") && site.controller == 1));
+}
+
+#[test]
+fn imperial_road_offers_rift_valley_when_surrounded() {
+    let mut state = realm();
+    state.sites[6] = None;
+    state.sites[9] = None;
+    state.players[0].hand.push(card("Rift Valley"));
+    play_site(&mut state, "Imperial Road", 6);
+    let split = |sq| Action::PullApart {
+        source: PullApartSource::Site { hand_idx: Some(0), copy_from: None },
+        sq,
+        direction: CardinalDirection::East,
+    };
+    let offered = actions(&state, 0);
+    assert!(offered.contains(&split(7)), "{offered:?}");
+    assert!(offered.contains(&STOP));
+    assert!(!offered.contains(&split(8)));
+    act(&mut state, 0, split(7));
+    assert_eq!(state.sites[7].unwrap().card, card("Rift Valley"));
+    assert_eq!(state.sites[8].unwrap().card, card("Stream"));
+    assert_eq!(state.sites[9].unwrap().card, card("Valley"));
+    assert!(state.players[0].hand.is_empty());
+    assert!(!pending(&state));
+}
+
+#[test]
+fn imperial_road_follows_the_opponents_shift_before_offering_the_next_site() {
+    let mut state = realm();
+    for sq in [6, 9, 12] {
+        state.sites[sq] = None;
+    }
+    state.players[1].hand.push(card("Rift Valley"));
+    state.players[0].hand.push(card("Spire"));
+    play_site(&mut state, "Imperial Road", 6);
+    let split = Action::PullApart {
+        source: PullApartSource::Site { hand_idx: Some(0), copy_from: None },
+        sq: 6,
+        direction: CardinalDirection::East,
+    };
+    assert!(actions(&state, 1).contains(&split));
+    act(&mut state, 1, split);
+    assert_eq!(state.sites[6].unwrap().controller, 1);
+    assert_eq!(state.sites[7].unwrap().card, card("Imperial Road"));
+    assert!(!unit(&state, state.players[1].avatar_unit_id).tapped);
+    act(&mut state, 0, Action::ChooseGenesisTarget { id: Some(0), at: Some(surface(12)) });
+    assert_eq!(state.sites[12].unwrap().card, card("Spire"));
+    assert!(!pending(&state));
+}
+
+#[test]
+fn imperial_road_excludes_a_split_that_moves_it_out_of_range() {
+    let mut state = realm();
+    for sq in [5, 6, 9] {
+        state.sites[sq] = None;
+    }
+    state.players[0].hand.push(card("Rift Valley"));
+    play_site(&mut state, "Imperial Road", 6);
+    let offered = actions(&state, 0);
+    // Sliding 7 and 6 west would leave the Road at 5, two squares from the gap.
+    assert!(!offered.contains(&Action::PullApart {
+        source: PullApartSource::Site { hand_idx: Some(0), copy_from: None },
+        sq: 7,
+        direction: CardinalDirection::West,
+    }));
+    assert!(offered.contains(&Action::ChooseGenesisTarget { id: Some(0), at: Some(surface(5)) }));
+    assert!(offered.iter().any(|a| matches!(a, Action::PullApart { .. })));
+    act(&mut state, 0, STOP);
+    assert_eq!(state.players[0].hand, vec![card("Rift Valley")]);
+    assert_eq!(state.sites[6].unwrap().card, card("Imperial Road"));
+    assert!(!pending(&state));
 }
 
 #[test]

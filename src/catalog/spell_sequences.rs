@@ -9,7 +9,7 @@ use crate::casting::costs::{CostRule, Extra};
 use crate::ecs::access::{AccessPayload, AccessPrompt};
 use crate::ecs::{geometry, relocate::AuraShift};
 use crate::effects::{EffectCtx, HookKind, ScriptRegistry, TargetSpec, TraceHit, consume_ward};
-use crate::engine::{Action, PromptReply, check_state_based_with};
+use crate::engine::{Action, PromptReply, PullApartSource, check_state_based_with};
 use crate::movement::forced::{ForcedMovement, Leg, Outcome, Tail, step_legal};
 use crate::grid::{GRID_H, GRID_W, Loc, Region, bit, sq_of, xy_of};
 use crate::casting::minion::{REGIONS, effect_locations};
@@ -48,6 +48,7 @@ pub(crate) enum Ask {
     Unit,
     Loc,
     Pair,
+    PairWithRifts { hand_idx: usize },
     Card,
     CemeteryMinion,
     /// Which way an artifact faces, such as Sentinel Trap.
@@ -383,8 +384,11 @@ impl AccessPayload for Prompt {
         match self.ask {
             Ask::Unit => run.units.iter().for_each(|&unit_id| offer(Action::ChooseUnit { unit_id })),
             Ask::Loc => run.locs.iter().for_each(|&dest| offer(Action::ChooseDestination { dest })),
-            Ask::Pair => {
-                run.pairs.iter().for_each(|&(id, at)| offer(Action::ChooseGenesisTarget { id: Some(id), at: Some(at) }))
+            Ask::Pair | Ask::PairWithRifts { .. } => {
+                run.pairs.iter().for_each(|&(id, at)| offer(Action::ChooseGenesisTarget { id: Some(id), at: Some(at) }));
+                if let Ask::PairWithRifts { hand_idx } = self.ask {
+                    road_rifts(state, run.ctx.sq, hand_idx).for_each(&mut offer);
+                }
             }
             Ask::Card => run.cards.iter().for_each(|&card| offer(Action::ChooseCard { card: Some(card) })),
             Ask::Facing => crate::grid::CardinalDirection::ALL.into_iter()
@@ -846,6 +850,24 @@ fn can_submerge(state: &GameState, run: &Run, water: u8) -> bool {
         && state.thresholds_of(run.ctx.controller).meets(wanted)
         && state.terrain_masks().locations(Region::Underwater) & bit(run.ctx.sq) != 0
         && state.next_id != 0
+}
+
+fn road_rifts(state: &GameState, road: u8, hand_idx: usize) -> impl Iterator<Item = Action> + '_ {
+    let wrap = state.terrain_masks().wrap;
+    // Rift Valley arrives as the sites shift. The Road itself may slide away from the gap.
+    geometry::squares(crate::grid::adjacent_area(road, wrap))
+        .filter(|&sq| !crate::catalog::site_modifiers::salt_the_earth_blocks_site_play(state, sq))
+        .flat_map(move |sq| {
+            crate::grid::CardinalDirection::ALL.into_iter().filter_map(move |direction| {
+                let shift = crate::catalog::rift::RiftShift::plan(state, sq, direction)?;
+                let adjacent = crate::grid::adjacent_mask(shift.destination_of(road), wrap);
+                (adjacent & bit(sq) != 0).then_some(Action::PullApart {
+                    source: PullApartSource::Site { hand_idx: Some(hand_idx), copy_from: None },
+                    sq,
+                    direction,
+                })
+            })
+        })
 }
 
 fn open_for_site(state: &GameState, sq: u8) -> bool {
@@ -1651,6 +1673,7 @@ fn step_ops<const TRACE: bool, R: ScriptRegistry>(
                 geometry::squares(crate::grid::adjacent_mask(run.ctx.sq, wrap) & !crate::grid::bit(run.ctx.sq))
                     .filter(|&sq| open_for_site(state, sq))
                     .collect();
+            let mut ask = Ask::Pair;
             let mut pairs: Vec<(u16, Loc)> = Vec::new();
             let hand = &state.players[usize::from(player)].hand;
             for (index, &card) in hand.iter().enumerate() {
@@ -1660,11 +1683,16 @@ fn step_ops<const TRACE: bool, R: ScriptRegistry>(
                 {
                     continue;
                 }
+                if card.placement() == Some(crate::generated_rule_permissions::SitePlacement::OpenRift)
+                    && road_rifts(state, run.ctx.sq, index).next().is_some()
+                {
+                    ask = Ask::PairWithRifts { hand_idx: index };
+                }
                 pairs.extend(open.iter()
                     .filter(|&&sq| crate::sites::play::preserves_void(state, card, sq))
                     .map(|&sq| (index as u16, Loc { sq, region: crate::grid::Region::Surface })));
             }
-            if pairs.is_empty() {
+            if pairs.is_empty() && matches!(ask, Ask::Pair) {
                 run.stage -= 1;
                 return Flow::Again;
             }
@@ -1672,28 +1700,48 @@ fn step_ops<const TRACE: bool, R: ScriptRegistry>(
             run.asker = player;
             run.allow_done = true;
             run.target = u16::from(player);
-            Flow::Ask(Ask::Pair)
+            Flow::Ask(ask)
         }
         Op::PlayAdjacent => {
             run.stage -= 2;
             let player = run.target as PlayerId;
-            let Some((index, at)) = picked_pair(run) else { return Flow::Again };
-            if !site_here(state, run)
-                || !open_for_site(state, at.sq)
-                || crate::grid::adjacent_mask(run.ctx.sq, state.terrain_masks().wrap) & bit(at.sq) == 0
-            {
+            // The prompt accepted only the offered hand slot, square and direction.
+            let (index, sq, shift) = match run.answer.take() {
+                Some(Action::PullApart {
+                    source: PullApartSource::Site { hand_idx: Some(index), copy_from: None },
+                    sq,
+                    direction,
+                }) => {
+                    let Some(shift) = crate::catalog::rift::RiftShift::plan(state, sq, direction) else {
+                        return Flow::Again;
+                    };
+                    (index, sq, Some(shift))
+                }
+                Some(Action::ChooseGenesisTarget { id: Some(index), at: Some(at) }) => {
+                    (usize::from(index), at.sq, None)
+                }
+                _ => return Flow::Again,
+            };
+            let Some(&card) = state.players[usize::from(player)].hand.get(index) else { return Flow::Again };
+            if !site_here(state, run) || card.def().card_type != crate::cards::CardType::Site || !plain_site(card) {
                 return Flow::Again;
             }
-            let seat = &state.players[usize::from(player)];
-            let Some(&card) = seat.hand.get(usize::from(index)) else { return Flow::Again };
-            if card.def().card_type != crate::cards::CardType::Site
-                || !plain_site(card) || !crate::sites::play::preserves_void(state, card, at.sq)
+            if shift.is_some() {
+                if card.placement() != Some(crate::generated_rule_permissions::SitePlacement::OpenRift) {
+                    return Flow::Again;
+                }
+            } else if !open_for_site(state, sq)
+                || crate::grid::adjacent_mask(run.ctx.sq, state.terrain_masks().wrap) & bit(sq) == 0
+                || !crate::sites::play::preserves_void(state, card, sq)
             {
                 return Flow::Again;
             }
             let seat = &mut state.players[usize::from(player)];
-            let site = crate::state::Site::played(card, player, at.sq);
-            crate::sites::play::take_site_from_hand(seat, usize::from(index), &site);
+            let site = crate::state::Site::played(card, player, sq);
+            crate::sites::play::take_site_from_hand(seat, index, &site);
+            if let Some(shift) = shift {
+                shift.apply::<TRACE>(state, player, trace);
+            }
             crate::sites::play::install_site::<TRACE, R>(state, site, false, registry, trace);
             crate::catalog::equipment_rules::level_artifacts_matching_cost(state, player, card);
             Flow::Again
