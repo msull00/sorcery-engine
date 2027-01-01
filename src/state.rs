@@ -422,6 +422,9 @@ pub struct Unit {
     pub disabled: bool,
     pub(crate) court_disabled: bool,
     pub(crate) location_disabled: bool,
+    /// Sites holding Babbling Brook's disable until this minion leaves them.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    pub(crate) brook_holds: Option<std::num::NonZeroU32>,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "std::ops::Not::not"))]
     pub(crate) suppress_disables: bool,
     pub(crate) lives_spent: u8,
@@ -551,6 +554,7 @@ impl Unit {
             disabled: false,
             court_disabled: false,
             location_disabled: false,
+            brook_holds: None,
             suppress_disables: false,
             lives_spent: 0,
             death_request: None,

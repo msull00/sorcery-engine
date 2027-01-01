@@ -92,6 +92,11 @@ fn commit_transform(state: &mut GameState, index: usize, transform: TransformLoc
     }
     state.stitches.remove(old.id);
     let unit = &mut state.units[index];
+    // Recompute the held site effect against the new form. The previous
+    // form's derived disable must not hide the new form's site protection.
+    if unit.brook_holds.is_some() {
+        unit.location_disabled = false;
+    }
     unit.card = form;
     unit.owner = new_owner.unwrap_or(old.owner);
     unit.animist_spirit_power = None;

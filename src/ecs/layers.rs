@@ -435,6 +435,21 @@ impl GameState {
             site.end_loan();
         }
         for unit in &mut self.realm.units {
+            if let Some(holds) = unit.brook_holds {
+                use crate::generated_rule_permissions::Departure::ExpireDisables;
+                use crate::sites::rules::SiteTrigger::Departure;
+
+                // Silence stops new holds. Existing holds end on leaving the site.
+                let remaining = geometry::squares(holds.get() & geometry::occupied_squares(unit))
+                    .filter(|&sq| {
+                        unit.region != Region::Void
+                            && self.realm.sites[usize::from(sq)].is_some_and(|s| {
+                                s.card.site_trigger() == Some(Departure(ExpireDisables))
+                            })
+                    })
+                    .fold(0, |mask, sq| mask | bit(sq));
+                unit.brook_holds = std::num::NonZeroU32::new(remaining);
+            }
             unit.reset_control();
             EarlyGrants::default().apply(unit);
             unit.granted_angel = false;
@@ -470,6 +485,31 @@ impl GameState {
             }
             removal |= abilities.iter().any(|card| card.silences_by_timestamp());
         }
+        // Disables resolve before control. When control can change, the first
+        // pass cannot tell whose protection or suppression applies. Keep only
+        // the live Brook in that case.
+        if self.units.iter().any(|unit| unit.brook_holds.is_some()) {
+            for (slot, _, _) in self.direct_control() {
+                self.units[slot].brook_holds = None;
+            }
+            for slot in 0..self.units.len() {
+                let unit = &self.units[slot];
+                if unit.brook_holds.is_some()
+                    && (unit.controller != unit.owner
+                        || control
+                            .iter()
+                            .copied()
+                            .chain(
+                                conditional_control
+                                    .iter()
+                                    .map(|&(_, i, selector, _)| (i, selector)),
+                            )
+                            .any(|(i, selector)| selector.matches(self, &self.units[i], unit)))
+                {
+                    self.units[slot].brook_holds = None;
+                }
+            }
+        }
         for slot in angels {
             self.realm.units[slot].granted_angel = true;
         }
@@ -503,6 +543,7 @@ impl GameState {
         if !bound.is_empty() {
             self.refresh_disables(&bound);
         }
+        crate::catalog::site_modifiers::retain_brook_disables(self);
         self.refresh_ward_loss();
         conditional_control.retain(|&mut (_, slot, selector, limit)| {
             active_control(self, &self.units[slot], selector, Some(limit))
@@ -651,7 +692,9 @@ impl GameState {
     fn disabled_from_outside(&self, unit: &Unit) -> bool {
         !unit.is_avatar
             && (crate::catalog::sites_auras::aura_disables_unit(self, unit)
-                || (crate::catalog::site_modifiers::unit_disabled_by_site(self, unit)
+                // A suppressed hold must not strip newly granted Ward or Stealth.
+                || ((crate::catalog::site_modifiers::unit_disabled_by_site(self, unit)
+                    || (unit.brook_holds.is_some() && !unit.suppress_disables))
                     && !self.unit_ignores_site_abilities(unit))
                 || crate::catalog::artifacts_avatars::artifact_disables_unit(self, unit)
                 || crate::catalog::equipment_rules::artifact_disables_unit(self, unit)
@@ -1118,6 +1161,7 @@ impl GameState {
             return MovementProjection::None;
         }
         let complex = unit.ongoing_silence
+            || unit.brook_holds.is_some()
             || self.auras.iter().any(|aura| {
                 aura.card.silences_area()
                     || aura.card.site_aura_static_rule() == Some(SiteAuraStaticRule::DisableSurfacePermanents)
@@ -1170,6 +1214,7 @@ impl GameState {
                 || self.disables_above(unit)
                 || has_rule(self, unit, CardId::requires_adjacent_spellcaster)
                 || crate::catalog::sites_auras::aura_disables_unit(self, unit)
+                || unit.brook_holds.is_some()
                 || crate::catalog::site_modifiers::unit_disabled_by_site(self, unit)
                 || has_rule(self, unit, CardId::requires_disable_check)
                 || unit.carried_by.is_some()
