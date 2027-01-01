@@ -200,6 +200,12 @@ pub(crate) fn enter<R: ScriptRegistry>(
     site_acts || granted.is_some()
 }
 
+pub(crate) fn leave_token(state: &mut GameState, unit_id: u16, token: crate::cards::CardId, from: Loc) {
+    let player = state.active_player;
+    state.pursuit.get_or_insert_with(Default::default).orders[usize::from(player)]
+        .push(Arrival::LeaveToken { unit_id, player, token, from });
+}
+
 /// Several minions left this site in one move. Its controller orders what it does.
 pub(crate) fn left_together(state: &mut GameState, site: crate::state::Site, unit_id: u16) {
     state.pursuit.get_or_insert_with(Default::default).orders[usize::from(site.controller)]

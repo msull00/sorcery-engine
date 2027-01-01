@@ -248,6 +248,33 @@ fn imposter_masked_as_deathspeaker_casts_a_copy_of_a_dead_minion() {
     assert!(copies(&state));
 }
 
+#[test]
+fn enemy_bottomless_pit_kills_the_army_before_it_leaves_a_skeleton() {
+    for player in [1, 0] {
+        let mut state = realm();
+        state.active_player = player;
+        state.sites[5] = Some(Site::played(card("Bottomless Pit"), 1 - player, 5));
+        let army = put(&mut state, "Army of the Dead", player, 6, Region::Surface);
+        act(&mut state, player, Action::MoveUnit { unit_id: army, dest: surface(5) });
+        assert!(state.unit_index(army).is_none());
+        assert!(!state.units.iter().any(|u| u.card == card("Skeleton")));
+    }
+}
+
+#[test]
+fn the_army_leaves_one_skeleton_when_gilded_aegis_saves_it_from_the_pit() {
+    let mut state = realm();
+    state.sites[5] = Some(Site::played(card("Bottomless Pit"), 1, 5));
+    let army = put(&mut state, "Army of the Dead", 0, 6, Region::Surface);
+    conjure_artifact_for(&mut state, "Gilded Aegis", 0, 6, Region::Surface, Some(army));
+    act(&mut state, 0, Action::MoveUnit { unit_id: army, dest: surface(5) });
+    assert_eq!(unit(&state, army).sq, 5);
+    assert!(state.players[0].banished.contains(&card("Gilded Aegis")));
+    let skeletons: Vec<_> = state.units.iter().filter(|u| u.card == card("Skeleton")).collect();
+    assert_eq!(skeletons.len(), 1);
+    assert_eq!((skeletons[0].controller, skeletons[0].sq, skeletons[0].region), (0, 6, Region::Surface));
+}
+
 // A summoned minion enters, so Giant Shark swims to the Skeleton that Watery Grave makes.
 #[test]
 fn giant_shark_fights_the_skeleton_from_watery_grave() {

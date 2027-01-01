@@ -2506,5 +2506,37 @@
         "codex_damage::life::kairos_returns_cards_without_rewinding_the_players_life_totals"
       ]
     ]
+  },
+  "army_enters_enemy_pit": {
+    "source": "https://sorcerytcg.com/cards/army_of_the_dead",
+    "section": "Army of the Dead (Gothic), FAQ on moving through many locations. Bottomless Pit (Beta), printed trigger. RB26.10 p. 31, Triggered Abilities, simultaneous events and leaving the realm, and p. 37, Remember, step 4. Card pages: Bottomless Pit, https://sorcerytcg.com/cards/bottomless_pit. Gilded Aegis (Alpha, Beta), https://sorcerytcg.com/cards/gilded_aegis.",
+    "reviewed": "2026-12-31",
+    "decision": "The Army's move and the Pit trigger on the same entry. On the Army controller's turn the opposing Pit resolves first. If the Army leaves the realm, it summons no Skeleton. If Gilded Aegis replaces its death, it summons 1 Skeleton where it started the step.",
+    "examples": [
+      [
+        "Army of the Dead",
+        "Trigger",
+        0,
+        "rulebook_checks::enemy_bottomless_pit_kills_the_army_before_it_leaves_a_skeleton"
+      ],
+      [
+        "Bottomless Pit",
+        "Trigger",
+        0,
+        "rulebook_checks::enemy_bottomless_pit_kills_the_army_before_it_leaves_a_skeleton"
+      ],
+      [
+        "Army of the Dead",
+        "Trigger",
+        0,
+        "rulebook_checks::the_army_leaves_one_skeleton_when_gilded_aegis_saves_it_from_the_pit"
+      ],
+      [
+        "Gilded Aegis",
+        "DeathPrevented",
+        0,
+        "rulebook_checks::the_army_leaves_one_skeleton_when_gilded_aegis_saves_it_from_the_pit"
+      ]
+    ]
   }
 }

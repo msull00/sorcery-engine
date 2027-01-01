@@ -4,7 +4,7 @@ use crate::abilities_layer::{active_rule, has_active_rule, unsilenced_rule};
 use crate::game::ActionError;
 use crate::engine::SummonSource;
 use crate::engine::Activation;
-use crate::generated_rule_permissions::MinionRule;
+use crate::generated_rule_permissions::{MinionRule, SiteContact};
 use crate::cards::{CardId, Keywords, Rarity};
 use crate::ecs::geometry;
 use crate::generated_cards::{BEAST_MINION_TYPE, GIANT_MINION_TYPE, MORTAL_MINION_TYPE};
@@ -361,6 +361,21 @@ pub(crate) fn on_unit_moved(state: &mut GameState, unit_id: u16, from: Loc) {
     let unit = state.units[ui];
     if let Some(MinionRule::LeaveToken { token, on_move: true, .. }) = unit.active_minion_rule() && (unit.sq != from.sq || unit.region != from.region)
     {
+        // The Army FAQ puts this trigger on entry. An opposing Pit resolves
+        // first on the Army's turn, but a replacement may save the Army.
+        let to = Loc { sq: unit.sq, region: unit.region };
+        if unit.controller == state.active_player
+            && let Some(site) = state.sites[usize::from(unit.sq)]
+            && site.controller != unit.controller
+            && matches!(site.card.site_contact(), Some(SiteContact::KillEnteringMinion { .. }))
+            && !site.is_rubble
+            && !state.site_is_silenced(site.sq)
+            && !state.unit_ignores_site_abilities(&unit)
+            && crate::hooks::movement::applies(state, site, &unit, Some(from), to)
+        {
+            crate::movement::pursuit::leave_token(state, unit_id, token, from);
+            return;
+        }
         crate::effects::summon_token(state, token, unit.controller, from.sq, from.region);
     }
 }

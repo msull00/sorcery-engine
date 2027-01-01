@@ -29,6 +29,7 @@ pub(crate) enum Trigger {
     },
     Aura(crate::catalog::site_modifiers::EntryAura),
     Moved { source: Occurrence, visit: crate::movement::SiteVisit },
+    LeaveToken { unit_id: u16, player: PlayerId, token: CardId, from: Loc },
     /// One of several minions that left the site together.
     Left { source: Occurrence, unit_id: u16 },
     Site {
@@ -49,6 +50,7 @@ impl Trigger {
     pub(crate) fn action(self, purpose: Option<ChoicePurpose>) -> Action {
         match self {
             Self::Hunt(event) => event.action(purpose),
+            Self::LeaveToken { unit_id, .. } => Action::OrderPassiveEntry { unit_id },
             Self::Genesis { unit_id, .. } => Action::OrderGenesis { unit_id },
             Self::GrantedGenesis { unit_id, card, deathrite, .. } =>
                 Action::OrderGrantedGenesis { unit_id, card, deathrite },
@@ -92,6 +94,12 @@ impl Trigger {
             }
             Self::Aura(event) => {
                 event.resolve(state);
+                false
+            }
+            Self::LeaveToken { unit_id, player, token, from } => {
+                if state.live_unit(unit_id).is_some() {
+                    crate::effects::summon_token(state, token, player, from.sq, from.region);
+                }
                 false
             }
             Self::Moved { source, visit } => {
