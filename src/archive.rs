@@ -20,6 +20,8 @@ pub(crate) struct Archive {
     artifact_originals: Vec<(u16, CardId)>,
     grants: crate::abilities_layer::Effects,
     uses: Vec<(u16, u16)>,
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
+    artifact_conjurers: Vec<(u16, crate::state::PlayerId)>,
     entries: Vec<(u16, u16)>,
     counters: Vec<(u16, u8)>,
     aura_counters: Vec<(u16, u8)>,
@@ -97,6 +99,7 @@ pub(crate) fn capture(s: &mut GameState) {
         artifact_originals: s.artifact_originals.clone(),
         grants: (*s.abilities_layer).clone(),
         uses: s.artifact_used_turn.clone(),
+        artifact_conjurers: s.artifact_conjurers.clone(),
         entries: s.artifact_entry_turns.clone(),
         counters: s.artifact_counters.clone(),
         aura_counters: s.aura_turn_counters.clone(),
@@ -335,6 +338,11 @@ pub(crate) fn restore(s: &mut GameState, source: u16,banish_source:bool) {
                 || realm.animated_artifacts.iter().any(|form| form.artifact.id == *id))
     });
     realm.artifact_originals.extend(a.artifact_originals.iter().filter(|(id, _)| ids.contains(id)));
+    // A recast artifact can have a different ID from the archived card.
+    realm
+        .artifact_conjurers
+        .retain(|(id, _)| realm.artifacts.iter().any(|item| item.id == *id));
+    merge(&mut realm.artifact_conjurers, &a.artifact_conjurers, &ids);
     merge(&mut s.artifact_used_turn, &a.uses, &ids);
     for (id, t) in &mut s.artifact_used_turn {
         if ids.contains(id) && *t == a.turn {

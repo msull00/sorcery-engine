@@ -12,7 +12,24 @@ use crate::{
 pub(crate) struct Form {
     pub artifact: Artifact,
     factory_power:i16,
-    control: Option<(u16, PlayerId)>,
+    control: Option<Possession>,
+}
+
+#[derive(Clone, Copy, Debug)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+struct Possession {
+    source: u16,
+    player: PlayerId,
+    began: u16,
+}
+
+// Possession sets the controller when the artifact animates, before its own
+// bearer abilities apply. Also order it against independent control effects.
+pub(super) fn control_grants(state: &GameState) -> impl Iterator<Item = (u16, PlayerId, u16)> + '_ {
+    state.animated_artifacts.iter().filter_map(|form| {
+        let control = form.control?;
+        Some((form.artifact.id, control.player, control.began))
+    })
 }
 
 use crate::generated_rule_permissions::AnimationRule::*;
@@ -72,17 +89,22 @@ impl Form {
     }
 }
 
-fn animate(state: &mut GameState, slot: usize, control: Option<(u16, PlayerId)>,factory_power:i16) {
+fn animate(state: &mut GameState, slot: usize, control: Option<Possession>, factory_power: i16) {
     let mut artifact = state.artifacts.remove(slot);
-    let controller = control
-        .map(|(_, p)| p)
-        .or_else(|| state.artifact_controller(&artifact))
-        .unwrap_or(artifact.controller);
+    // An Automaton has no bearer. Keep the conjurer on the stored form
+    // for when Poltergeist leaves or a Factory animates the item again.
+    if let Some(i) = state
+        .artifact_conjurers
+        .iter()
+        .position(|&(id, _)| id == artifact.id)
+    {
+        artifact.controller = state.artifact_conjurers.swap_remove(i).1;
+    }
     let mut unit = crate::summon::entry_unit(
         state,
         artifact.card,
         artifact.owner,
-        controller,
+        control.map_or(artifact.controller, |grant| grant.player),
         Loc {
             sq: artifact.sq,
             region: artifact.region,
@@ -102,6 +124,13 @@ fn animate(state: &mut GameState, slot: usize, control: Option<(u16, PlayerId)>,
     }
     state.units.push(unit);
     state.animated_artifacts.push(Form { artifact, control,factory_power });
+}
+
+// The next refresh reapplies ongoing effects. Discard the controller
+// saved under them so it cannot return when those effects end.
+fn set_animation_controller(unit: &mut Unit, player: PlayerId) {
+    unit.reset_control();
+    unit.controller = player;
 }
 
 pub(crate) fn sync(state: &mut GameState) {
@@ -124,11 +153,11 @@ pub(crate) fn sync(state: &mut GameState) {
         f.artifact.sq = u.sq;
         f.artifact.region = u.region;
         f.artifact.tapped = u.tapped;
-        if let Some((source, _)) = f.control
+        if let Some(Possession { source, .. }) = f.control
             && state.unit_index(source).is_none()
         {
             f.control = None;
-            state.units[slot].controller = f.artifact.controller;
+            set_animation_controller(&mut state.units[slot], f.artifact.controller);
         }
         f.factory_power=powers[u.sq as usize];
         state.animated_artifacts[i] = f;
@@ -218,7 +247,12 @@ pub(crate) fn activate(
     };
     let source = state.unit_index(source_id).unwrap();
     state.units[source].tapped = true;
-    let control = Some((source_id, player));
+    // Date the grant at activation, even when the Factory already animated the item.
+    let control = Some(Possession {
+        source: source_id,
+        player,
+        began: state.control_timestamp(),
+    });
     if let Some(slot) = state.artifacts.iter().position(|a| a.id == id) {
         animate(state, slot, control,0);
     } else {
@@ -229,7 +263,7 @@ pub(crate) fn activate(
             .unwrap();
         f.control = control;
         let slot = state.unit_index(id).unwrap();
-        state.units[slot].controller = player;
+        set_animation_controller(&mut state.units[slot], player);
     }
     Ok(())
 }

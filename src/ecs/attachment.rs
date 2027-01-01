@@ -165,7 +165,7 @@ impl SwapCarrier {
             let carrier = state.units[slot];
             if super::geometry::holds_artifact(state, &carrier, (artifact.sq, artifact.region)) {
                 state.artifacts[index].carried_by = Some(id);
-                state.artifacts[index].controller = carrier.controller;
+                state.realm.set_bearer_controller(index, carrier.controller);
             }
         }
     }
@@ -355,11 +355,11 @@ fn apply_cargo(
             }
         }
     }
-    for (slot, artifact) in state.artifacts.iter_mut().enumerate() {
+    for slot in 0..state.artifacts.len() {
         if artifacts & (1 << slot) != 0 {
-            artifact.carried_by = parent;
+            state.artifacts[slot].carried_by = parent;
             if picking_up {
-                artifact.controller = unit.controller;
+                state.realm.set_bearer_controller(slot, unit.controller);
             }
         }
     }

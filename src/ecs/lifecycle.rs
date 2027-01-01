@@ -488,6 +488,7 @@ fn commit_artifact_removal(
     world.artifact_originals.retain(|&(id, _)| id != artifact.id);
     world.artifact_counters.retain(|&(id, _)| id != artifact.id);
     world.artifact_copies.retain(|&id| id != artifact.id);
+    world.artifact_conjurers.retain(|&(id, _)| id != artifact.id);
     world.artifact_entry_turns.retain(|&(id, _)| id != artifact.id);
     if matches!(artifact.card.entry_choice(),Some(crate::generated_rule_permissions::EntryChoice::CageMinions{..})) {
         crate::catalog::cage::release(world, artifact.id);

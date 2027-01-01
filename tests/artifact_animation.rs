@@ -120,3 +120,140 @@ fn realm_tracks_one_primary_form_per_branch() {
     assert_eq!(branch.realm.controller(id), None);
     validate_world(View::new(&branch)).unwrap();
 }
+
+#[test]
+fn factory_returns_a_pushed_boulder_to_its_conjurer() {
+    for (player, conjurer) in [(0, 1), (1, 0), (0, 0)] {
+        let (mut s, _) = setup();
+        s.artifacts.clear();
+        s.active_player = player;
+        s.sites[8] = Some(Site::played(card("Infusion Factory"), player, 8));
+        let pusher = summon_token_at(&mut s, "Tooth Faeries", player, 6, Region::Surface).unwrap();
+        let slot = s.unit_index(pusher).unwrap();
+        s.units[slot].entered_turn = 1;
+        sorcery_engine::effects::conjure_artifact_for(
+            &mut s,
+            "Rolling Boulder",
+            conjurer,
+            6,
+            Region::Surface,
+            None,
+        );
+        let id = s.artifacts[0].id;
+        let pickup = Action::PickUp {
+            unit_id: pusher,
+            artifact_id: id,
+        };
+        apply_action_without_hooks(&mut s, player, pickup).unwrap();
+        assert_eq!(s.realm.controller(id.try_into().unwrap()), Some(player));
+        let push = Action::activate(
+            id,
+            Activation::Push {
+                pusher_id: pusher,
+                direction: sorcery_engine::grid::CardinalDirection::East,
+            },
+        );
+        assert!(expand_actions_without_hooks(&s, player).contains(&push));
+        assert!(!s.units[slot].tapped);
+        apply_action_without_hooks(&mut s, player, push).unwrap();
+        assert!(s.units[s.unit_index(pusher).unwrap()].tapped);
+        let u = &s.units[s.unit_index(id).unwrap()];
+        assert!(s.unit_keywords(u).has(Keywords::AUTOMATON));
+        assert_eq!(
+            (u.sq, u.carried_by, s.unit_attack(u), s.unit_defence(u)),
+            (9, None, 2, 2)
+        );
+        assert_eq!((u.owner, u.controller), (conjurer, conjurer));
+    }
+}
+
+#[test]
+fn factory_uses_the_conjurer_even_when_the_owner_carries_the_artifact() {
+    use sorcery_engine::ecs::lifecycle::{NewEntity, spawn_batch};
+
+    let (mut s, _) = setup();
+    let bearer = summon_token_at(&mut s, "Tooth Faeries", 1, 6, Region::Surface).unwrap();
+    let mut item = s.artifacts.remove(0);
+    item.id = 0;
+    item.card = card("Ether Core");
+    item.controller = 0;
+    item.carried_by = Some(bearer);
+    spawn_batch(&mut s, &[NewEntity::Artifact(item)]).unwrap();
+    let id = s.artifacts[0].id;
+    assert_eq!(s.realm.controller(id.try_into().unwrap()), Some(1));
+    s.sites[5] = Some(Site::played(card("Infusion Factory"), 1, 5));
+    check_state_based(&mut s);
+    let u = &s.units[s.unit_index(id).unwrap()];
+    assert_eq!((u.owner, u.controller, u.carried_by), (1, 0, None));
+}
+
+#[test]
+fn possession_after_pickup_expires_to_the_conjurer_at_a_factory() {
+    let (mut s, id) = setup();
+    let bearer = summon_token_at(&mut s, "Tooth Faeries", 0, 6, Region::Surface).unwrap();
+    let ghost = summon_token_at(&mut s, "Grösse Poltergeist", 0, 7, Region::Surface).unwrap();
+    let slot = s.unit_index(ghost).unwrap();
+    s.units[slot].entered_turn = 1;
+    let pickup = Action::PickUp {
+        unit_id: bearer,
+        artifact_id: id,
+    };
+    apply_action_without_hooks(&mut s, 0, pickup).unwrap();
+    let possess = Action::activate(
+        ghost,
+        Activation::Printed {
+            slot: 0,
+            target_sq: None,
+            target_unit: Some(id),
+        },
+    );
+    apply_action_without_hooks(&mut s, 0, possess).unwrap();
+    s.sites[5] = Some(Site::played(card("Infusion Factory"), 0, 5));
+    check_state_based(&mut s);
+    assert_eq!(s.units[s.unit_index(id).unwrap()].controller, 0);
+    banish_minion(&mut s, ghost, false);
+    check_state_based(&mut s);
+    assert_eq!(s.units[s.unit_index(id).unwrap()].controller, 1);
+    move_unit_to(&mut s, id, 16, Region::Surface);
+    check_state_based(&mut s);
+    assert_eq!(s.realm.controller(id.try_into().unwrap()), None);
+    let next = summon_token_at(&mut s, "Tooth Faeries", 0, 16, Region::Surface).unwrap();
+    let pickup = Action::PickUp {
+        unit_id: next,
+        artifact_id: id,
+    };
+    apply_action_without_hooks(&mut s, 0, pickup).unwrap();
+    s.sites[15] = Some(Site::played(card("Infusion Factory"), 0, 15));
+    check_state_based(&mut s);
+    assert_eq!(s.units[s.unit_index(id).unwrap()].controller, 1);
+}
+
+#[test]
+fn possession_keeps_control_when_tabula_rasa_gains_its_bearer_ability() {
+    for factory_first in [false, true] {
+        let (mut state, id) = setup();
+        state.artifacts[0].card = card("Tabula Rasa");
+        if factory_first {
+            state.sites[5] = Some(Site::played(card("Infusion Factory"), 1, 5));
+            check_state_based(&mut state);
+        }
+        let ghost =
+            summon_token_at(&mut state, "Grösse Poltergeist", 0, 7, Region::Surface).unwrap();
+        let slot = state.unit_index(ghost).unwrap();
+        state.units[slot].entered_turn = 1;
+        let action = Action::activate(
+            ghost,
+            Activation::Printed {
+                slot: 0,
+                target_sq: None,
+                target_unit: Some(id),
+            },
+        );
+        apply_action_without_hooks(&mut state, 0, action).unwrap();
+        assert_eq!(state.units[state.unit_index(id).unwrap()].controller, 0);
+        state.sites[5] = Some(Site::played(card("Infusion Factory"), 1, 5));
+        banish_minion(&mut state, ghost, false);
+        check_state_based(&mut state);
+        assert_eq!(state.units[state.unit_index(id).unwrap()].controller, 1);
+    }
+}

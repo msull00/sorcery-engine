@@ -2488,3 +2488,20 @@ fn the_chosen_companion_remains_adjacent_on_the_knights_square() {
     unit_mut(&mut s, beast).sq = 13;
     assert_eq!(s.unit_attack(&unit(&s, knight)), power - 2);
 }
+
+#[test]
+fn scavenging_fiend_controls_an_opponents_ether_core_at_a_factory() {
+    let mut state = realm();
+    state.players[0].cemetery.push(card("Meat Hook"));
+    state.players[1].cemetery.push(card("Ether Core"));
+    set_site_card(&mut state, 8, "Infusion Factory");
+    cast_minion(&mut state, "Scavenging Fiend", 7);
+    choose(&mut state, cemetery_choice(1, 0));
+    assert!(state.players[1].cemetery.is_empty());
+    let core = state
+        .units
+        .iter()
+        .find(|u| u.card == card("Ether Core"))
+        .unwrap();
+    assert_eq!((core.owner, core.controller, core.sq), (1, 0, 7));
+}

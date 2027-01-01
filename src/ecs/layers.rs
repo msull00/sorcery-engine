@@ -719,6 +719,7 @@ impl GameState {
             .map(|&(id, _, controller, after)| (id, controller, after));
         for (id, controller, after) in infiltrators.chain(potions)
             .chain(crate::catalog::identity_control::puppet_control(self))
+            .chain(super::animation::control_grants(self))
         {
             if let Some(index) = self.unit_index(id) {
                 grants.push((index, controller, after));

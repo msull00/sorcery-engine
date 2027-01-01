@@ -472,3 +472,145 @@ fn pied_piper_does_not_take_what_a_poltergeist_animated() {
     put(&mut state, PIPER, 1, 18);
     assert_eq!((controller(&state, ghost), controller(&state, artifact)), (Some(1), Some(0)));
 }
+
+#[test]
+fn factory_restores_the_conjurer_after_betrayal_and_possession_end() {
+    for king in [false, true] {
+        let mut state = realm(["Sorcerer", "Sorcerer"], 1);
+        let ghost = put(&mut state, "Grösse Poltergeist", 1, 2);
+        sorcery_engine::effects::conjure_artifact_for(
+            &mut state,
+            "Sword and Shield",
+            0,
+            1,
+            Region::Surface,
+            None,
+        );
+        let id = state.artifacts[0].id;
+        let possession = Action::activate(
+            ghost,
+            Activation::Printed {
+                slot: 0,
+                target_sq: None,
+                target_unit: Some(id),
+            },
+        );
+        sorcery_engine::engine::apply_action_without_hooks(&mut state, 1, possession).unwrap();
+        assert_eq!(controller(&state, id), Some(1));
+        state.active_player = 0;
+        supply(&mut state, "Betrayal");
+        state.sites[6] = Some(Site::played(card("Infusion Factory"), 0, 6));
+        settle(&mut state);
+        let arthur = if king {
+            Some(put(&mut state, "King Arthur", 0, 9))
+        } else {
+            let cast = expand_actions_with(&state, 0, &StaticScriptRegistry::build())
+                .into_iter()
+                .find(|a| matches!(a, Action::CastMagic { target_unit: Some(target), .. } if *target == id))
+                .expect("Betrayal can target the Automaton");
+            sorcery_engine::engine::apply_action_without_hooks(&mut state, 0, cast).unwrap();
+            None
+        };
+        assert_eq!(controller(&state, id), Some(0));
+        kill_unit_id(&mut state, ghost);
+        settle(&mut state);
+        assert_eq!(controller(&state, id), Some(0));
+        if let Some(arthur) = arthur {
+            kill_unit_id(&mut state, arthur);
+            settle(&mut state);
+        } else {
+            sorcery_engine::engine::apply_action_without_hooks(&mut state, 0, Action::EndTurn)
+                .unwrap();
+        }
+        assert_eq!(controller(&state, id), Some(0));
+    }
+}
+
+#[test]
+fn possession_of_a_factory_automaton_survives_king_arthur_leaving() {
+    let mut state = realm(["Sorcerer", "Sorcerer"], 0);
+    let ghost = put(&mut state, "Grösse Poltergeist", 0, 2);
+    let king = put(&mut state, "King Arthur", 0, 9);
+    state.sites[6] = Some(Site::played(card("Infusion Factory"), 0, 6));
+    sorcery_engine::effects::conjure_artifact_for(
+        &mut state,
+        "Sword and Shield",
+        1,
+        1,
+        Region::Surface,
+        None,
+    );
+    let id = state.artifacts[0].id;
+    state.artifacts[0].owner = 0;
+    settle(&mut state);
+    assert_eq!(controller(&state, id), Some(0));
+    let possession = Action::activate(
+        ghost,
+        Activation::Printed {
+            slot: 0,
+            target_sq: None,
+            target_unit: Some(id),
+        },
+    );
+    sorcery_engine::engine::apply_action_without_hooks(&mut state, 0, possession).unwrap();
+    assert_eq!(controller(&state, id), Some(0));
+    kill_unit_id(&mut state, king);
+    settle(&mut state);
+    assert_eq!(controller(&state, id), Some(0));
+}
+
+#[test]
+fn poltergeist_and_mesmerism_follow_activation_order_at_a_factory() {
+    for possession_first in [false, true] {
+        let mut state = realm(["Sorcerer", "Sorcerer"], 0);
+        let ghost = put(&mut state, "Grösse Poltergeist", 1, 2);
+        supply(&mut state, "Mesmerism");
+        state.sites[6] = Some(Site::played(card("Infusion Factory"), 0, 6));
+        sorcery_engine::effects::conjure_artifact_for(
+            &mut state,
+            "Sword and Shield",
+            1,
+            1,
+            Region::Surface,
+            None,
+        );
+        let id = state.artifacts[0].id;
+        settle(&mut state);
+        let possession = Action::activate(
+            ghost,
+            Activation::Printed {
+                slot: 0,
+                target_sq: None,
+                target_unit: Some(id),
+            },
+        );
+        let mesmerism = expand_actions_with(&state, 0, &StaticScriptRegistry::build())
+            .into_iter()
+            .find(
+                |a| matches!(a, Action::CastMagic {target_unit: Some(target), ..} if *target == id),
+            )
+            .unwrap();
+        let mut actions = [(0, mesmerism), (1, possession)];
+        if possession_first {
+            actions.reverse();
+        }
+        for (player, action) in actions {
+            state.active_player = player;
+            sorcery_engine::engine::apply_action_without_hooks(&mut state, player, action).unwrap();
+            settle(&mut state);
+            assert_eq!(controller(&state, id), Some(player));
+        }
+        // Movement and a cloned branch must keep the original activation time.
+        let mut moved = state.clone();
+        for sq in [13, 1] {
+            sorcery_engine::effects::move_unit_to(&mut moved, id, sq, Region::Surface);
+            settle(&mut moved);
+            assert_eq!(controller(&moved, id), controller(&state, id));
+        }
+        for branch in [&mut state, &mut moved] {
+            kill_unit_id(branch, ghost);
+            settle(branch);
+            assert_eq!(controller(branch, id), Some(0));
+        }
+    }
+}

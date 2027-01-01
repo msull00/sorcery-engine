@@ -196,6 +196,8 @@ pub struct Realm {
     /// The printed cards of artifacts that entered as copies.
     pub(crate) artifact_originals: Vec<(u16, CardId)>,
     pub(crate) animated_artifacts: Vec<crate::ecs::animation::Form>,
+    /// Saved when a bearer first replaces the conjurer in Artifact::controller.
+    pub(crate) artifact_conjurers: Vec<(u16, PlayerId)>,
     pub(crate) artifact_entry_turns: Vec<(u16, u16)>,
     pub(crate) copied_tokens: Vec<u16>,
     pub auras: StackVec<Aura, AURA_CAPACITY>,
@@ -211,7 +213,8 @@ impl serde::Serialize for Realm {
         use serde::ser::SerializeMap;
         let Self {
             next_id, owner_control, sites, units: _, stitches: _, redirects: _, prevention: _, artifacts, artifact_counters, artifact_copies, artifact_originals,
-            animated_artifacts, artifact_entry_turns, copied_tokens, auras, aura_turn_counters, tapped_auras,
+            animated_artifacts, artifact_conjurers, artifact_entry_turns, copied_tokens,
+            auras, aura_turn_counters, tapped_auras,
         } = self;
         let mut map = serializer.serialize_map(None)?;
         map.serialize_entry("next_id", next_id)?;
@@ -232,6 +235,9 @@ impl serde::Serialize for Realm {
         }
         if !animated_artifacts.is_empty() {
             map.serialize_entry("animated_artifacts", animated_artifacts)?;
+        }
+        if !artifact_conjurers.is_empty() {
+            map.serialize_entry("artifact_conjurers", artifact_conjurers)?;
         }
         if !artifact_entry_turns.is_empty() {
             map.serialize_entry("artifact_entry_turns", artifact_entry_turns)?;
@@ -266,6 +272,7 @@ impl Default for Realm {
             artifact_copies: Vec::new(),
             artifact_originals: Vec::new(),
             animated_artifacts: Vec::new(),
+            artifact_conjurers: Vec::new(),
             artifact_entry_turns: Vec::new(),
             copied_tokens: Vec::new(),
             aura_turn_counters: Vec::new(),
@@ -296,6 +303,7 @@ impl Clone for Realm {
         self.artifact_originals.clone_from(&source.artifact_originals);
         self.animated_artifacts
             .clone_from(&source.animated_artifacts);
+        self.artifact_conjurers.clone_from(&source.artifact_conjurers);
         self.artifact_entry_turns
             .clone_from(&source.artifact_entry_turns);
         self.copied_tokens.clone_from(&source.copied_tokens);
@@ -520,6 +528,16 @@ impl Realm {
         self.units
             .remaining_capacity()
             .min(usize::from(u16::MAX - self.next_id) + 1)
+    }
+
+    pub(crate) fn set_bearer_controller(&mut self, slot: usize, player: PlayerId) {
+        let item = &mut self.artifacts[slot];
+        if item.controller != player
+            && !self.artifact_conjurers.iter().any(|&(id, _)| id == item.id)
+        {
+            self.artifact_conjurers.push((item.id, item.controller));
+        }
+        item.controller = player;
     }
 
     pub(crate) fn artifact_controller(&self, artifact: &Artifact) -> Option<PlayerId> {

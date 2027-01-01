@@ -2506,5 +2506,133 @@
         "codex_damage::life::kairos_returns_cards_without_rewinding_the_players_life_totals"
       ]
     ]
+  },
+  "factory_automaton_control": {
+    "source": "https://sorcerytcg.com/codex/40fc4dfb-0290-4f9e-9f98-4ad5b28ccc8f",
+    "section": "RB26.10, p. 25, Controlling Artifacts, final paragraph. Ownership and Control, default rule and carriable artifacts. Ongoing Effect, first 2 paragraphs (https://sorcerytcg.com/codex/e598f1a7-a876-431c-a414-33e1893cd4d8). Rolling Boulder (Beta, https://sorcerytcg.com/cards/rolling_boulder), Infusion Factory (Gothic, https://sorcerytcg.com/cards/infusion_factory), Grösse Poltergeist (Beta, https://sorcerytcg.com/cards/grosse_poltergeist, FAQ FWsVZ4rxgHCtjTP73mWCMa), Betrayal (Gothic, https://sorcerytcg.com/cards/betrayal), King Arthur (Arthurian Legends, https://sorcerytcg.com/cards/king_arthur, FAQ on controlling another player’s card) and Scavenging Fiend (Beta, https://sorcerytcg.com/cards/scavenging_fiend). Ordering Ongoing Effects, Timestamp Order and Dependencies in Control Effects (https://sorcerytcg.com/codex/aa624e74-7c3e-4622-8471-03e05b576c52). Mesmerism (Arthurian Legends, https://sorcerytcg.com/cards/mesmerism) and Tabula Rasa (Gothic, https://sorcerytcg.com/cards/tabula_rasa).",
+    "reviewed": "2026-12-31",
+    "decision": "When Infusion Factory animates an artifact, its conjurer controls it by default, regardless of who carried or pushed it. Grösse Poltergeist grants control at activation until it leaves the realm. Apply independent control effects from oldest to newest. A later possession overrides Mesmerism until possession ends. Reapply only effects still in force, including King Arthur’s owner override.",
+    "examples": [
+      [
+        "Rolling Boulder",
+        "Activated",
+        0,
+        "artifact_animation::factory_returns_a_pushed_boulder_to_its_conjurer"
+      ],
+      [
+        "Infusion Factory",
+        "Static",
+        0,
+        "artifact_animation::factory_returns_a_pushed_boulder_to_its_conjurer"
+      ],
+      [
+        "Infusion Factory",
+        "Static",
+        0,
+        "artifact_animation::factory_uses_the_conjurer_even_when_the_owner_carries_the_artifact"
+      ],
+      [
+        "Infusion Factory",
+        "Static",
+        0,
+        "artifact_animation::possession_after_pickup_expires_to_the_conjurer_at_a_factory"
+      ],
+      [
+        "Grösse Poltergeist",
+        "Activated",
+        0,
+        "artifact_animation::possession_after_pickup_expires_to_the_conjurer_at_a_factory"
+      ],
+      [
+        "Infusion Factory",
+        "Static",
+        0,
+        "layer_pairs::factory_restores_the_conjurer_after_betrayal_and_possession_end"
+      ],
+      [
+        "Infusion Factory",
+        "Static",
+        0,
+        "layer_pairs::possession_of_a_factory_automaton_survives_king_arthur_leaving"
+      ],
+      [
+        "Infusion Factory",
+        "Static",
+        0,
+        "catalog_minion_drags::scavenging_fiend_controls_an_opponents_ether_core_at_a_factory"
+      ],
+      [
+        "Grösse Poltergeist",
+        "Activated",
+        0,
+        "layer_pairs::factory_restores_the_conjurer_after_betrayal_and_possession_end"
+      ],
+      [
+        "Grösse Poltergeist",
+        "Activated",
+        0,
+        "layer_pairs::possession_of_a_factory_automaton_survives_king_arthur_leaving"
+      ],
+      [
+        "Betrayal",
+        "Cast",
+        0,
+        "layer_pairs::factory_restores_the_conjurer_after_betrayal_and_possession_end"
+      ],
+      [
+        "King Arthur",
+        "Static",
+        0,
+        "layer_pairs::factory_restores_the_conjurer_after_betrayal_and_possession_end"
+      ],
+      [
+        "King Arthur",
+        "Static",
+        0,
+        "layer_pairs::possession_of_a_factory_automaton_survives_king_arthur_leaving"
+      ],
+      [
+        "Scavenging Fiend",
+        "Genesis",
+        0,
+        "catalog_minion_drags::scavenging_fiend_controls_an_opponents_ether_core_at_a_factory"
+      ],
+      [
+        "Infusion Factory",
+        "Static",
+        0,
+        "layer_pairs::poltergeist_and_mesmerism_follow_activation_order_at_a_factory"
+      ],
+      [
+        "Infusion Factory",
+        "Static",
+        0,
+        "artifact_animation::possession_keeps_control_when_tabula_rasa_gains_its_bearer_ability"
+      ],
+      [
+        "Grösse Poltergeist",
+        "Activated",
+        0,
+        "layer_pairs::poltergeist_and_mesmerism_follow_activation_order_at_a_factory"
+      ],
+      [
+        "Grösse Poltergeist",
+        "Activated",
+        0,
+        "artifact_animation::possession_keeps_control_when_tabula_rasa_gains_its_bearer_ability"
+      ],
+      [
+        "Mesmerism",
+        "Cast",
+        0,
+        "layer_pairs::poltergeist_and_mesmerism_follow_activation_order_at_a_factory"
+      ],
+      [
+        "Tabula Rasa",
+        "Static",
+        0,
+        "artifact_animation::possession_keeps_control_when_tabula_rasa_gains_its_bearer_ability"
+      ]
+    ]
   }
 }
