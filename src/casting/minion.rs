@@ -188,6 +188,7 @@ pub(crate) fn locations(
     if card.def().is_token {
         return [0; 4];
     }
+    let any_site = crate::catalog::minion_genesis::cast_site_override(card, terrain);
     let required = required_cast_region(card);
     let mut legal = effect_locations(state, player, card, terrain);
     let def = card.def();
@@ -195,9 +196,15 @@ pub(crate) fn locations(
         let grants = if state.evil_in_hand(player, card)
             && !crate::catalog::permanent_actions::card_ignores_sites(card)
         {
-            state.sites.iter().flatten().fold(0, |area, site| {
-                area | crate::catalog::site_modifiers::hellmouth_area(state, site)
-            })
+            // For the new any-site casts, Hellmouth must itself reach underground.
+            state
+                .sites
+                .iter()
+                .flatten()
+                .filter(|site| any_site.is_none() || terrain.land & bit(site.sq) != 0)
+                .fold(0, |area, site| {
+                    area | crate::catalog::site_modifiers::hellmouth_area(state, site)
+                })
         } else {
             0
         };
@@ -209,10 +216,23 @@ pub(crate) fn locations(
     if !def.keywords.has(Keywords::VOIDWALK) {
         legal[Region::Void as usize] &= crate::catalog::special_actions::dreamer_voids(state, player);
     }
-    if let Some(override_sites) = crate::catalog::minion_modifiers::cast_site_override(state, player, card, own_sites)
-        .or_else(|| crate::catalog::minion_genesis::cast_site_override(card, terrain))
+    let at_sites = |surface, underground| {
+        [
+            legal[Region::Surface as usize] & surface,
+            legal[Region::Underground as usize] & underground,
+            0,
+            0,
+        ]
+    };
+    if let Some(sites) =
+        crate::catalog::minion_modifiers::cast_site_override(state, player, card, own_sites)
     {
-        return [legal[Region::Surface as usize] & override_sites, 0, 0, 0];
+        // Harbinger adds marks to own_sites. Preserve existing surface offers,
+        // but only controlled sites qualify for an allied underground cast.
+        return at_sites(sites, sites & state.site_owner_mask(player));
+    }
+    if let Some(sites) = any_site {
+        return at_sites(sites, sites);
     }
     let edge_row = |y| bit(sq_of(0, y)) | bit(sq_of(GRID_W - 1, y));
     let mut squares = u32::MAX;

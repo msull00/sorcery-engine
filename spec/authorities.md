@@ -299,3 +299,37 @@ interpretation to the exact regression and affected clause.
   paragraphs 1–3. An unanimated aura may span the void and surface while
   moving. Applying Scatter to such an aura follows from its scope and the
   FAQ excluding the site. Recompute the border along with its area.
+
+## Burrowing at special sites
+
+Reviewed 1 January 2027. RB26.10, p. 38, Burrowing, point 1, permits
+underground summons. [Casting Minions](https://sorcerytcg.com/codex/43a73161-4f77-46b1-a23a-f916223a748c?sub=98ab218df961),
+paragraphs 1 to 3, requires a legal location at declaration.
+[Location](https://sorcerytcg.com/codex/1c06ae66-10a5-4c5a-96bc-21bdcfbd2999), paragraph 3,
+distinguishes the 2 locations at a site. We apply the site condition to both.
+
+- [Weathered Trunks](https://sorcerytcg.com/cards/weathered_trunks) (Gothic)
+  needs an enemy on a site you control. See [Must Be Cast](https://sorcerytcg.com/codex/e02be40f-a696-45dd-a37d-e3019231de88),
+  paragraph 1, and the 5 December 2025 clarification naming Trunks.
+  [Harbinger](https://sorcerytcg.com/cards/harbinger) (Gothic, FAQ on combining
+  casting effects) can discount the cast. A mark doesn't confer control.
+  See [Ally](https://sorcerytcg.com/codex/040cd91a-60f2-4a12-bebc-b9bf482b9877), paragraph 2.
+- [Fey Changeling](https://sorcerytcg.com/cards/fey_changeling) and
+  [Roaming Monster](https://sorcerytcg.com/cards/roaming_monster) (Beta,
+  FAQs on free summons) allow either player's sites. Fey's FAQ on
+  inhospitable locations still requires the appropriate ability.
+- [Kingdom of Agartha](https://sorcerytcg.com/cards/kingdom_of_agartha) (Beta,
+  FAQs on activation and unprinted Burrowing) grants all 3 minions
+  [Burrowing](https://sorcerytcg.com/codex/16ed5006-40f3-4df2-8b60-6d0b13bb35a8) at 3 Earth.
+  [Hellmouth](https://sorcerytcg.com/cards/hellmouth) (Gothic) grants it
+  to [nearby](https://sorcerytcg.com/codex/7de60b0a-855c-4bab-95a7-7e6f172ba4a0)
+  [Evil](https://sorcerytcg.com/codex/400bbb94-8877-4eea-ad2d-bd466aee2622) minions being
+  summoned. Of the 3, only Roaming Monster is Evil by type.
+  A [flooded](https://sorcerytcg.com/codex/610226cf-24be-4d6b-885f-b466197672c5)
+  Hellmouth has no underground location. We apply RB26.10, p. 37,
+  Navigation Terms, point 1, and the [Shrike Orchard](https://sorcerytcg.com/cards/shrike_orchard)
+  FAQ (Gothic, subsurface targets) to the range of this grant.
+
+See the 5 [`special_sites_` tests](../tests/catalog_minion_modifiers.rs)
+listed under `burrowing_at_special_sites` in the [decision register](rulings.json).
+The Harbinger test covers underground casts only.
