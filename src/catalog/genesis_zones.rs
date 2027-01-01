@@ -341,11 +341,19 @@ fn park<const TRACE: bool, R: ScriptRegistry>(
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) {
-    state.genesis_zones.hold = false;
+    let held = std::mem::take(&mut state.genesis_zones.hold);
     if let Some(entry) = entry {
-        debug_assert!(state.genesis_zones.parked.is_none());
-        let saved = state.site_follow_up.take();
-        state.genesis_zones.parked = Some(Parked { entry, saved });
+        let parked = if let Some(previous) = state.genesis_zones.parked.take() {
+            // A summon during site installation can consume the hold and park
+            // before its caller. Otherwise this play is nested inside the waiting entry.
+            let (mut inner, outer) =
+                if held { (entry, previous.entry) } else { (previous.entry, entry) };
+            inner.0 = inner.0.then_resume(outer);
+            Parked { entry: inner, saved: previous.saved }
+        } else {
+            Parked { entry, saved: state.site_follow_up }
+        };
+        state.genesis_zones.parked = Some(parked);
         state.site_follow_up = Some(SiteFollowUp::TriggeredEntry);
     }
     crate::sites::play::finish_site_play::<TRACE, R>(state, registry, trace);

@@ -213,6 +213,115 @@ fn reed_cord_offers_hand_plays_and_a_site_draw() {
     assert_eq!(on_board(&state, "Reed Cord Measurer").len(), 1);
 }
 
+fn play_measurer(state: &mut GameState) {
+    state.sites[6] = Some(Site::played(card("Bottomless Pit"), 0, 6));
+    let unit_id = cast_minion(state, 0, "Reed Cord Measurer", 6);
+    // Leave the Pit waiting so a lost continuation is visible after the choice.
+    act(state, 0, Action::OrderGenesis { unit_id });
+}
+
+#[test]
+fn boneyard_resumes_both_measurers_after_the_nested_site_play() {
+    use sorcery_engine::engine::Placement;
+
+    let mut state = realm();
+    void(&mut state, 7);
+    void(&mut state, 8);
+    state.players[0].cemetery.push(card("Reed Cord Measurer"));
+    state.players[0].hand = vec![card("Boneyard"), card("Valley")];
+    play_measurer(&mut state);
+    act(&mut state, 0, Action::AvatarPlaySite { hand_idx: 0, sq: 7 });
+    let summon = Action::ChoosePlacement {
+        placement: Some(Placement::Cemetery { index: 0, region: Region::Surface }),
+    };
+    act(&mut state, 0, summon);
+    assert_eq!(on_board(&state, "Reed Cord Measurer").len(), 2);
+    let play = Action::AvatarPlaySite { hand_idx: 0, sq: 8 };
+    assert!(actions(&state, 0).contains(&play));
+    act(&mut state, 0, play);
+    assert_eq!(state.sites[8].unwrap().card, card("Valley"));
+    assert_eq!(on_board(&state, "Reed Cord Measurer")[0].sq, 7);
+    assert_eq!(state.players[0].cemetery.as_slice(), [card("Reed Cord Measurer")]);
+    assert!(!state.has_pending_response());
+}
+
+fn beside_boulevard(site: &str, dryad: bool) -> GameState {
+    let mut state = realm();
+    state.sites[8] = Some(Site::played(card("Boulevard of Bones"), 0, 8));
+    if site == "Imperial Road" {
+        void(&mut state, 2);
+        state.players[0].hand.push(card("Valley"));
+    } else {
+        state.players[0].hand.push(card("Just a Rock"));
+        state.players[0].collection.push(card("Scarecrow"));
+    }
+    if dryad {
+        rubble(&mut state, 5);
+        rubble(&mut state, 7);
+        atlas_top(&mut state, 0, site);
+        cast_minion(&mut state, 0, "Emberleaf Dryad", 6);
+        act(&mut state, 0, Action::AvatarPlayAtlasSite { sq: 7 });
+    } else {
+        void(&mut state, 7);
+        state.players[0].hand.insert(0, card(site));
+        play_measurer(&mut state);
+        act(&mut state, 0, Action::AvatarPlaySite { hand_idx: 0, sq: 7 });
+        assert_eq!(on_board(&state, "Reed Cord Measurer").len(), 1);
+    }
+    assert_eq!(state.sites[7].unwrap().card, card(site));
+    assert!(state.has_pending_response());
+
+    state
+}
+
+fn check_boulevard(state: &GameState) {
+    assert!(on_board(state, "Reed Cord Measurer").is_empty());
+    let skeletons = on_board(state, "Skeleton");
+    assert_eq!(skeletons.len(), 1);
+    assert_eq!((skeletons[0].sq, skeletons[0].controller), (7, 0));
+    assert!(!state.has_pending_response());
+}
+
+#[test]
+fn boulevard_keeps_the_pool_choice_during_measurer_genesis() {
+    let mut state = beside_boulevard("Dozmary Pool", false);
+    let rock = card("Just a Rock");
+    act(&mut state, 0, Action::ChooseCard { card: Some(rock) });
+    assert!(
+        state
+            .artifacts
+            .iter()
+            .any(|a| a.card == rock && a.sq == 7 && a.region == Region::Underwater)
+    );
+    check_boulevard(&state);
+}
+
+#[test]
+fn boulevard_keeps_the_trade_choice_during_measurer_genesis() {
+    let mut state = beside_boulevard("Trade Encampment", false);
+    act(&mut state, 0, Action::ChooseCard { card: Some(card("Just a Rock")) });
+    assert_eq!(state.players[0].hand, [card("Scarecrow")]);
+    assert_eq!(state.players[0].collection, [card("Just a Rock")]);
+    check_boulevard(&state);
+}
+
+#[test]
+fn boulevard_keeps_the_road_choice_during_measurer_genesis() {
+    let mut state = beside_boulevard("Imperial Road", false);
+    let at = Some(Loc { sq: 2, region: Region::Surface });
+    act(&mut state, 0, Action::ChooseGenesisTarget { id: Some(0), at });
+    assert_eq!(state.sites[2].unwrap().card, card("Valley"));
+    check_boulevard(&state);
+}
+
+#[test]
+fn boulevard_keeps_the_pool_choice_during_dryad_genesis() {
+    let mut state = beside_boulevard("Dozmary Pool", true);
+    act(&mut state, 0, choose(None));
+    assert!(state.players[0].hand.contains(&card("Just a Rock")));
+    check_boulevard(&state);
+}
+
 #[test]
 fn reed_cord_draws_a_site_instead() {
     let mut state = realm();

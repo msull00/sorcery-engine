@@ -2918,6 +2918,8 @@ Storyline / Movement on the Storyline	386e4768af50	codex_story::summoning::screa
 Storyline / Movement on the Storyline	16763d5dd8c8	catalog_site_triggers::sanctuary_flight_chooses_a_shortest_path_and_stops_for_troll_bridge
 Storyline / Movement on the Storyline	16763d5dd8c8	codex_story::competing::a_shark_already_sharing_a_portion_of_the_summoned_giant_stays_put
 Storyline / Movement on the Storyline	16763d5dd8c8	codex_story::terrain::the_shark_chooses_either_shortest_route_or_stays_put_if_iceberg_blocks_both
+Storyline / New Events Interrupt The Storyline	0afcb8086558	catalog_genesis_zones::boneyard_resumes_both_measurers_after_the_nested_site_play
+Storyline / New Events Interrupt The Storyline	0afcb8086558	site_play_during_genesis
 Storyline / New Events Interrupt The Storyline	0afcb8086558	blink::blink_resolves_the_rotated_wall_arrival_before_offering_its_draw
 Storyline / New Events Interrupt The Storyline	0afcb8086558	codex_damage::interruptions::a_ranged_sword_waits_for_all_bystanders_before_the_archers_step
 Storyline / New Events Interrupt The Storyline	0afcb8086558	codex_damage::interruptions::a_toll_can_be_prevented_before_the_move_and_attack_resumes

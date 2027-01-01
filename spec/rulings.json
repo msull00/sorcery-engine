@@ -2668,5 +2668,51 @@
         "card_faqs::magellan_globe::a_day_of_judgment_can_be_placed_across_the_edges"
       ]
     ]
+  },
+  "boneyard_nested_site_play": {
+    "source": "https://sorcerytcg.com/cards/boneyard",
+    "section": "Boneyard (Beta), FAQ on timing of resolution. RB26.10, p. 31, Triggered Abilities, first paragraph. Reed Cord Measurer (Frost Mage vs Lavamancer), Genesis (https://sorcerytcg.com/cards/reed_cord_measurer).",
+    "reviewed": "2027-01-01",
+    "decision": "A minion summoned by Boneyard resolves Genesis after entry. If Reed Cord Measurer plays Boneyard and it summons another Measurer, finish the second site play before resuming the first entry.",
+    "examples": [
+      [
+        "Boneyard",
+        "Genesis",
+        0,
+        "catalog_genesis_zones::boneyard_resumes_both_measurers_after_the_nested_site_play"
+      ]
+    ]
+  },
+  "site_play_during_genesis": {
+    "source": "https://sorcerytcg.com/codex/081fc13c-49fb-4893-90c1-1ba5324e6241?sub=cef3921b9d94",
+    "section": "Storyline, New Events Interrupt The Storyline, paragraph 1. RB26.10, p. 31, Triggered Abilities, first paragraph. Reed Cord Measurer (Frost Mage vs Lavamancer), Genesis (https://sorcerytcg.com/cards/reed_cord_measurer). Emberleaf Dryad (Frost Mage vs Lavamancer), Genesis (https://sorcerytcg.com/cards/emberleaf_dryad). Boulevard of Bones (Gothic), FAQ on an adjacent site silencing Boulevard (https://sorcerytcg.com/cards/boulevard_of_bones).",
+    "reviewed": "2027-01-01",
+    "decision": "When a site played during Genesis triggers Boulevard of Bones, keep both the Skeleton entry and the site choice. Finish them before resuming the entry of the original minion. A site that silences Boulevard prevents its trigger.",
+    "examples": [
+      [
+        "Reed Cord Measurer",
+        "Genesis",
+        0,
+        "catalog_genesis_zones::boulevard_keeps_the_pool_choice_during_measurer_genesis"
+      ],
+      [
+        "Reed Cord Measurer",
+        "Genesis",
+        0,
+        "catalog_genesis_zones::boulevard_keeps_the_trade_choice_during_measurer_genesis"
+      ],
+      [
+        "Reed Cord Measurer",
+        "Genesis",
+        0,
+        "catalog_genesis_zones::boulevard_keeps_the_road_choice_during_measurer_genesis"
+      ],
+      [
+        "Emberleaf Dryad",
+        "Genesis",
+        0,
+        "catalog_genesis_zones::boulevard_keeps_the_pool_choice_during_dryad_genesis"
+      ]
+    ]
   }
 }
