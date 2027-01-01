@@ -286,6 +286,401 @@ fn genesis_mana_towers_beacon_and_tadpole_pool() {
 }
 
 #[test]
+fn brook_marks_survive_while_onslaught_suppresses_the_held_disable() {
+    let registry = StaticScriptRegistry::build();
+    let mut state = realm();
+    state.sites[12] = Some(Site::played(card("Permafrost"), 0, 12));
+    state.sites[1] = Some(Site::played(card("Pristine Paradise"), 0, 1));
+    state.sites[2] = Some(Site::played(card("Pristine Paradise"), 0, 2));
+    let swans = summon_token_at(&mut state, "Swan Maidens", 0, 12, Region::Surface).unwrap();
+    play_site(&mut state, &registry, 0, "Babbling Brook", 6);
+    pass_to_player_main(&mut state, &registry);
+    pass_to_player_main(&mut state, &registry);
+
+    // Also check an ally whose controller changes after the first disable pass.
+    let mut taken = state.clone();
+    let avatar = taken.unit_index(taken.players[1].avatar_unit_id).unwrap();
+    taken.units[avatar].sq = 13;
+    pass_to_player_main(&mut taken, &registry);
+    for sq in 14..19 {
+        taken.sites[sq] = Some(Site::played(card("Pristine Paradise"), 1, sq as u8));
+    }
+    for (s, player) in [(&mut state, 0u8), (&mut taken, 1)] {
+        s.gain_mana(player, 15);
+        let caster_id = s.players[player as usize].avatar_unit_id;
+        for (name, target_unit) in [
+            ("Mesmerism", Some(swans)),
+            ("Onslaught", None),
+            ("Fade", Some(swans)),
+        ] {
+            if player == 0 && name == "Mesmerism" {
+                continue;
+            }
+            s.players[player as usize].hand = vec![card(name)];
+            act(
+                s,
+                &registry,
+                player,
+                Action::CastMagic {
+                    hand_idx: 0,
+                    caster_id,
+                    target_sq: None,
+                    target_unit,
+                },
+            );
+        }
+        sorcery_engine::effects::grant_ward(s, swans);
+        check_state_based(s);
+        let unit = &s.units[s.unit_index(swans).unwrap()];
+        assert!(!unit.is_disabled());
+        assert_eq!((unit.stealth, unit.ward), (true, true), "player {player}");
+    }
+
+    pass_to_player_main(&mut state, &registry);
+    let unit = &state.units[state.unit_index(swans).unwrap()];
+    assert!(unit.is_disabled());
+    assert!(!unit.stealth && !unit.ward);
+}
+
+#[test]
+fn brook_animated_ice_age_resumes_with_highgate_guide_after_expiry() {
+    let registry = StaticScriptRegistry::build();
+    let mut state = realm();
+    state.sites[12] = Some(Site::played(card("Permafrost"), 1, 12));
+    for sq in 15..19 {
+        state.sites[sq] = Some(Site::played(card("Pristine Paradise"), 1, sq as u8));
+    }
+    let aura = place_aura(&mut state, &registry, "Man-made Ice Age", 1, 6);
+    let caster_id = state.players[1].avatar_unit_id;
+    let index = state.unit_index(caster_id).unwrap();
+    state.units[index].card = card("Enchantress");
+    play_site(&mut state, &registry, 0, "Babbling Brook", 6);
+    pass_to_player_main(&mut state, &registry);
+
+    state.players[1].hand = vec![card("Highgate Guide")];
+    act(
+        &mut state,
+        &registry,
+        1,
+        Action::CastMinion {
+            hand_idx: 0,
+            sq: 13,
+            region: Region::Surface,
+        },
+    );
+    act(
+        &mut state,
+        &registry,
+        1,
+        Action::AnimateAura {
+            aura_id: Some(aura),
+        },
+    );
+    assert!(!state.units[state.unit_index(aura).unwrap()].is_disabled());
+    check_state_based(&mut state);
+    pass_to_player_main(&mut state, &registry);
+    // A fresh arrival off Permafrost can only be disabled by Ice Age.
+    let victim = summon_token_at(&mut state, "Bosk Troll", 0, 7, Region::Surface).unwrap();
+    check_state_based(&mut state);
+    assert!(
+        state
+            .auras
+            .iter()
+            .any(|a| a.id == aura && a.animation.is_some())
+    );
+    assert!(state.units[state.unit_index(victim).unwrap()].is_disabled());
+}
+
+#[test]
+fn permafrost_keeps_babbling_brook_disable_until_departure() {
+    let registry = StaticScriptRegistry::build();
+    let mut state = realm();
+    state.sites[12] = Some(Site::played(card("Permafrost"), 1, 12));
+    let held = summon_token_at(&mut state, "Swan Maidens", 1, 12, Region::Surface).unwrap();
+    let free = summon_token_at(&mut state, "Swan Maidens", 1, 7, Region::Surface).unwrap();
+    let disabled = |s: &GameState, id| s.units[s.unit_index(id).unwrap()].is_disabled();
+
+    play_site(&mut state, &registry, 0, "Babbling Brook", 6);
+    assert!(disabled(&state, held) && disabled(&state, free));
+    pass_to_player_main(&mut state, &registry);
+    assert!(disabled(&state, held) && disabled(&state, free));
+    pass_to_player_main(&mut state, &registry);
+    assert!(!disabled(&state, free));
+    assert!(disabled(&state, held));
+
+    sorcery_engine::effects::move_unit_to(&mut state, held, 13, Region::Surface);
+    check_state_based(&mut state);
+    assert!(!disabled(&state, held));
+}
+
+#[test]
+fn tabula_rasa_suppresses_brooks_disable_on_permafrost_until_detached() {
+    let registry = StaticScriptRegistry::build();
+    let mut state = realm();
+    state.sites[12] = Some(Site::played(card("Permafrost"), 1, 12));
+    let swans = summon_token_at(&mut state, "Swan Maidens", 1, 12, Region::Surface).unwrap();
+    let disabled = |s: &GameState| s.units[s.unit_index(swans).unwrap()].is_disabled();
+    play_site(&mut state, &registry, 0, "Babbling Brook", 6);
+    assert!(disabled(&state));
+    state.gain_mana(0, 2);
+    state.players[0].hand = vec![card("Tabula Rasa")];
+    act(
+        &mut state,
+        &registry,
+        0,
+        Action::CastCarriedArtifact {
+            hand_idx: 0,
+            unit_id: swans,
+        },
+    );
+    assert!(state.units[state.unit_index(swans).unwrap()].silenced);
+    assert!(!disabled(&state));
+    pass_to_player_main(&mut state, &registry);
+    pass_to_player_main(&mut state, &registry);
+    assert!(!disabled(&state));
+    state.artifacts.clear();
+    check_state_based(&mut state);
+    assert!(disabled(&state));
+}
+
+#[test]
+fn key_to_the_city_suppresses_a_held_brook_disable() {
+    let registry = StaticScriptRegistry::build();
+    let mut state = realm();
+    state.sites[12] = Some(Site::played(card("Permafrost"), 1, 12));
+    let swans = summon_token_at(&mut state, "Swan Maidens", 1, 12, Region::Surface).unwrap();
+    play_site(&mut state, &registry, 0, "Babbling Brook", 6);
+    pass_to_player_main(&mut state, &registry);
+    pass_to_player_main(&mut state, &registry);
+    let index = state.unit_index(swans).unwrap();
+    assert!(state.units[index].is_disabled());
+    let id = state.alloc_id();
+    state.artifacts.push(Artifact {
+        id,
+        card: card("Key to the City"),
+        owner: 1,
+        controller: 1,
+        sq: 12,
+        region: Region::Surface,
+        carried_by: Some(swans),
+        tapped: false,
+        facing: 0,
+    });
+    check_state_based(&mut state);
+    assert!(!state.units[index].is_disabled());
+    state.artifacts.clear();
+    check_state_based(&mut state);
+    assert!(state.units[index].is_disabled());
+}
+
+#[test]
+fn shapeshift_rechecks_site_protection_after_brook_expires() {
+    let registry = StaticScriptRegistry::build();
+    let mut state = realm();
+    for sq in [1, 2, 3, 4, 5] {
+        state.sites[sq] = None;
+    }
+    state.sites[12] = Some(Site::played(card("Permafrost"), 0, 12));
+    let swans = summon_token_at(&mut state, "Swan Maidens", 0, 12, Region::Surface).unwrap();
+    play_site(&mut state, &registry, 0, "Babbling Brook", 6);
+    pass_to_player_main(&mut state, &registry);
+    pass_to_player_main(&mut state, &registry);
+    for (name, disabled) in [
+        ("Yog-Sothoth", false),
+        ("Monks of Kobalsa", false),
+        ("Arctic Fox", false),
+        ("Gossamer Ghost", false),
+        ("Bosk Troll", true),
+    ] {
+        let mut state = state.clone();
+        state.gain_mana(0, 4);
+        state.players[0].hand = vec![card("Shapeshift")];
+        let form = card(name);
+        state.players[0].spellbook.push(form);
+        let caster_id = state.players[0].avatar_unit_id;
+        act(
+            &mut state,
+            &registry,
+            0,
+            Action::CastMagic {
+                hand_idx: 0,
+                caster_id,
+                target_sq: None,
+                target_unit: None,
+            },
+        );
+        act(
+            &mut state,
+            &registry,
+            0,
+            Action::ChooseGenesisTarget {
+                id: Some(swans),
+                at: None,
+            },
+        );
+        act(
+            &mut state,
+            &registry,
+            0,
+            Action::ChooseCard { card: Some(form) },
+        );
+        let transformed = &state.units[state.unit_index(swans).unwrap()];
+        assert_eq!(transformed.card, form);
+        assert_eq!(transformed.is_disabled(), disabled, "{name}");
+    }
+}
+
+#[test]
+fn windblast_ends_brooks_disable_only_on_leaving_silenced_permafrost() {
+    use sorcery_engine::engine::{CardinalDirection, CastSource, CastTarget, MovementTarget};
+
+    let registry = StaticScriptRegistry::build();
+    let mut state = realm();
+    state.sites[0] = Some(Site::played(card("Spire"), 0, 0));
+    for sq in [12, 14] {
+        state.sites[sq] = Some(Site::played(card("Permafrost"), 1, sq as u8));
+    }
+    let moved = summon_token_at(&mut state, "Swan Maidens", 1, 12, Region::Surface).unwrap();
+    let blocked = summon_token_at(&mut state, "Swan Maidens", 1, 14, Region::Surface).unwrap();
+    play_site(&mut state, &registry, 0, "Babbling Brook", 8);
+    pass_to_player_main(&mut state, &registry);
+    pass_to_player_main(&mut state, &registry);
+    play_site(&mut state, &registry, 0, "Leadworks", 8);
+    assert!(state.site_is_silenced(12) && state.site_is_silenced(14));
+    let disabled = |s: &GameState, id| s.units[s.unit_index(id).unwrap()].is_disabled();
+    assert!(disabled(&state, moved) && disabled(&state, blocked));
+    let mut independent = state.clone();
+    let index = independent.unit_index(moved).unwrap();
+    independent.units[index].disabled = true;
+    sorcery_engine::effects::move_unit_to(&mut independent, moved, 13, Region::Surface);
+    check_state_based(&mut independent);
+    assert!(independent.units[index].disabled);
+    independent.units[index].disabled = false;
+    assert!(!disabled(&independent, moved));
+
+    state.gain_mana(0, 2);
+    state.players[0].hand = vec![card("Windblast")];
+    let caster_id = state.players[0].avatar_unit_id;
+    let index = state.unit_index(caster_id).unwrap();
+    state.units[index].tapped = false;
+    act(
+        &mut state,
+        &registry,
+        0,
+        Action::CastSpell {
+            source: CastSource::Hand(0),
+            caster_id,
+            target: CastTarget::Movement(MovementTarget::Direction(CardinalDirection::East)),
+        },
+    );
+    assert_eq!(state.units[state.unit_index(moved).unwrap()].sq, 13);
+    assert_eq!(state.units[state.unit_index(blocked).unwrap()].sq, 14);
+    assert!(!disabled(&state, moved));
+    assert!(disabled(&state, blocked));
+    sorcery_engine::effects::move_unit_to(&mut state, moved, 12, Region::Surface);
+    check_state_based(&mut state);
+    assert!(!disabled(&state, moved));
+    pass_to_player_main(&mut state, &registry);
+    pass_to_player_main(&mut state, &registry);
+    assert!(!disabled(&state, moved));
+    assert!(disabled(&state, blocked));
+}
+
+#[test]
+fn overlapping_brooks_on_silenced_permafrost_expire_by_controller() {
+    let registry = StaticScriptRegistry::build();
+    let mut state = realm();
+    state.sites[12] = Some(Site::played(card("Permafrost"), 1, 12));
+    let swans = summon_token_at(&mut state, "Swan Maidens", 1, 12, Region::Surface).unwrap();
+    play_site(&mut state, &registry, 0, "Babbling Brook", 6);
+    pass_to_player_main(&mut state, &registry);
+    play_site(&mut state, &registry, 1, "Babbling Brook", 18);
+    pass_to_player_main(&mut state, &registry);
+    play_site(&mut state, &registry, 0, "Leadworks", 8);
+    assert!(state.site_is_silenced(12));
+    let late = summon_token_at(&mut state, "Swan Maidens", 0, 12, Region::Surface).unwrap();
+    sorcery_engine::effects::move_unit_to(&mut state, swans, 13, Region::Surface);
+    check_state_based(&mut state);
+    let disabled = |s: &GameState, id| s.units[s.unit_index(id).unwrap()].is_disabled();
+    assert!(disabled(&state, swans) && disabled(&state, late));
+    pass_to_player_main(&mut state, &registry);
+    assert!(!disabled(&state, swans) && !disabled(&state, late));
+}
+
+#[test]
+fn permafrost_keeps_brooks_disable_when_atlas_wanderers_move_the_site() {
+    let registry = StaticScriptRegistry::build();
+    let mut state = realm();
+    state.sites[12] = Some(Site::played(card("Permafrost"), 1, 12));
+    state.sites[13] = Some(Site::played(card("Valley"), 0, 13));
+    let swans = summon_token_at(&mut state, "Swan Maidens", 1, 12, Region::Surface).unwrap();
+    play_site(&mut state, &registry, 0, "Babbling Brook", 6);
+    assert!(state.units[state.unit_index(swans).unwrap()].is_disabled());
+
+    state.gain_mana(0, 5);
+    state.players[0].hand = vec![card("Atlas Wanderers")];
+    act(
+        &mut state,
+        &registry,
+        0,
+        Action::CastMinion {
+            hand_idx: 0,
+            sq: 13,
+            region: Region::Surface,
+        },
+    );
+    act(
+        &mut state,
+        &registry,
+        0,
+        Action::ChooseSiteGenesisTarget {
+            source_sq: 13,
+            target_sq: 12,
+        },
+    );
+    assert_eq!(state.sites[13].unwrap().card, card("Permafrost"));
+    let moved = &state.units[state.unit_index(swans).unwrap()];
+    assert_eq!(moved.sq, 13);
+    assert!(moved.is_disabled());
+    pass_to_player_main(&mut state, &registry);
+    pass_to_player_main(&mut state, &registry);
+    assert!(state.units[state.unit_index(swans).unwrap()].is_disabled());
+    sorcery_engine::effects::move_unit_to(&mut state, swans, 14, Region::Surface);
+    check_state_based(&mut state);
+    assert!(!state.units[state.unit_index(swans).unwrap()].is_disabled());
+}
+
+#[test]
+fn permafrost_holds_late_arrivals_but_does_not_extend_babbling_brooks_area() {
+    let registry = StaticScriptRegistry::build();
+    let mut state = realm();
+    state.sites[12] = Some(Site::played(card("Permafrost"), 1, 12));
+    play_site(&mut state, &registry, 0, "Babbling Brook", 6);
+    pass_to_player_main(&mut state, &registry);
+    let swans = summon_token_at(&mut state, "Swan Maidens", 1, 12, Region::Surface).unwrap();
+    check_state_based(&mut state);
+    assert!(state.units[state.unit_index(swans).unwrap()].is_disabled());
+    pass_to_player_main(&mut state, &registry);
+
+    let cat = summon_token_at(&mut state, "Lugbog Cat", 0, 12, Region::Surface).unwrap();
+    check_state_based(&mut state);
+    assert!(!state.units[state.unit_index(cat).unwrap()].is_disabled());
+    pass_to_player_main(&mut state, &registry);
+    pass_to_player_main(&mut state, &registry);
+    act(
+        &mut state,
+        &registry,
+        0,
+        Action::AttackUnit {
+            attacker_id: cat,
+            target_id: swans,
+        },
+    );
+    assert!(state.unit_index(swans).is_none());
+    assert_eq!(state.units[state.unit_index(cat).unwrap()].damage, 0);
+}
+
+#[test]
 fn genesis_auras_brook_hills_leadworks_quagmire_smoldering_spore_orpheus() {
     let registry = StaticScriptRegistry::build();
     let mut state = realm();

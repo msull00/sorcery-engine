@@ -251,6 +251,41 @@ pub(crate) fn unit_disabled_by_site(state: &GameState, unit: &Unit) -> bool {
     geometry::occupied_squares(unit) & brook != 0
 }
 
+/// Attach the replacement duration to the occupied sites, independently of
+/// Brook's controller and any other disable that expires at turn start.
+pub(crate) fn retain_brook_disables(state: &mut GameState) {
+    let brook = state
+        .site_modifiers
+        .area_mask(NearbySiteEffect::DisableMinionsAtop);
+    if brook == 0 {
+        return;
+    }
+    let permafrost = super::site_triggers::permafrost_mask(state);
+    if permafrost == 0 {
+        return;
+    }
+    for index in 0..state.units.len() {
+        let unit = &state.units[index];
+        // Animated permanents still use the live area check for their other form.
+        if !unit.location_disabled
+            || unit.is_avatar
+            || unit.region != Region::Surface
+            || unit.card.def().card_type != CardType::Minion
+        {
+            continue;
+        }
+        let occupied = geometry::occupied_squares(unit);
+        if occupied & brook != 0
+            && occupied & permafrost != 0
+            && !state.unit_ignores_site_abilities(unit)
+        {
+            let held = unit.brook_holds.map_or(0, std::num::NonZeroU32::get);
+            state.units[index].brook_holds =
+                std::num::NonZeroU32::new(held | (occupied & permafrost));
+        }
+    }
+}
+
 pub(crate) fn hellmouth_area(state: &GameState, site: &Site) -> u32 {
     if site.card.site_modifier() == Some(crate::sites::rules::SiteModifier::NearbyEvilBurrowing)
         && site_active(state, site)

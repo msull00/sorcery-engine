@@ -229,6 +229,9 @@ pub(crate) fn shift_occupants(
     let live = (1u64 << state.units.len()) - 1;
     let anchored = state.realm.with_riders(oversized, live);
     for (index, unit) in state.units.iter_mut().enumerate() {
+        if let Some(holds) = unit.brook_holds {
+            unit.brook_holds = std::num::NonZeroU32::new(shifted(holds.get()));
+        }
         if crate::ecs::geometry::rides_site(unit)
             && let Some(crate::ecs::geometry::Footprint::Expanding { above, below }) = &mut unit.footprint
         {

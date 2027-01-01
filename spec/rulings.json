@@ -355,6 +355,136 @@
       ]
     ]
   },
+  "permafrost_babbling_brook": {
+    "source": "https://sorcerytcg.com/cards/permafrost",
+    "section": "Permafrost (Frost Mage vs. Lavamancer), FAQ 96ed6992-6fa8-4899-8178-ce2ed4fdaab8, How does this effect work? Babbling Brook (Arthurian Legends), Genesis, https://sorcerytcg.com/cards/babbling_brook. Atlas Wanderers (Alpha, Beta), normal size FAQ FWsVZ4rxgHCtjTP73mVsYy, https://sorcerytcg.com/cards/atlas_wanderers. Codex, Site, final paragraph, https://sorcerytcg.com/codex/5e633a96-c807-4915-be05-e83cacfcbfd6. RB26.10 p. 38, Disable, step 2.",
+    "reviewed": "2026-12-31",
+    "decision": "A minion disabled by Babbling Brook on Permafrost stays disabled until it leaves that site. It cannot strike even after Brook expires or Permafrost carries it outside the area. Minions arriving after expiry are unaffected by that Brook.",
+    "examples": [
+      [
+        "Permafrost",
+        "Static",
+        0,
+        "catalog_site_modifiers::permafrost_keeps_babbling_brook_disable_until_departure"
+      ],
+      [
+        "Babbling Brook",
+        "Genesis",
+        0,
+        "catalog_site_modifiers::permafrost_holds_late_arrivals_but_does_not_extend_babbling_brooks_area"
+      ],
+      [
+        "Atlas Wanderers",
+        "Genesis",
+        0,
+        "catalog_site_modifiers::permafrost_keeps_brooks_disable_when_atlas_wanderers_move_the_site"
+      ]
+    ]
+  },
+  "permafrost_brook_silence": {
+    "source": "https://sorcerytcg.com/cards/permafrost",
+    "section": "Permafrost (Frost Mage vs. Lavamancer), FAQ 96ed6992-6fa8-4899-8178-ce2ed4fdaab8, How does this effect work? Leadworks (Gothic), Genesis, https://sorcerytcg.com/cards/leadworks. Windblast (Alpha, Beta), simultaneous movement FAQ FWsVZ4rxgHCtjTP73mU3S0, https://sorcerytcg.com/cards/windblast. Codex, Silenced, opening paragraph, https://sorcerytcg.com/codex/ad3816bb-9097-42bb-9231-4d9311f4a7e9.",
+    "reviewed": "2026-12-31",
+    "decision": "Silencing Permafrost prevents new holds. A disable already held ends when the minion leaves, even during silence. A blocked push leaves it in place. Each active Babbling Brook still applies in its own area.",
+    "examples": [
+      [
+        "Permafrost",
+        "Static",
+        0,
+        "catalog_site_modifiers::windblast_ends_brooks_disable_only_on_leaving_silenced_permafrost"
+      ],
+      [
+        "Windblast",
+        "Cast",
+        0,
+        "catalog_site_modifiers::windblast_ends_brooks_disable_only_on_leaving_silenced_permafrost"
+      ],
+      [
+        "Leadworks",
+        "Genesis",
+        0,
+        "catalog_site_modifiers::overlapping_brooks_on_silenced_permafrost_expire_by_controller"
+      ],
+      [
+        "Babbling Brook",
+        "Genesis",
+        0,
+        "catalog_site_modifiers::overlapping_brooks_on_silenced_permafrost_expire_by_controller"
+      ]
+    ]
+  },
+  "permafrost_brook_protection": {
+    "source": "https://sorcerytcg.com/codex/5b78b0b7-6d27-421b-898e-cc69bd33771b",
+    "section": "Can't be Modified, opening paragraph. Tabula Rasa (Gothic), bearer restriction, https://sorcerytcg.com/cards/tabula_rasa. Key to the City (Gothic), protection FAQ 49e732a0-b4da-4abc-bd9d-5f0f7cddd63c, https://sorcerytcg.com/cards/key_to_the_city. Shapeshift (Arthurian Legends), new form, https://sorcerytcg.com/cards/shapeshift. Yog-Sothoth (Gothic), site protection FAQ 1402bf22-0d5d-465c-9f09-8b33dd72e0e8, https://sorcerytcg.com/cards/yog_sothoth. Codex, Transform, opening paragraph, https://sorcerytcg.com/codex/c27cbd3f-39d3-46b0-8133-37063e86df7e.",
+    "reviewed": "2026-12-31",
+    "decision": "Permafrost changes how long Babbling Brook's disable lasts. It remains a site effect. Check protection and immunity even after Brook expires. A transformed minion keeps the effect but uses its new form's protections.",
+    "examples": [
+      [
+        "Tabula Rasa",
+        "Static",
+        0,
+        "catalog_site_modifiers::tabula_rasa_suppresses_brooks_disable_on_permafrost_until_detached"
+      ],
+      [
+        "Key to the City",
+        "Static",
+        1,
+        "catalog_site_modifiers::key_to_the_city_suppresses_a_held_brook_disable"
+      ],
+      [
+        "Shapeshift",
+        "Cast",
+        2,
+        "catalog_site_modifiers::shapeshift_rechecks_site_protection_after_brook_expires"
+      ],
+      [
+        "Yog-Sothoth",
+        "Static",
+        2,
+        "catalog_site_modifiers::shapeshift_rechecks_site_protection_after_brook_expires"
+      ]
+    ]
+  },
+  "permafrost_brook_suppression": {
+    "source": "https://sorcerytcg.com/cards/onslaught",
+    "section": "Onslaught, FAQ 2138278c-89f9-46d6-bf15-661be5355697, duration of suppression. Fade, Stealth grant, https://sorcerytcg.com/cards/fade. Codex, Disabled, opening paragraph, https://sorcerytcg.com/codex/08fff20b-76c1-45c3-b13f-989202cdacf0.",
+    "reviewed": "2026-12-31",
+    "decision": "Onslaught suppresses the disable held by Permafrost. That disable cannot remove Stealth or Ward while suppressed. It resumes when Onslaught ends if the minion hasn't left.",
+    "examples": [
+      [
+        "Onslaught",
+        "Cast",
+        0,
+        "catalog_site_modifiers::brook_marks_survive_while_onslaught_suppresses_the_held_disable"
+      ],
+      [
+        "Fade",
+        "Cast",
+        0,
+        "catalog_site_modifiers::brook_marks_survive_while_onslaught_suppresses_the_held_disable"
+      ]
+    ]
+  },
+  "permafrost_brook_animated_protection": {
+    "source": "https://sorcerytcg.com/codex/2a4648bf-d6e6-4167-ac6b-2ee30f393d86",
+    "section": "Protected from X, first restriction. Highgate Guide, nearby allies, https://sorcerytcg.com/cards/highgate_guide. Enchantress, animation before resolution, https://sorcerytcg.com/cards/enchantress. Man-made Ice Age, surface disable, https://sorcerytcg.com/cards/man_made_ice_age.",
+    "reviewed": "2026-12-31",
+    "decision": "Highgate Guide protects the allied animated Man-made Ice Age from sites. After Babbling Brook expires, Ice Age disables a new arrival on another affected site.",
+    "examples": [
+      [
+        "Highgate Guide",
+        "Static",
+        0,
+        "catalog_site_modifiers::brook_animated_ice_age_resumes_with_highgate_guide_after_expiry"
+      ],
+      [
+        "Man-made Ice Age",
+        "Static",
+        0,
+        "catalog_site_modifiers::brook_animated_ice_age_resumes_with_highgate_guide_after_expiry"
+      ]
+    ]
+  },
   "permafrost_departure": {
     "source": "https://sorcerytcg.com/cards/permafrost",
     "section": "Permafrost (Frost Mage vs. Lavamancer), static disable duration. Applied to forced departures caused by Windblast.",
