@@ -1449,6 +1449,26 @@
       ]
     ]
   },
+  "damage_prevention_order": {
+    "source": "https://sorcerytcg.com/codex/d54c08da-2107-484a-9f68-123bb62581b5?sub=7db01b37e2b5",
+    "section": "Damage, Preventing Damage, steps 1 and 2",
+    "reviewed": "2027-01-01",
+    "decision": "After damage modifiers, each player chooses the order of their own prevention effects and resolves them immediately. The active player goes first.",
+    "examples": [
+      [
+        "Makeshift Barricade",
+        "Static",
+        0,
+        "card_text_audit::a_giant_can_use_any_barricade_it_covers_when_damage_resolves"
+      ],
+      [
+        "Makeshift Barricade",
+        "Static",
+        0,
+        "card_text_audit::opposing_barricades_are_chosen_active_player_first"
+      ]
+    ]
+  },
   "simultaneous_allied_prevention": {
     "source": "https://sorcerytcg.com/faqs",
     "section": "Makeshift Barricade, simultaneous damage to multiple minions.",

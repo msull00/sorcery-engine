@@ -1,7 +1,7 @@
 //! Damage and strike continuations for effects outside combat and flight.
 
 use crate::cards::{CardId, CardType};
-use crate::damage::prevention::DamageBatch;
+use crate::damage::prevention::{DamageAmount, DamageBatch, Impact};
 use crate::damage::redirect::{self as damage_redirect, Hit, Redirect};
 use crate::ecs::credit::Cause;
 use crate::effects::{EffectCtx, ScriptRegistry, TraceHit};
@@ -255,7 +255,9 @@ impl Source {
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct ScriptedDamage {
     damage: DamageBatch<crate::state::PerUnit<Option<crate::damage::prevention::Impact>>>,
-    card: CardId,
+    card: Option<CardId>,
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
+    standalone: Vec<DamageAmount>,
     credit: Option<(Cause, u16)>,
     after: Return,
 }
@@ -324,6 +326,20 @@ pub(crate) fn start_card<const TRACE: bool, R: ScriptRegistry>(
     }
 }
 
+pub(crate) fn pending_barriers(
+    state: &mut GameState,
+    hits: smallvec::SmallVec<[Impact; 2]>,
+    totals: &[DamageAmount],
+) {
+    state.scripted_damage = Some(Box::new(ScriptedDamage {
+        damage: DamageBatch::pending_barriers(state.active_player, hits),
+        card: None,
+        standalone: totals.to_vec(),
+        credit: None,
+        after: Return::Caller,
+    }));
+}
+
 /// Resolve a non-unit card's damage without recursing into its parent. A
 /// suspended parent supplies its continuation only when a decision is needed.
 pub(crate) fn card_damage(
@@ -350,7 +366,7 @@ pub(crate) fn card_damage(
     };
     let damage = damage.advance(state, card, credit, |_, id| on_damage(id))?;
     state.scripted_damage = Some(Box::new(ScriptedDamage {
-        damage, card, credit, after: Return::Caller,
+        damage, card: Some(card), standalone: Vec::new(), credit, after: Return::Caller,
     }));
     pending_return(state)
 }
@@ -542,7 +558,8 @@ pub(crate) fn resolve<const TRACE: bool, R: ScriptRegistry>(
     damage.lethal_effect = source.lethal;
     ScriptedDamage {
         damage,
-        card: source.card,
+        card: Some(source.card),
+        standalone: Vec::new(),
         credit: source.credit,
         after,
     }
@@ -568,7 +585,7 @@ pub(crate) fn wait_for_choice(state: &mut GameState) -> bool {
 
 impl ScriptedDamage {
     pub(crate) fn card(&self) -> Option<CardId> {
-        pending_card(self.card, self.is_strike(), &self.after)
+        pending_card(self.card?, self.is_strike(), &self.after)
     }
 
     pub(crate) fn is_strike(&self) -> bool {
@@ -604,8 +621,16 @@ impl ScriptedDamage {
         registry: &R,
         trace: &mut Vec<TraceHit>,
     ) {
+        let Some(card) = self.card else {
+            if self.damage.awaiting_prevention(state) {
+                state.scripted_damage = Some(Box::new(self));
+            } else {
+                crate::effects::finish_damage_batch(state, None, None, &self.standalone);
+            }
+            return;
+        };
         if let Return::Splash(next) = &mut self.after {
-            if let Some(damage) = self.damage.advance(state, self.card, self.credit, |_, id| next.damaged(id)) {
+            if let Some(damage) = self.damage.advance(state, card, self.credit, |_, id| next.damaged(id)) {
                 state.scripted_damage = Some(Box::new(Self { damage, ..self }));
             } else {
                 self.after.finish::<TRACE, R>(state, Vec::new(), registry, trace);
@@ -621,8 +646,8 @@ impl ScriptedDamage {
         let mut site_credit = None;
         if let Some(damage) =
             self.damage
-                .advance_group(state, self.card, self.credit, group, |state, recipient, amount| {
-                    self.after.on_damage(state, self.card, recipient, amount);
+                .advance_group(state, card, self.credit, group, |state, recipient, amount| {
+                    self.after.on_damage(state, card, recipient, amount);
                     if let Return::SiteStrike { attacker: Some(attacker) } = self.after {
                         site_credit = Some(crate::catalog::warp::StrikeCredit {
                             attacker,
