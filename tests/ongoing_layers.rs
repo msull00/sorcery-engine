@@ -666,6 +666,352 @@ fn silence_affects_whole_sites_and_keeps_marks_grants_and_oversized_shape() {
 }
 
 #[test]
+fn bower_replaces_printed_mortal_and_silences_both_sisters() {
+    for name in ["Sisters of Silence", "Sister Stefánia"] {
+        let mut state = realm();
+        let sisters = minion(&mut state, name, 1, 7);
+        let beast = minion(&mut state, "Brown Bears", 1, 8);
+        state.sites[3] = Some(Site::played(card("Bower of Bliss"), 0, 3));
+        check_state_based(&mut state);
+        assert!(unit(&state, sisters).silenced);
+        assert!(!unit(&state, beast).silenced);
+        let view = sorcery_engine::ecs::query::View::new(&state);
+        let current = view.effective_unit(sisters.try_into().unwrap()).unwrap();
+        assert!(current.matches_tribes(sorcery_engine::tribes::Beast));
+        assert!(!current.matches_tribes(sorcery_engine::tribes::Mortal));
+    }
+}
+
+#[test]
+fn silent_hills_stops_animated_rain_before_bower_silences_the_sisters() {
+    for name in ["Sisters of Silence", "Sister Stefánia"] {
+        let mut state = realm_with_avatar("Enchantress");
+        let caster = state.players[0].avatar_unit_id;
+        let play = |state: &mut GameState, action| {
+            assert!(expand_actions_with(state, 0, &NoopRegistry).contains(&action), "{action:?}");
+            apply_action_without_hooks(state, 0, action).unwrap();
+        };
+        state.sites[1] = None;
+        state.players[0].hand = vec![card("Silent Hills")];
+        play(&mut state, Action::AvatarPlaySite { hand_idx: 0, sq: 1 });
+        let sisters = minion(&mut state, name, 1, 9);
+        let sparrow = minion(&mut state, "Grain Sparrow", 1, 14);
+        let mut bower = Site::played(card("Bower of Bliss"), 0, 3);
+        bower.bower_after = Some(sparrow);
+        state.sites[3] = Some(bower);
+        state.players[0].hand = vec![card("Acid Rain")];
+        play(&mut state, Action::CastAura { hand_idx: 0, anchor_sq: 2 });
+        let rain = state.auras[0].id;
+        state.players[0].hand = vec![card("Kythera Mechanism")];
+        play(&mut state, Action::CastCarriedArtifact { hand_idx: 0, unit_id: caster });
+        play(&mut state, Action::AnimateAura { aura_id: Some(rain) });
+        assert!(!state.has_pending_response());
+        check_state_based(&mut state);
+        assert!(unit(&state, rain).silenced);
+        assert!(!state.site_is_silenced(3));
+        assert!(unit(&state, sisters).silenced);
+        assert!(!unit(&state, sparrow).silenced, "{name}");
+        assert!(state.unit_keywords(unit(&state, sparrow)).has(Keywords::AIRBORNE));
+    }
+}
+
+fn animated_rain_with_bower(name: &str, order: &str) -> (GameState, u16, u16) {
+    let mut state = realm_with_avatar("Enchantress");
+    state.sites[3] = None;
+    let caster = state.players[0].avatar_unit_id;
+    let mut sisters = 0;
+    let play = |state: &mut GameState, action| {
+        assert!(expand_actions_with(state, 0, &NoopRegistry).contains(&action), "{action:?}");
+        apply_action_without_hooks(state, 0, action).unwrap();
+    };
+    for source in order.chars() {
+        match source {
+            'B' => {
+                state.players[0].hand = vec![card("Bower of Bliss")];
+                play(&mut state, Action::AvatarPlaySite { hand_idx: 0, sq: 3 });
+            }
+            'R' => {
+                state.players[0].hand = vec![card("Acid Rain")];
+                play(&mut state, Action::CastAura { hand_idx: 0, anchor_sq: 2 });
+            }
+            'G' | 'C' | 'H' => {
+                use sorcery_engine::engine::CemeteryCard;
+                let sq = match source {
+                    'H' => 14,
+                    'G' => 9,
+                    _ => 7,
+                };
+                sisters = minion(&mut state, name, 0, sq);
+                state.players[0].cemetery.push(card("Sister Stefánia"));
+                state.players[0].hand = vec![card("The Pallid Bust")];
+                play(&mut state, Action::CastCarriedArtifact { hand_idx: 0, unit_id: sisters });
+                if !state.auras.is_empty() {
+                    play(&mut state, Action::AnimateAura { aura_id: None });
+                }
+                play(&mut state, Action::ChooseCemeteryCard {
+                    card: Some(CemeteryCard { owner: 0, index: 0 }),
+                });
+            }
+            'L' => {
+                let slot = state.unit_index(caster).unwrap();
+                state.units[slot].tapped = false;
+                state.units[slot].sq = 18;
+                state.sites[19] = None;
+                state.players[0].hand = vec![card("Silent Hills")];
+                play(&mut state, Action::AvatarPlaySite { hand_idx: 0, sq: 19 });
+                state.units[slot].sq = 2;
+            }
+            _ => sisters = minion(&mut state, name, 1, 7),
+        }
+    }
+    let rain = state.auras[0].id;
+    state.players[0].hand = vec![card("Kythera Mechanism")];
+    play(&mut state, Action::CastCarriedArtifact { hand_idx: 0, unit_id: caster });
+    play(&mut state, Action::AnimateAura { aura_id: Some(rain) });
+    assert!(!state.has_pending_response());
+    (state, sisters, rain)
+}
+
+#[test]
+fn a_younger_rest_watcher_disables_rain_before_it_can_silence_bower() {
+    for name in ["Sisters of Silence", "Sister Stefánia"] {
+        for (watcher, sq) in [("Hillock Basilisk", 2), ("Stone-gaze Gorgons", 1)] {
+            let (mut state, sisters, rain) = animated_rain_with_bower(name, "RBS");
+            let slot = state.unit_index(sisters).unwrap();
+            state.units[slot].sq = 9;
+            minion(&mut state, watcher, 0, sq);
+            let sparrow = minion(&mut state, "Grain Sparrow", 1, 14);
+            for _ in 0..2 {
+                check_state_based(&mut state);
+                assert!(unit(&state, rain).is_disabled());
+                assert!(!state.site_is_silenced(3), "{watcher} with {name}");
+                assert!(unit(&state, sisters).silenced);
+                assert!(state.unit_keywords(unit(&state, sparrow)).has(Keywords::AIRBORNE));
+            }
+        }
+    }
+}
+
+fn protected_site_under_rain(site: &str) -> (GameState, u16) {
+    let (mut state, sisters, _) = animated_rain_with_bower("Sisters of Silence", "RBS");
+    let slot = state.unit_index(sisters).unwrap();
+    state.units[slot].sq = 9;
+    let bluecap = minion(&mut state, "Bluecap Knockers", 0, 7);
+    state.sites[7] = Some(Site::played(card(site), 0, 7));
+    check_state_based(&mut state);
+    assert!(!state.site_is_silenced(3), "{site}");
+    assert!(!state.site_is_silenced(7), "{site}");
+    assert!(!state.acid_rain_at(7));
+    (state, bluecap)
+}
+
+#[test]
+fn bluecap_keeps_the_normal_site_and_equipment_result() {
+    for site in [
+        "Donnybrook Inn", "Tournament Grounds", "Court of Equity", "Mock Court", "Mobbed Court",
+        "Bureau of Occult Control", "Elder Ruins", "Kingdom of Agartha", "Haystack", "Purgatory",
+        "Maelström",
+    ] {
+        let (mut state, bluecap) = protected_site_under_rain(site);
+        let power = state.unit_attack(unit(&state, bluecap));
+        equip(&mut state, bluecap, "Sword and Shield");
+        assert_eq!(state.unit_attack(unit(&state, bluecap)), power + 2, "{site}");
+    }
+}
+
+#[test]
+fn bluecap_keeps_the_void_active_under_animated_rain() {
+    let (mut state, sisters, rain) = animated_rain_with_bower("Sisters of Silence", "RBS");
+    let slot = state.unit_index(sisters).unwrap();
+    state.units[slot].sq = 9;
+    let bluecap = minion(&mut state, "Bluecap Knockers", 0, 7);
+    state.sites[7] = Some(Site::played(card("The Void"), 0, 7));
+    check_state_based(&mut state);
+    // Neither minion has Voidwalk. Even 1 portion of Rain in the void is enough.
+    assert!(state.unit_index(bluecap).is_none());
+    assert!(state.unit_index(rain).is_none());
+    assert!(state.players[0].banished.contains(&card("Acid Rain")));
+    assert!(unit(&state, sisters).silenced);
+}
+
+#[test]
+fn bluecap_preserves_destination_discounts_under_animated_rain() {
+    for (site, name, cost) in [
+        ("Hamlet", "Brown Bears", 3),
+        ("Town", "Dwarven Digging Team", 1),
+        ("Major City", "Angel Ascendant", 1),
+        ("Camelot", "Crown Prince", 2),
+        ("Dragonlord's Lair", "Ancient Dragon", 6),
+    ] {
+        let (mut state, _) = protected_site_under_rain(site);
+        if name == "Ancient Dragon" {
+            assert!(!state.thresholds_of(0).meets(card(name).def().thresholds));
+        }
+        state.players[0].hand = vec![card(name)];
+        assert!(state.pay_mana(0, (state.available_mana(0) - cost) as u8));
+        let cast = Action::CastMinion { hand_idx: 0, sq: 7, region: Region::Surface };
+        assert!(expand_actions_with(&state, 0, &NoopRegistry).contains(&cast), "{site}");
+        apply_action_without_hooks(&mut state, 0, cast).unwrap();
+        assert_eq!(state.available_mana(0), 0);
+        if state.has_pending_response() {
+            let decline = Action::AnimateAura { aura_id: None };
+            assert!(expand_actions_with(&state, 0, &NoopRegistry).contains(&decline));
+            apply_action_without_hooks(&mut state, 0, decline).unwrap();
+        }
+        assert!(!state.has_pending_response());
+        assert!(state.units.iter().any(|unit| unit.card == card(name) && unit.sq == 7));
+    }
+}
+
+#[test]
+fn bust_bearers_keep_the_normal_silence_order() {
+    for name in ["Sisters of Silence", "Sister Stefánia"] {
+        for order in ["BGR", "BRG", "GBR", "GRB", "RBG", "RGB"] {
+            let (mut state, sisters, rain) = animated_rain_with_bower(name, order);
+            state.sites[7] = Some(Site::played(card("Sinkhole"), 0, 7));
+            check_state_based(&mut state);
+            assert!(!unit(&state, sisters).silenced, "{order}");
+            assert!(unit(&state, rain).silenced, "{order}");
+            assert!(!state.site_is_silenced(7), "{order}");
+            sacrifice_sinkhole(state);
+        }
+
+        let (state, sisters, rain) = animated_rain_with_bower(name, "BCR");
+        assert!(!unit(&state, sisters).silenced);
+        assert!(unit(&state, rain).silenced);
+        assert!(!state.site_is_silenced(7));
+    }
+}
+
+#[test]
+fn silent_hills_on_a_second_bust_bearer_keeps_sinkhole_available() {
+    let (mut state, bearer, rain) = animated_rain_with_bower("Sisters of Silence", "BSHLR");
+    state.sites[7] = Some(Site::played(card("Sinkhole"), 0, 7));
+    check_state_based(&mut state);
+    assert!(unit(&state, bearer).silenced);
+    assert!(unit(&state, rain).silenced);
+    sacrifice_sinkhole(state);
+}
+
+#[test]
+fn bluecap_allows_sinkhole_sacrifice_under_animated_rain() {
+    let (state, _) = protected_site_under_rain("Sinkhole");
+    sacrifice_sinkhole(state);
+}
+
+fn sacrifice_sinkhole(mut state: GameState) {
+    let destroy = Action::ActivateSite { sq: 7, target: sorcery_engine::engine::SiteTarget::Site(12) };
+    assert!(expand_actions_with(&state, 0, &NoopRegistry).contains(&destroy));
+    apply_action_without_hooks(&mut state, 0, destroy).unwrap();
+    assert!(!state.has_pending_response());
+    assert!(state.sites[7].unwrap().is_rubble);
+    assert!(state.sites[12].unwrap().is_rubble);
+    assert!(state.players[0].cemetery.contains(&card("Sinkhole")));
+}
+
+#[test]
+fn bluecap_keeps_summon_bans_under_animated_rain() {
+    let (mut state, _) = protected_site_under_rain("No Man's Land");
+    state.players[0].hand = vec![card("Brown Bears")];
+    let actions = expand_actions_with(&state, 0, &NoopRegistry);
+    for sq in [7, 12] {
+        assert!(!actions.contains(&Action::CastMinion { hand_idx: 0, sq, region: Region::Surface }));
+    }
+}
+
+#[test]
+fn bluecap_keeps_the_bridge_border_under_animated_rain() {
+    let (state, bluecap) = protected_site_under_rain("Perilous Bridge");
+    let reach = state.reachable_by(unit(&state, bluecap), state.terrain_masks(), 1);
+    assert_eq!(reach[Region::Surface as usize] & (1 << 12), 0);
+}
+
+#[test]
+fn rain_suppresses_hamlet_discount_only_when_it_applies() {
+    for (order, cost) in [("RBS", 4), ("SBR", 3)] {
+        let (mut state, _, _) = animated_rain_with_bower("Sisters of Silence", order);
+        state.sites[7] = Some(Site::played(card("Hamlet"), 0, 7));
+        check_state_based(&mut state);
+        state.players[0].hand = vec![card("Brown Bears")];
+        let cast = Action::CastMinion { hand_idx: 0, sq: 7, region: Region::Surface };
+        assert!(state.pay_mana(0, (state.available_mana(0) - 3) as u8));
+        assert_eq!(expand_actions_with(&state, 0, &NoopRegistry).contains(&cast), cost == 3);
+        if cost == 4 {
+            state.gain_mana(0, 1);
+            assert!(expand_actions_with(&state, 0, &NoopRegistry).contains(&cast));
+        }
+        apply_action_without_hooks(&mut state, 0, cast).unwrap();
+        assert_eq!(state.available_mana(0), 0);
+        if state.has_pending_response() {
+            let decline = Action::AnimateAura { aura_id: None };
+            assert!(expand_actions_with(&state, 0, &NoopRegistry).contains(&decline));
+            apply_action_without_hooks(&mut state, 0, decline).unwrap();
+        }
+        assert!(!state.has_pending_response());
+        assert!(state.units.iter().any(|unit| unit.card == card("Brown Bears") && unit.sq == 7));
+    }
+}
+
+#[test]
+fn bower_rain_and_sisters_apply_once_in_entry_order() {
+    for name in ["Sisters of Silence", "Sister Stefánia"] {
+        for order in ["BSR", "BRS", "RBS", "RSB", "SBR", "SRB"] {
+            let (mut state, sisters, rain) = animated_rain_with_bower(name, order);
+            for _ in 0..2 {
+                check_state_based(&mut state);
+                assert_eq!(unit(&state, sisters).silenced, !order.starts_with('R'), "{name} {order}");
+                assert_eq!(unit(&state, rain).silenced, !order.starts_with('B'), "{name} {order}");
+                assert_eq!(state.site_is_silenced(3), !order.starts_with('S'), "{name} {order}");
+                let view = sorcery_engine::ecs::query::View::new(&state);
+                let current = view.effective_unit(sisters.try_into().unwrap()).unwrap();
+                assert_eq!(current.matches_tribes(sorcery_engine::tribes::Beast), !order.starts_with('R'));
+                assert_eq!(current.matches_tribes(sorcery_engine::tribes::Mortal), order.starts_with('R'));
+            }
+
+            // A disabled Sister cannot close the cycle.
+            let slot = state.unit_index(sisters).unwrap();
+            state.units[slot].disabled = true;
+            check_state_based(&mut state);
+            assert!(state.site_is_silenced(3));
+            assert!(!unit(&state, sisters).silenced);
+            assert!(!unit(&state, rain).silenced);
+            state.units[slot].disabled = false;
+
+            // Another site silence breaks the cycle. Only the Sisters apply.
+            state.sites[3].as_mut().unwrap().silenced = true;
+            check_state_based(&mut state);
+            assert!(!unit(&state, sisters).silenced);
+            assert!(unit(&state, rain).silenced);
+            assert!(!state.acid_rain_at(3));
+
+            // With the Sisters out of reach, even a younger Rain stops the Bower.
+            state.sites[3].as_mut().unwrap().silenced = false;
+            state.units[slot].sq = 19;
+            check_state_based(&mut state);
+            assert!(!unit(&state, sisters).silenced);
+            assert!(!unit(&state, rain).silenced);
+            assert!(state.site_is_silenced(3));
+
+            // Silence reaches the Sisters but not Rain. Bower cannot affect a distant Mortal.
+            state.units[slot].sq = 12;
+            let soldier = minion(&mut state, "Foot Soldier", 1, 16);
+            let silence = sorcery_engine::state::Aura {
+                id: state.alloc_id(),
+                card: card("Silence"),
+                sq_mask: (1 << 12) | (1 << 13) | (1 << 17) | (1 << 18),
+                animation: None,
+                ..state.auras[0]
+            };
+            state.auras.push(silence);
+            check_state_based(&mut state);
+            assert!(unit(&state, sisters).silenced);
+            assert!(!unit(&state, soldier).silenced);
+            assert!(state.site_is_silenced(3));
+        }
+    }
+}
+
+#[test]
 fn animated_silence_keeps_its_effect_unless_an_older_remover_applies_first() {
     for sisters_first in [false, true] {
         let mut state = realm_with_avatar("Enchantress");

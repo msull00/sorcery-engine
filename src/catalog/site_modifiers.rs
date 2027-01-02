@@ -236,7 +236,10 @@ pub(crate) fn leadworks_silence_mask(state: &GameState) -> u32 {
 }
 
 pub(crate) fn bower_of_bliss_active(state: &GameState) -> bool {
-    active_site_in_realm(state, TerrainRule::SilenceMortalsAsBeasts)
+    state.sites.iter().flatten().any(|site| {
+        site.card.terrain_rule() == Some(TerrainRule::SilenceMortalsAsBeasts)
+            && site.ordered_bower.unwrap_or_else(|| site_active(state, site))
+    })
 }
 
 pub(crate) fn unit_silenced_by_site(state: &GameState, unit: &Unit) -> bool {

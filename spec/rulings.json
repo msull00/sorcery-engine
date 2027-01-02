@@ -2700,5 +2700,33 @@
         "card_faqs::chat_rulings::a_genesis_for_another_or_an_enemy_minion_leaves_its_own_minion_out"
       ]
     ]
+  },
+  "bower_printed_mortals": {
+    "source": "https://sorcerytcg.com/cards/bower_of_bliss",
+    "section": "Arthurian Legends, FAQ, How does this effect work?",
+    "reviewed": "2027-01-01",
+    "decision": "While Bower of Bliss applies, a printed Mortal loses Mortal, becomes a Beast and is silenced.",
+    "examples": [
+      [
+        "Bower of Bliss",
+        "Static",
+        0,
+        "ongoing_layers::bower_replaces_printed_mortal_and_silences_both_sisters"
+      ]
+    ]
+  },
+  "bluecap_sinkhole_sacrifice": {
+    "source": "https://sorcerytcg.com/codex/b6ffd09a-c8fb-4b80-ac24-4900e8fd5ca3",
+    "section": "Sacrifice, Bluecap Knockers and Sinkhole example.",
+    "reviewed": "2027-01-01",
+    "decision": "Bluecap Knockers does not prevent the controller from sacrificing Sinkhole to pay for its ability.",
+    "examples": [
+      [
+        "Sinkhole",
+        "Activated",
+        0,
+        "ongoing_layers::bluecap_allows_sinkhole_sacrifice_under_animated_rain"
+      ]
+    ]
   }
 }

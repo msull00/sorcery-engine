@@ -43,7 +43,7 @@ const LASTS: &[&str] = &[
     // Which cards are in the realm, where, and as what.
     "animated_artifacts", "artifact_copies", "artifact_entry_turns", "artifacts", "auras.border", "auras.card",
     "auras.controller", "auras.entered_at", "auras.entered_turn", "auras.id", "auras.owner", "auras.sq_mask",
-    "copied_tokens", "sites.card", "sites.controller", "sites.copy_card", "sites.entered_at", "sites.entered_turn",
+    "copied_tokens", "sites.bower_after", "sites.card", "sites.controller", "sites.copy_card", "sites.entered_at", "sites.entered_turn",
     "sites.face_down", "sites.is_rubble", "sites.owner", "sites.sq", "sites.trap_revealed", "units.burrowed_safely",
     "units.card", "units.carried_by", "units.controller", "units.copied_from", "units.entered_turn", "units.flipped",
     "units.footprint", "units.id", "units.is_avatar", "units.owner", "units.parts", "units.passive_timestamp",

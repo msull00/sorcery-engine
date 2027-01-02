@@ -134,6 +134,7 @@ pub(crate) enum PowerRank {
 
 #[derive(Clone, Copy)]
 enum SilenceSource {
+    Bower(u8),
     Sisters(usize),
     Aura(usize),
 }
@@ -469,9 +470,11 @@ impl GameState {
         let mut removal = false;
         for site in self.sites.iter_mut().flatten() {
             site.end_loan();
+            site.ordered_bower = None;
         }
         for unit in &mut self.realm.units {
             unit.reset_control();
+            unit.ordered_rain = None;
             EarlyGrants::default().apply(unit);
             unit.granted_angel = false;
             if std::mem::take(&mut unit.ongoing_silence) {
@@ -586,6 +589,56 @@ impl GameState {
         }
     }
 
+    // Only add a site to the ordinary timestamp pass for an isolated
+    // three-way loop. Leave all other positions on the normal site path.
+    fn isolated_bower(&mut self, sources: &[(u16, SilenceSource)]) -> Option<(u16, u8, usize)> {
+        use crate::generated_rule_permissions::TerrainRule;
+        let [(_, SilenceSource::Sisters(index)), (time, SilenceSource::Aura(i))] = sources else {
+            return None;
+        };
+        let aura = self.auras[*i];
+        if *time == 0 || self.auras.len() != 1 || !silences_artifacts(&aura)
+            || self.site_modifiers.area_mask(crate::sites::rules::NearbySiteEffect::SilenceMinionsAtop) != 0
+            || self.units.iter().filter(|u| !u.is_avatar).count() != 2
+        {
+            return None;
+        }
+        let form = self.unit_index(aura.id)?;
+        let sisters = &self.units[*index];
+        if !sisters.card.silences_by_timestamp()
+            || sisters.minion_types() & crate::generated_cards::MORTAL_MINION_TYPE == 0
+            || self.unit_ignores_site_abilities(sisters)
+            || self.artifacts.iter().any(|a| {
+                !self.players.iter().any(|player| a.carried_by == Some(player.avatar_unit_id))
+            })
+        {
+            return None;
+        }
+        let mut bowers = self.sites.iter().flatten().filter(|site| {
+            site.card.terrain_rule() == Some(TerrainRule::SilenceMortalsAsBeasts)
+        });
+        let site = *bowers.next()?;
+        if bowers.next().is_some() || aura.sq_mask & bit(site.sq) == 0
+            || self.sites.iter().flatten().any(|s| aura.sq_mask & bit(s.sq) != 0
+                && crate::sites::rules::site_is_fixed(self, s))
+        {
+            return None;
+        }
+        // Check for independent blockers with Rain temporarily out of the
+        // mask. Restore the ordinary calculation even if a check fails.
+        self.units[form].ordered_rain = Some(false);
+        let clear = crate::catalog::sites_auras::site_active(self, &site)
+            && [*index, form].into_iter().all(|slot| {
+                let u = &self.units[slot];
+                !u.silenced && !u.is_disabled() && !u.suppress_disables
+                    && !crate::abilities_layer::may_borrow(self, u)
+                    && !self.unit_cannot_be_modified(u) && !self.disabled_from_outside(u)
+                    && !self.root_spider_disables(u, None)
+            });
+        self.units[form].ordered_rain = None;
+        clear.then_some((site.bower_after.unwrap_or(0), site.sq, form))
+    }
+
     fn refresh_silence(&mut self) {
         let mut sources = smallvec::SmallVec::<[(u16, SilenceSource); 4]>::new();
         for index in 0..self.units.len() {
@@ -610,8 +663,8 @@ impl GameState {
                 sources.push((u.passive_order(), SilenceSource::Sisters(index)));
             }
         }
-        // A removal applies before the ability it removes, and only two that
-        // would remove each other go by age (Codex: Ordering Ongoing Effects).
+        // A removal precedes the ability it removes unless they compete
+        // (Codex: Ordering Ongoing Effects).
         // So an Aura that no silencer reaches comes before them all.
         let reached = |aura: &Aura| aura.animation.is_some()
             && self.unit_index(aura.id).is_some_and(|form| sources.iter().any(|(_, source)| {
@@ -625,12 +678,24 @@ impl GameState {
             .map(|(index, aura)| (if reached(aura) { aura.id } else { 0 }, SilenceSource::Aura(index)))
             .collect();
         sources.extend(auras);
-        sources.sort_by_key(|&(timestamp, _)| timestamp);
-        // Nothing a minion or aura does can stop a site's silence, so it lands
-        // before any silencer it reaches applies (Codex: Ongoing Effects).
+        if let Some((after, sq, form)) = self.isolated_bower(&sources) {
+            self.units[form].ordered_rain = Some(false);
+            self.sites[sq as usize].as_mut().unwrap().ordered_bower = Some(false);
+            sources.push((after, SilenceSource::Bower(sq)));
+        }
+        // A Bower dates from just after the last entity already in play.
+        sources.sort_by_key(|&(timestamp, source)| (timestamp, matches!(source, SilenceSource::Bower(_))));
+        // Silent Hills and Bowers outside a cycle still apply up front.
         self.silence_units(crate::catalog::site_modifiers::unit_silenced_by_site);
         for (_, source) in sources {
             match source {
+                SilenceSource::Bower(sq) => {
+                    let site = self.sites[sq as usize].as_ref().unwrap();
+                    if crate::catalog::sites_auras::site_active(self, site) {
+                        self.sites[sq as usize].as_mut().unwrap().ordered_bower = Some(true);
+                        self.silence_units(crate::catalog::site_modifiers::unit_silenced_by_site);
+                    }
+                }
                 SilenceSource::Sisters(index) => {
                     let source = self.units[index];
                     if !source.silenced
@@ -658,6 +723,11 @@ impl GameState {
                     }
                     // Acid Rain names artifacts, and an Automaton is one.
                     if silences_artifacts(&aura) {
+                        if let Some(form) = self.unit_index(aura.id)
+                            && let Some(applied) = &mut self.units[form].ordered_rain
+                        {
+                            *applied = true;
+                        }
                         self.silence_units(|state, target| {
                             target.card.def().card_type == crate::cards::CardType::Artifact
                                 && geometry::locations(state, target).any(|at| Self::artifact_silence_reaches(aura.sq_mask, at))

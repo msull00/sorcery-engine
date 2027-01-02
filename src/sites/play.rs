@@ -741,6 +741,9 @@ pub(crate) fn install_site<const TRACE: bool, R: ScriptRegistry>(
     let player = site.controller;
     let silenced_before = state.site_silence_mask();
     site.entered_at = state.effect_timestamp();
+    if site.card.terrain_rule() == Some(crate::generated_rule_permissions::TerrainRule::SilenceMortalsAsBeasts) {
+        site.bower_after = Some(state.next_id.wrapping_sub(1));
+    }
     if site.card.site_transform().is_some() {
         site.entered_turn = Some(state.turn);
     }

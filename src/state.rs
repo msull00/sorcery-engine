@@ -102,6 +102,12 @@ pub struct Site {
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "std::ops::Not::not"))]
     pub pre_deed_neutral: bool,
     pub entered_at: u32,
+    /// Last entity before this Bower entered, on the passive ability clock.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    pub bower_after: Option<u16>,
+    /// None outside a cycle. Within one, true once the Bower has applied.
+    #[cfg_attr(feature = "serde", serde(skip))]
+    pub ordered_bower: Option<bool>,
     pub vault_claimed: bool,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "std::ops::Not::not"))]
     pub successfully_attacked: bool,
@@ -177,6 +183,8 @@ impl Site {
             pre_deed: None,
             pre_deed_neutral: false,
             entered_at: 0,
+            bower_after: None,
+            ordered_bower: None,
             vault_claimed: false,
             successfully_attacked: false,
             owner: controller,
@@ -473,6 +481,9 @@ pub struct Unit {
     // A continuous source can go away. Never erase an independent silence.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "std::ops::Not::not"))]
     pub(crate) ongoing_silence: bool,
+    /// In a silence cycle, remember whether this animated Rain applied.
+    #[cfg_attr(feature = "serde", serde(skip))]
+    pub(crate) ordered_rain: Option<bool>,
     /// Derived at the passive layer. Resolving grants during a terrain query
     /// would recurse through artifacts protected by a nearby site.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "std::ops::Not::not"))]
@@ -580,6 +591,7 @@ impl Unit {
             cast_elements: 0,
             spells_cast_this_turn: 0,
             ongoing_silence: false,
+            ordered_rain: None,
             granted_flood: false,
             granted_suppresses_affinity: false,
             granted_angel: false,
@@ -2463,7 +2475,12 @@ impl GameState {
                 continue;
             };
             let affects = if artifact { artifacts } else { sites };
-            if affects && !crate::ecs::forms::aura_abilities_suppressed(self, aura) {
+            if !affects {
+                continue;
+            }
+            let ordered = aura.animation.and_then(|_| self.unit_index(aura.id))
+                .and_then(|index| self.units[index].ordered_rain);
+            if ordered.unwrap_or_else(|| !crate::ecs::forms::aura_abilities_suppressed(self, aura)) {
                 mask |= aura.sq_mask;
             }
         }
