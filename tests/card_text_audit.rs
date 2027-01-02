@@ -1522,7 +1522,7 @@ fn a_first_site_goes_under_its_avatar_whatever_its_own_text() {
         };
         assert_eq!(squares(&state), [0], "{name}");
         state.sites[0] = Some(Site::played(card("Valley"), 0, 0));
-        assert!(squares(&state).contains(&6), "{name}");
+        assert_eq!(squares(&state).contains(&6), name == "Heirloom Lost", "{name}");
     }
 }
 

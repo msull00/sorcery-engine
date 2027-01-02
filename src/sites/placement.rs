@@ -163,7 +163,7 @@ impl SitePlay {
             let site = state.sites[usize::from(sq)];
             if let Some(SiteStack::Crown { group, .. }) = card.site_stack() {
                 return site.is_some_and(|base| base.card.site_stack() == Some(SiteStack::Foundation { group })
-                    && !base.is_rubble && !state.site_is_silenced(sq));
+                    && base.controller == self.player && !base.is_rubble && !state.site_is_silenced(sq));
             }
             match card.placement() {
                 Some(SitePlacement::ReturnOwned) => site.is_some_and(|site| mirage_replaces(site, self.player, card)),
