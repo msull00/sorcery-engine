@@ -287,19 +287,19 @@ pub(crate) fn attacks_are_mandatory_somewhere(state: &GameState) -> bool {
     .is_some()
 }
 
-/// Check if Makeshift Barricade prevents damage to `target` (an ally at its location).
-/// Returns `Some(barricade_id_to_break)` if prevented and the incoming damage was >= 3.
-/// The artifact and its per-event threshold, before any simultaneous hit is settled.
-pub(crate) fn allied_damage_barrier(state: &GameState, target: &Unit) -> Option<(u16, i16)> {
+/// Eligible barriers and their per-event break thresholds.
+pub(crate) fn allied_damage_barrier<'a>(
+    state: &'a GameState,
+    target: &'a Unit,
+) -> impl Iterator<Item = (u16, i16)> + 'a {
     contributions(state, |rule| match rule {
         Rule::PreventAlliedDamage { break_at, .. } => Some(break_at),
         _ => None,
-    }).filter_map(|(artifact, threshold)| {
+    }).filter_map(move |(artifact, threshold)| {
         let loc = Loc { sq: artifact.sq, region: artifact.region };
         (state.artifact_controller(&artifact) == Some(target.controller)
             && geometry::occupies(state, target, loc)).then_some((artifact.id, threshold))
-    // Of several, the oldest prevents it, whatever their storage.
-    }).min()
+    })
 }
 
 pub(crate) fn break_damage_barrier(state: &mut GameState, artifact_id: u16) {

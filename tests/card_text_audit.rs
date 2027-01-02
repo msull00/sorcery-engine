@@ -1345,18 +1345,236 @@ fn a_vesper_swarm_over_a_giant_has_nowhere_to_fly() {
     }
 }
 
+fn check_barricade_choices(state: &GameState, target: u16, ids: &[u16]) {
+    use sorcery_engine::engine::DamagePrevention;
+    assert_eq!(state.action_player(), 1);
+    assert_eq!(state.artifacts.len(), ids.len());
+    let offered = actions(state);
+    assert_eq!(offered.len(), ids.len(), "{offered:?}");
+    for &artifact_id in ids {
+        let action = Action::ChooseDamagePrevention {
+            unit_id: target,
+            effect: DamagePrevention::BreakBarrier { artifact_id },
+        };
+        assert!(offered.contains(&action));
+        let mut branch = state.clone();
+        act(&mut branch, action);
+        assert_eq!(unit(&branch, target).damage, 0);
+        assert_eq!(branch.artifacts.len(), ids.len() - 1);
+        assert!(branch.artifacts.iter().all(|a| a.id != artifact_id));
+        assert_eq!(branch.players[0].cemetery.iter().filter(|&&c| c == card("Makeshift Barricade")).count(), 1);
+        assert!(actions(&branch).contains(&Action::EndTurn));
+    }
+}
+
 #[test]
-fn the_oldest_barricade_prevents_damage_whatever_the_storage_order() {
+fn the_controller_chooses_the_barricade_whatever_the_storage_order() {
     for reversed in [false, true] {
         let mut state = realm();
         let troll = put(&mut state, "Cave Trolls", 1, 7, SURFACE);
         let barricades = [(); 2].map(|()| artifact(&mut state, "Makeshift Barricade", 7, SURFACE, None));
-        for id in barricades { state.artifacts.iter_mut().find(|a| a.id == id).unwrap().controller = 1; }
+        for a in &mut state.artifacts { a.controller = 1; }
         if reversed { state.artifacts.as_mut_slice().swap(0, 1); }
-        sorcery_engine::effects::deal_damage_to_unit_id(&mut state, troll, 3);
+        sorcery_engine::effects::deal_damage_to_unit_id(&mut state, troll, 2);
+        assert_eq!(state.action_player(), 0);
         assert_eq!(unit(&state, troll).damage, 0);
-        let left: Vec<u16> = state.artifacts.iter().map(|a| a.id).collect();
-        assert_eq!(left, [barricades[1]]);
+        let mut simultaneous = state.clone();
+        sorcery_engine::effects::deal_damage_simultaneously(&mut simultaneous, &[troll; 3], 1);
+        assert_eq!(simultaneous.pending_spell_damage_source(), None);
+        check_barricade_choices(&simultaneous, troll, &barricades);
+        sorcery_engine::effects::deal_damage_to_unit_id(&mut state, troll, 3);
+        check_barricade_choices(&state, troll, &barricades);
+    }
+}
+
+#[test]
+fn a_giant_can_use_any_barricade_it_covers_when_damage_resolves() {
+    let mut state = realm();
+    let target = giant(&mut state, 1);
+    let ids = [7, 8, 12].map(|sq| artifact(&mut state, "Makeshift Barricade", sq, SURFACE, None));
+    for a in &mut state.artifacts { a.controller = 1; }
+    let mut nearby = state.clone();
+    let caster = avatar(&nearby, 0);
+    unit_mut(&mut nearby, caster).sq = 6;
+    cast(&mut nearby, "Arc Lightning", None, Some(target));
+    check_barricade_choices(&nearby, target, &ids);
+
+    cast(&mut state, "Lightning Bolt", Some(13), None);
+    check_barricade_choices(&state, target, &ids);
+}
+
+#[test]
+fn a_giant_chooses_a_barricade_after_defense() {
+    let mut state = realm();
+    let target_id = giant(&mut state, 1);
+    let attacker_id = put(&mut state, "Cave Trolls", 0, 7, SURFACE);
+    put(&mut state, "Foot Soldier", 1, 7, SURFACE);
+    let ids = [7, 8].map(|sq| artifact(&mut state, "Makeshift Barricade", sq, SURFACE, None));
+    for a in &mut state.artifacts { a.controller = 1; }
+    choose(&mut state, |a| *a == Action::AttackUnit { attacker_id, target_id });
+    choose(&mut state, |a| *a == Action::Defend { units: Picks::NONE });
+    check_barricade_choices(&state, target_id, &ids);
+}
+
+#[test]
+fn a_barricade_choice_waits_for_projectile_impact() {
+    let mut state = realm();
+    let target = put(&mut state, "Cave Trolls", 1, 2, SURFACE);
+    let ids = [(); 2].map(|()| artifact(&mut state, "Makeshift Barricade", 2, SURFACE, None));
+    for a in &mut state.artifacts { a.controller = 1; }
+    cast(&mut state, "Frostbolt", None, None);
+    choose(&mut state, |a| matches!(a, Action::ChooseDirection { direction: CardinalDirection::East }));
+    if actions(&state).iter().any(|a| matches!(a, Action::ChooseProjectileHit { .. })) {
+        choose(&mut state, |a| matches!(a, Action::ChooseProjectileHit { .. }));
+    }
+    assert!(unit(&state, target).is_disabled());
+    check_barricade_choices(&state, target, &ids);
+}
+
+#[test]
+fn a_barricade_must_cover_the_whole_damage_group() {
+    use sorcery_engine::effects::{deal_damage_from, deal_damage_simultaneously};
+    use sorcery_engine::engine::DamagePrevention;
+    let mut state = realm();
+    let big = giant(&mut state, 1);
+    let small = put(&mut state, "Foot Soldier", 1, 7, SURFACE);
+    let other = avatar(&state, 0);
+    let ids = [7, 8, 7].map(|sq| artifact(&mut state, "Makeshift Barricade", sq, SURFACE, None));
+    for a in &mut state.artifacts { a.controller = 1; }
+    for scripted in [false, true] {
+        let mut pending = state.clone();
+        if scripted {
+            deal_damage_from(&mut pending, card("Minor Explosion"), [(big, 2), (small, 1), (other, 1)]);
+        } else {
+            deal_damage_simultaneously(&mut pending, &[big, small, big, other], 1);
+        }
+        assert_eq!(pending.action_player(), 1);
+        assert_eq!(actions(&pending).len(), 2);
+        assert_eq!(unit(&pending, other).life, unit(&state, other).life);
+        for artifact_id in [ids[0], ids[2]] {
+            let mut end = pending.clone();
+            choose(&mut end, |a| *a == Action::ChooseDamagePrevention {
+                unit_id: big, effect: DamagePrevention::BreakBarrier { artifact_id },
+            });
+            assert_eq!(unit(&end, other).life, unit(&state, other).life - 1);
+            assert_eq!(unit(&end, big).damage, 0);
+            assert_eq!(unit(&end, small).damage, 0);
+            assert_eq!(end.artifacts.len(), 2);
+            assert!(end.artifacts.iter().all(|a| a.id != artifact_id));
+            assert!(actions(&end).contains(&Action::EndTurn));
+        }
+    }
+}
+
+#[test]
+fn overlapping_barricade_groups_break_distinct_copies() {
+    use sorcery_engine::engine::DamagePrevention;
+    let mut state = realm();
+    let big = giant(&mut state, 1);
+    let small = put(&mut state, "Cave Trolls", 1, 8, SURFACE);
+    let [a, b, c] = [7, 8, 8].map(|sq| artifact(&mut state, "Makeshift Barricade", sq, SURFACE, None));
+    for artifact in &mut state.artifacts { artifact.controller = 1; }
+    sorcery_engine::effects::deal_damage_simultaneously(&mut state, &[big, small], 3);
+    let prevent = |unit_id, artifact_id| Action::ChooseDamagePrevention {
+        unit_id, effect: DamagePrevention::BreakBarrier { artifact_id },
+    };
+    // The smaller ally needs the second location. Choosing c for it
+    // releases b for the giant. Choosing c for the giant leaves only b.
+    let first = actions(&state);
+    assert_eq!(first.len(), 4);
+    for (action, remaining, next) in [
+        (prevent(big, a), [b, c], small),
+        (prevent(big, c), [a, b], small),
+        (prevent(small, b), [a, c], big),
+        (prevent(small, c), [a, b], big),
+    ] {
+        let mut branch = state.clone();
+        assert!(first.contains(&action));
+        act(&mut branch, action);
+        if action == prevent(big, c) {
+            assert_eq!(branch.artifacts.len(), 1);
+            assert_eq!(branch.artifacts[0].id, a);
+            assert!(actions(&branch).contains(&Action::EndTurn));
+            continue;
+        }
+        assert_eq!(actions(&branch).len(), 2);
+        for id in remaining {
+            let mut end = branch.clone();
+            choose(&mut end, |a| *a == prevent(next, id));
+            assert_eq!(end.artifacts.len(), 1);
+            assert_ne!(end.artifacts[0].id, id);
+            assert!(actions(&end).contains(&Action::EndTurn));
+        }
+    }
+}
+
+#[test]
+fn a_synchronous_damage_callback_breaks_the_oldest_barricade() {
+    use sorcery_engine::effects::{EffectCtx, deal_damage_from_effect};
+    let mut state = realm();
+    let target = giant(&mut state, 1);
+    let ids = [8, 7].map(|sq| artifact(&mut state, "Makeshift Barricade", sq, SURFACE, None));
+    for a in &mut state.artifacts { a.controller = 1; }
+    state.artifacts.as_mut_slice().reverse();
+    let ctx = EffectCtx {
+        source_card: card("Arc Lightning"), source_unit: None, controller: 0, sq: 6, region: SURFACE,
+        target_unit: Some(target), target_sq: None,
+    };
+    deal_damage_from_effect(&mut state, &ctx, [(target, 3)]);
+    assert_eq!(unit(&state, target).damage, 0);
+    assert_eq!(state.artifacts.len(), 1);
+    assert_eq!(state.artifacts[0].id, ids[1]);
+    assert!(!state.has_pending_response());
+}
+
+#[test]
+fn opposing_barricades_are_chosen_active_player_first() {
+    use sorcery_engine::engine::DamagePrevention;
+    for (count, defenders, combat) in [
+        (2, 1, true), (1, 2, true), (2, 2, true),
+        (2, 1, false), (1, 2, false), (2, 2, false),
+    ] {
+        let mut state = realm();
+        let target_id = giant(&mut state, 1);
+        let attacker_id = put(&mut state, "Cave Trolls", 0, 7, SURFACE);
+        let defending: Vec<_> = [7, 8].into_iter().take(defenders)
+            .map(|sq| artifact(&mut state, "Makeshift Barricade", sq, SURFACE, None))
+            .collect();
+        for a in &mut state.artifacts { a.controller = 1; }
+        let attacking: Vec<_> = (0..count)
+            .map(|_| artifact(&mut state, "Makeshift Barricade", 7, SURFACE, None))
+            .collect();
+        if combat {
+            choose(&mut state, |a| *a == Action::AttackUnit { attacker_id, target_id });
+        } else {
+            sorcery_engine::effects::deal_damage_simultaneously(&mut state, &[target_id, attacker_id], 3);
+        }
+        let prevent = |unit_id, artifact_id| Action::ChooseDamagePrevention {
+            unit_id, effect: DamagePrevention::BreakBarrier { artifact_id },
+        };
+        for &first in &attacking {
+            let mut branch = state.clone();
+            if count == 2 {
+                assert_eq!(branch.action_player(), 0);
+                assert_eq!(branch.artifacts.len(), count + defenders);
+                assert_eq!(actions(&branch).len(), 2);
+                choose(&mut branch, |a| *a == prevent(attacker_id, first));
+            }
+            for &second in &defending {
+                let mut end = branch.clone();
+                if defenders == 2 {
+                    assert_eq!(end.action_player(), 1);
+                    assert_eq!(actions(&end).len(), 2);
+                    assert_eq!(end.artifacts.len(), count + defenders - 1);
+                    choose(&mut end, |a| *a == prevent(target_id, second));
+                }
+                assert_eq!(unit(&end, attacker_id).damage, 0);
+                assert_eq!(unit(&end, target_id).damage, 0);
+                assert_eq!(end.artifacts.len(), count + defenders - 2);
+                assert!(end.artifacts.iter().all(|a| a.id != first && a.id != second));
+                assert!(actions(&end).contains(&Action::EndTurn));
+            }
+        }
     }
 }
 

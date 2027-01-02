@@ -2382,7 +2382,7 @@ impl PendingDamage {
             recipients.push(slot);
             totals[slot].add(amount);
         }
-        group.finish(state);
+        self.pass.hits.extend(group.finish_with_choices(state).into_iter().map(Some));
         // Retain attack-before-retaliation offer order even though the
         // contributions were collected beginning with retaliation.
         let (retaliation, attack) = recipients.split_at(retaliations);

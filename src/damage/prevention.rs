@@ -124,7 +124,8 @@ pub(crate) fn is_lethal(state: &GameState, target: &Unit, inherent: bool) -> boo
         })
 }
 
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy, Debug, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct DamageAmount {
     incoming: i16,
     after_active: i16,
@@ -160,27 +161,80 @@ impl DamageAmount {
 }
 
 /// Capacity is bounded by the number of distinct artifacts in the realm.
-/// Only barriers that have absorbed damage take a row, even for multi-hit attacks.
+struct Barrier {
+    player: PlayerId,
+    unit_id: u16,
+    remaining: i16,
+    // Oldest first. Only copies covering every hit can take its place.
+    copies: SmallVec<[u16; 2]>,
+}
+
 #[derive(Default)]
 pub(crate) struct DamageGroup {
-    barriers: PerArtifact<(u16, i16)>,
+    barriers: SmallVec<[Barrier; 2]>,
 }
 
 impl DamageGroup {
-    fn absorb(&mut self, id: u16, threshold: i16, amount: i16) {
-        if let Some((_, remaining)) = self.barriers.iter_mut().find(|row| row.0 == id) {
-            *remaining = remaining.saturating_sub(amount);
-        } else {
-            self.barriers.push((id, threshold.saturating_sub(amount)));
+    fn absorb(&mut self, state: &GameState, target: &Unit, amount: i16) -> bool {
+        let mut copies = SmallVec::<[u16; 2]>::new();
+        let mut threshold = 0;
+        for (id, break_at) in crate::catalog::equipment_rules::allied_damage_barrier(state, target) {
+            if copies.is_empty() || id < copies[0] {
+                threshold = break_at;
+                copies.insert(0, id);
+            } else {
+                copies.push(id);
+            }
         }
+        let Some(&oldest) = copies.first() else { return false };
+        if let Some(row) = self.barriers.iter_mut().find(|row| row.copies[0] == oldest) {
+            row.remaining = row.remaining.saturating_sub(amount);
+            row.copies.retain(|id| copies.contains(id));
+        } else {
+            self.barriers.push(Barrier {
+                player: target.controller,
+                unit_id: target.id,
+                remaining: threshold.saturating_sub(amount),
+                copies,
+            });
+        }
+        true
     }
 
     pub(crate) fn finish(self, state: &mut GameState) {
-        for &(id, remaining) in self.barriers.iter() {
-            if remaining <= 0 {
-                crate::catalog::equipment_rules::break_damage_barrier(state, id);
+        for row in self.barriers {
+            if row.remaining <= 0 {
+                crate::catalog::equipment_rules::break_damage_barrier(state, row.copies[0]);
             }
         }
+    }
+
+    pub(crate) fn finish_with_choices(mut self, state: &mut GameState) -> SmallVec<[Impact; 2]> {
+        self.barriers.retain(|row| row.remaining <= 0);
+        // Each breaking group needs its own copy. Keep the original break
+        // order when no group has a spare.
+        let reserved: PerArtifact<_> = self.barriers.iter().map(|row| row.copies[0]).collect();
+        let mut choose = [false; 2];
+        for row in &self.barriers {
+            if row.copies.iter().any(|id| !reserved.contains(id)) {
+                choose[usize::from(row.player)] = true;
+            }
+        }
+        let mut choices = SmallVec::new();
+        for row in self.barriers {
+            if !choose[usize::from(row.player)] && !choose[usize::from(state.active_player)] {
+                crate::catalog::equipment_rules::break_damage_barrier(state, row.copies[0]);
+                continue;
+            }
+            choices.push(Impact {
+                unit_id: row.unit_id, amount: 0, times: 1, redirected: false, draw_on_death: false, lethal: false,
+                prevention: Some(PreventionChoice {
+                    player: row.player, unit_id: row.unit_id, effects: 0, helmets: 0,
+                    barriers: row.copies.into_vec(),
+                }),
+            });
+        }
+        choices
     }
 }
 
@@ -190,13 +244,12 @@ pub(crate) fn prepare_effect_contribution(
     source: Option<CardId>,
     amount: i16,
     unit_source: Option<UnitSource>,
-) -> DamageAmount {
+) -> Option<Impact> {
     let mut group = DamageGroup::default();
     let mut hit = Hit::direct(state.units[index].id, amount);
     hit.settle(state, Origin::effect(unit_source.map(UnitSource::id)));
     let packet = prepare_effect_in_group(state, index, source, hit.amount, unit_source, &mut group);
-    group.finish(state);
-    packet
+    group.finish_with_choices(state).pop().or_else(|| Impact::new(state, hit.recipient, packet))
 }
 
 /// Whether an effect's damage reaches this unit in full with nothing for a player to choose.
@@ -263,8 +316,7 @@ fn prepare_contribution_from(
     if crate::catalog::equipment_rules::is_encased_in_ice(state, target.id) {
         return DamageAmount::default();
     }
-    if let Some((id, threshold)) = crate::catalog::equipment_rules::allied_damage_barrier(state, &target) {
-        group.absorb(id, threshold, amount);
+    if group.absorb(state, &target, amount) {
         return DamageAmount::default();
     }
     let fire = match unit_source.and_then(|source| source.element) {
@@ -403,6 +455,8 @@ pub enum DamagePrevention {
     /// Return this physical artifact to its owner's hand.
     ReturnArtifact { artifact_id: u16 },
     Immunity,
+    /// Choose which allied barrier prevents this group and breaks.
+    BreakBarrier { artifact_id: u16 },
 }
 
 impl DamagePrevention {
@@ -421,7 +475,7 @@ impl DamagePrevention {
             Self::Ward => 4,
             Self::Reduction => 8,
             Self::Immunity => 16,
-            Self::ReturnArtifact { .. } => 0,
+            Self::ReturnArtifact { .. } | Self::BreakBarrier { .. } => 0,
         }
     }
 
@@ -431,6 +485,9 @@ impl DamagePrevention {
             Self::Spend(kind) => state.realm.spend_prevention(id, kind, state.turn),
             Self::Ward => state.units[index].ward = false,
             Self::Reduction | Self::Immunity => {}
+            Self::BreakBarrier { artifact_id } => {
+                crate::catalog::equipment_rules::break_damage_barrier(state, artifact_id);
+            }
             Self::ReturnArtifact { artifact_id } => {
                 use crate::ecs::lifecycle::{
                     ArtifactDestination, ArtifactOrder, remove_artifact_at,
@@ -453,7 +510,7 @@ impl DamagePrevention {
     }
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct PreventionChoice {
     pub(crate) player: PlayerId,
@@ -461,6 +518,8 @@ pub(crate) struct PreventionChoice {
     effects: u8,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "is_zero"))]
     helmets: u8,
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
+    barriers: Vec<u16>,
 }
 
 #[cfg(feature = "serde")]
@@ -469,7 +528,7 @@ fn is_zero(count: &u8) -> bool {
 }
 
 impl PreventionChoice {
-    pub(crate) fn effects(self, state: &GameState) -> impl Iterator<Item = DamagePrevention> + '_ {
+    pub(crate) fn effects<'a>(&'a self, state: &'a GameState) -> impl Iterator<Item = DamagePrevention> + 'a {
         DamagePrevention::ALL
             .into_iter()
             .filter(move |effect| {
@@ -491,6 +550,10 @@ impl PreventionChoice {
                     .into_iter()
                     .flatten()
                     .map(|artifact_id| DamagePrevention::ReturnArtifact { artifact_id }),
+            )
+            .chain(
+                self.barriers.iter().copied()
+                    .map(|artifact_id| DamagePrevention::BreakBarrier { artifact_id }),
             )
     }
 }
@@ -566,6 +629,7 @@ fn prevention(
                 unit_id: unit.id,
                 effects,
                 helmets,
+                barriers: Vec::new(),
             })
         })
 }
@@ -577,7 +641,7 @@ const MAX_RECIPIENTS: usize = if crate::grid::GRID_W > crate::grid::GRID_H {
     crate::grid::GRID_H
 };
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct Impact {
     pub(crate) unit_id: u16,
@@ -621,7 +685,7 @@ impl Impact {
         let reduced_to_zero = amount.reduced == 0;
         let prevention = prevention(state, unit, amount, strike);
         if reduced_to_zero
-            && prevention.is_some_and(|choice| {
+            && prevention.as_ref().is_some_and(|choice| {
                 choice.helmets == 0
                     && (choice.effects == DamagePrevention::Reduction.bit()
                         || choice.effects == DamagePrevention::Immunity.bit())
@@ -649,10 +713,17 @@ pub(crate) fn prevention_choices(
     hits: &[Option<Impact>],
     player: PlayerId,
 ) -> impl Iterator<Item = PreventionChoice> + '_ {
-    hits.iter().flatten().filter_map(move |hit| {
-        hit.prevention.filter(|choice| {
-            choice.player == player && choice.effects.count_ones() + u32::from(choice.helmets) > 1
-        })
+    let pending = || hits.iter().flatten().filter_map(|hit| hit.prevention.as_ref());
+    pending().filter(move |choice| choice.player == player).filter_map(move |choice| {
+        let mut offered = choice.clone();
+        // Another group's oldest copy becomes available if it picks a spare.
+        if let Some(&oldest) = choice.barriers.first() {
+            offered.barriers.retain(|id| {
+                *id == oldest || !pending().any(|other| other.barriers.first() == Some(id))
+            });
+        }
+        (offered.barriers.len() > 1 || offered.effects.count_ones() + u32::from(offered.helmets) > 1)
+            .then_some(offered)
     })
 }
 
@@ -667,8 +738,13 @@ pub(crate) fn choose_prevention(
         .flatten()
         .find(|hit| hit.unit_id == id)
         .expect("offered prevention recipient");
-    if hit.prevention.is_some_and(|choice| choice.effects(state).any(|candidate| candidate == effect)) {
+    if hit.prevention.as_ref().is_some_and(|choice| choice.effects(state).any(|candidate| candidate == effect)) {
         apply_prevention(state, hit, effect);
+        if let DamagePrevention::BreakBarrier { artifact_id } = effect {
+            for choice in hits.iter_mut().flatten().filter_map(|hit| hit.prevention.as_mut()) {
+                choice.barriers.retain(|&id| id != artifact_id);
+            }
+        }
     }
 }
 
@@ -692,7 +768,7 @@ pub(crate) fn advance_prevention(
             return Some(player);
         }
         for hit in hits.iter_mut().flatten() {
-            if let Some(choice) = hit.prevention.filter(|choice| choice.player == player) {
+            if let Some(choice) = hit.prevention.as_ref().filter(|choice| choice.player == player) {
                 let live = choice.effects(state).next();
                 if let Some(effect) = live {
                     apply_prevention(state, hit, effect);
@@ -715,7 +791,7 @@ type FlightImpacts = [Option<Impact>; MAX_RECIPIENTS];
 
 impl Impacts for FlightImpacts {
     fn collect(impacts: impl Iterator<Item = Option<Impact>>) -> Self {
-        let mut flight = [None; MAX_RECIPIENTS];
+        let mut flight = [const { None }; MAX_RECIPIENTS];
         for (index, impact) in impacts.enumerate() {
             flight[index] = impact;
         }
@@ -820,14 +896,25 @@ impl<H: Impacts> DamageBatch<H> {
                 }
             }
         }
-        group.finish(state);
+        let barriers = group.finish_with_choices(state);
         // Count a hit before prevention, including a fully prevented hit.
         // Strikes have their own timing and can interact even at zero power.
         let ability_source = unit_source.filter(|_| !strike_damage && !totals.is_empty());
         let hits = H::collect(
-            totals.into_iter().map(|(id, amount)| Impact::prepare(state, id, amount, strike_damage)),
+            totals.into_iter().map(|(id, amount)| Impact::prepare(state, id, amount, strike_damage))
+                .chain(barriers.into_iter().map(Some)),
         );
         Self { chooser: None, ability_source, strike, hits, lethal_effect: false }
+    }
+
+    pub(crate) fn pending_barriers(active: PlayerId, hits: SmallVec<[Impact; 2]>) -> Self {
+        let hits = H::collect(hits.into_iter().map(Some));
+        let chooser = if prevention_choices(hits.as_ref(), active).next().is_some() { active } else { 1 - active };
+        Self {
+            chooser: Some(chooser),
+            hits,
+            strike: None, ability_source: None, lethal_effect: false,
+        }
     }
 
     pub(crate) fn for_strike(state: &mut GameState, strike: PreparedStrike) -> Self {
@@ -861,6 +948,11 @@ impl<H: Impacts> DamageBatch<H> {
         self.advance_group(state, source, credit, &[], |s, id, _| on_damage(s, id))
     }
 
+    pub(crate) fn awaiting_prevention(&mut self, state: &mut GameState) -> bool {
+        self.chooser = advance_prevention(state, self.hits.as_mut());
+        self.chooser.is_some()
+    }
+
     pub(crate) fn advance_group(
         mut self,
         state: &mut GameState,
@@ -869,8 +961,7 @@ impl<H: Impacts> DamageBatch<H> {
         group: &[PreparedStrike],
         mut on_damage: impl FnMut(&mut GameState, u16, i16),
     ) -> Option<Self> {
-        self.chooser = advance_prevention(state, self.hits.as_mut());
-        if self.chooser.is_some() {
+        if self.awaiting_prevention(state) {
             return Some(self);
         }
 
@@ -996,13 +1087,13 @@ mod usage_tests {
         s.units[index].ward = true;
         plate(&mut s, Some(id));
         let hit = impact(&s, id);
-        assert_eq!(hit.prevention.unwrap().effects(&s).count(), 2);
+        assert_eq!(hit.prevention.as_ref().unwrap().effects(&s).count(), 2);
         s.artifacts[0].carried_by = None;
         for ward in [false, true] {
             s.units[index].ward = ward;
-            let mut hits = [Some(hit)];
+            let mut hits = [Some(hit.clone())];
             assert_eq!(advance_prevention(&mut s, &mut hits), None);
-            assert_eq!(hits[0].unwrap().amount, if ward { 0 } else { 1 });
+            assert_eq!(hits[0].as_ref().unwrap().amount, if ward { 0 } else { 1 });
             assert!(!s.units[index].ward);
             assert!(!s.prevention_used(id, PreventionKind::Bearer, s.turn));
         }
@@ -1032,7 +1123,7 @@ mod usage_tests {
         let mut stale = [Some(pending)];
         s.artifacts[0].carried_by = Some(b);
         choose_prevention(&mut s, &mut stale, a, Spend(PreventionKind::Bearer));
-        assert_eq!(stale[0].unwrap().amount, 1);
+        assert_eq!(stale[0].as_ref().unwrap().amount, 1);
         s.artifacts[0].carried_by = Some(a);
         assert_eq!(offered(&s), [Spend(PreventionKind::Bearer), Spend(PreventionKind::Printed), Ward]);
         let mut hits = [Some(impact(&s, a))];
@@ -1095,7 +1186,7 @@ mod usage_tests {
         assert!(prevent(&mut s.clone(), id));
         let mut hits = [Some(impact(&s, id))];
         assert_eq!(advance_prevention(&mut s, &mut hits), None);
-        assert_eq!(hits[0].unwrap().amount, 0);
+        assert_eq!(hits[0].as_ref().unwrap().amount, 0);
         assert!(!prevent(&mut s, id));
     }
 }

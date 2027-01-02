@@ -1157,22 +1157,21 @@ pub(crate) fn prepare_damage_totals(
     state: &mut GameState,
     source: Option<CardId>,
     unit_source: Option<crate::damage::prevention::UnitSource>,
+    group: &mut crate::damage::prevention::DamageGroup,
     hits: impl IntoIterator<Item = crate::damage::redirect::Hit>,
 ) -> PerUnit<crate::damage::prevention::DamageAmount> {
     let mut totals: PerUnit<crate::damage::prevention::DamageAmount> =
         smallvec::smallvec![Default::default(); state.units.len()];
-    let mut group = crate::damage::prevention::DamageGroup::default();
     let origin = crate::damage::modify::Origin::effect(unit_source.map(crate::damage::prevention::UnitSource::id));
     for mut hit in hits {
         if let Some(index) = state.unit_index(hit.recipient) {
             hit.settle(state, origin);
             let damage = crate::damage::prevention::prepare_effect_in_group(
-                state, index, source, hit.amount, unit_source, &mut group,
+                state, index, source, hit.amount, unit_source, group,
             );
             totals[index].add(damage);
         }
     }
-    group.finish(state);
     totals
 }
 
@@ -1191,12 +1190,34 @@ fn deal_damage_batch(
         let from = crate::damage::scripted::Source::uncredited(source.unwrap_or(CardId(0)), None, unit_source);
         hits = Redirect::immediately(state, from, hits);
     }
-    let totals = prepare_damage_totals(state, source, unit_source, hits.iter().copied());
+    let mut group = crate::damage::prevention::DamageGroup::default();
+    let totals = prepare_damage_totals(state, source, unit_source, &mut group, hits.iter().copied());
+    // Synchronous effect callbacks and callers already waiting for a response
+    // cannot suspend. Standalone damage can retain the rest of the batch.
+    let barriers = if source.is_none() && !state.has_pending_response() && state.phase != Phase::Over {
+        group.finish_with_choices(state)
+    } else {
+        group.finish(state);
+        smallvec::SmallVec::new()
+    };
     for hit in hits.iter().filter(|hit| hit.draw_on_death) {
         if state.unit_index(hit.recipient).is_some_and(|index| totals[index].reduced > 0) {
             state.kill_credit.record_redirect_death_draw(hit.recipient);
         }
     }
+    if !barriers.is_empty() {
+        crate::damage::scripted::pending_barriers(state, barriers, &totals);
+        return;
+    }
+    finish_damage_batch(state, source, unit_source, &totals);
+}
+
+pub(crate) fn finish_damage_batch(
+    state: &mut GameState,
+    source: Option<CardId>,
+    unit_source: Option<crate::damage::prevention::UnitSource>,
+    totals: &[crate::damage::prevention::DamageAmount],
+) {
     let mut death_blows = 0;
     let lethal = source.is_some_and(|card| {
         card.def().card_type == CardType::Magic && card.def().keywords.has(Keywords::LETHAL)

@@ -172,7 +172,7 @@ export type DamageOrigin = "Projectile" | { "Unit": number };
 /**
  * Outcomes available when ordering a recipient's damage prevention.
  */
-export type DamagePrevention = { "Spend": PreventionKind } | "Ward" | "Reduction" | { "ReturnArtifact": { artifact_id: number, } } | "Immunity";
+export type DamagePrevention = { "Spend": PreventionKind } | "Ward" | "Reduction" | { "ReturnArtifact": { artifact_id: number, } } | "Immunity" | { "BreakBarrier": { artifact_id: number, } };
 
 export type DamageRedirect = { "Printed": { unit_id: number, } } | { "Granted": { unit_id: number, caster: number, } };
 

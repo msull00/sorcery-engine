@@ -367,13 +367,16 @@ impl ProgramFrame {
                     return None;
                 }
                 let unit_source = self.source.damage_unit_source(state);
+                let mut group = crate::damage::prevention::DamageGroup::default();
                 let totals = prepare_damage_totals(
                     state,
                     Some(self.source.source_card),
                     unit_source,
+                    &mut group,
                     incoming.iter().map(|&(id, amount)| crate::damage::redirect::Hit::direct(id, amount)),
                 );
                 let mut hits = DamageHits::new();
+                hits.extend(group.finish_with_choices(state).into_iter().map(Some));
                 for (unit, amount) in state.units.iter().zip(totals) {
                     if let Some(hit) = Impact::new(state, unit.id, amount) {
                         hits.push(Some(hit));
@@ -452,8 +455,8 @@ impl ProgramFrame {
                 totals[index].add(amount);
             }
         }
-        group.finish(state);
         let mut hits = DamageHits::new();
+        hits.extend(group.finish_with_choices(state).into_iter().map(Some));
         for (unit, amount) in state.units.iter().zip(totals) {
             if let Some(hit) = Impact::new(state, unit.id, amount) {
                 hits.push(Some(hit));
@@ -494,10 +497,9 @@ fn prepare_spell_hit(
 ) -> Option<Impact> {
     let index = state.unit_index(id)?;
     let unit_source = source.damage_unit_source(state);
-    let amount = crate::damage::prevention::prepare_effect_contribution(
+    crate::damage::prevention::prepare_effect_contribution(
         state, index, Some(source.source_card), amount, unit_source,
-    );
-    Impact::new(state, id, amount)
+    )
 }
 
 #[derive(Clone, Debug)]
@@ -510,16 +512,13 @@ pub(crate) struct DamageDecision {
 
 impl DamageDecision {
     fn open(state: &mut GameState, player: PlayerId, frame: ProgramFrame, hit: DamageHits) -> Self {
-        let choices = prevention_choices(&hit, player)
-            .flat_map(|choice| {
-                choice
-                    .effects(state)
-                    .map(move |effect| Action::ChooseDamagePrevention {
-                        unit_id: choice.unit_id,
-                        effect,
-                    })
-            })
-            .collect();
+        let mut choices = Vec::new();
+        for choice in prevention_choices(&hit, player) {
+            choices.extend(choice.effects(state).map(|effect| Action::ChooseDamagePrevention {
+                unit_id: choice.unit_id,
+                effect,
+            }));
+        }
         let decision = state.frame_ids
             .ask(frame.id, player.try_into().expect("valid chooser"), choices)
             .expect("available damage prevention decision");

@@ -349,7 +349,7 @@ impl PiercingFlight {
     }
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub(crate) struct ProjectileFlow {
     player: PlayerId,
@@ -380,11 +380,11 @@ fn no_steps(n: &usize) -> bool { *n == 0 }
 
 impl ProjectileFlow {
     /// The unit whose locations the shot may leave from.
-    fn origin_unit(self) -> Option<u16> {
+    fn origin_unit(&self) -> Option<u16> {
         self.pattern.sacrifice().or(self.caster)
     }
 
-    fn chooser(self) -> PlayerId {
+    fn chooser(&self) -> PlayerId {
         self.prevention.as_ref().map_or(self.player, DamageBatch::chooser)
     }
 
@@ -392,7 +392,7 @@ impl ProjectileFlow {
         self.card
     }
 
-    pub(crate) fn transfer_spell(self, state: &mut GameState) {
+    pub(crate) fn transfer_spell(&self, state: &mut GameState) {
         if let Some(zone) = self.zone {
             zone.transfer(state);
         }
@@ -421,7 +421,7 @@ impl serde::Serialize for Projectile {
 
 impl Projectile {
     fn payload(&self) -> ProjectileFlow {
-        *self.0.root_payload().expect("projectile frame")
+        self.0.root_payload().expect("projectile frame").clone()
     }
 
     fn payload_mut(&mut self) -> &mut ProjectileFlow {
@@ -654,14 +654,14 @@ impl ProjectileFlow {
         }
     }
 
-    fn has_truesight(self, state: &GameState) -> bool {
+    fn has_truesight(&self, state: &GameState) -> bool {
         self.caster
             .is_some_and(|caster| state.has_truesight(caster))
     }
 
     /// Whether the shot may hit `unit` at `at`: never its own side at its origin, except Ball
     /// Lightning, which is only safe from the first location until it leaves.
-    fn may_hit(self, unit: &Unit, at: u8) -> bool {
+    fn may_hit(&self, unit: &Unit, at: u8) -> bool {
         match self.pattern {
             ShotPattern::Ball { first, left, bounced, .. } => {
                 let own = unit.controller == self.player || Some(unit.id) == self.caster;
@@ -672,7 +672,7 @@ impl ProjectileFlow {
     }
 
     fn candidates_at(
-        self,
+        &self,
         state: &GameState,
         at: u8,
         regions: u8,
@@ -697,13 +697,13 @@ impl ProjectileFlow {
         hits
     }
 
-    fn wraps_vertical(self, state: &GameState) -> bool {
+    fn wraps_vertical(&self, state: &GameState) -> bool {
         self.caster
             .and_then(|id| state.unit_index(id))
             .is_some_and(|i| crate::catalog::minion_restrictions::projectile_wraps_vertical(state, &state.units[i]))
     }
 
-    fn piercing_flight(self, state: &GameState, direction: CardinalDirection) -> PiercingFlight {
+    fn piercing_flight(&self, state: &GameState, direction: CardinalDirection) -> PiercingFlight {
         PiercingFlight {
             path: flight_path(state, self.origin, direction, self.wraps_vertical(state)),
             hits: [None; MAX_PATH],
@@ -713,7 +713,7 @@ impl ProjectileFlow {
     }
 
     /// The last location the projectile reaches before a border or a blocker stops it.
-    fn landing(self, state: &GameState, direction: CardinalDirection) -> Loc {
+    fn landing(&self, state: &GameState, direction: CardinalDirection) -> Loc {
         flight_locations(state, self.origin, direction, self.wraps_vertical(state))
             .take_while(|&(at, regions)| {
                 !crate::catalog::minion_modifiers::blocks_enemy_projectile(state, self.player, at, regions)
@@ -722,7 +722,7 @@ impl ProjectileFlow {
             .map_or(self.origin, |(sq, _)| Loc { sq, ..self.origin })
     }
 
-    fn impact(self, state: &GameState) -> Option<(u8, u8, PerUnit<u16>)> {
+    fn impact(&self, state: &GameState) -> Option<(u8, u8, PerUnit<u16>)> {
         let direction = self.direction?;
         let truesight = self.has_truesight(state);
         let locations = flight_locations(state, self.origin, direction, self.wraps_vertical(state));
@@ -754,7 +754,7 @@ impl ProjectileFlow {
         None
     }
 
-    fn candidates(self, state: &GameState) -> PerUnit<u16> {
+    fn candidates(&self, state: &GameState) -> PerUnit<u16> {
         self.impact(state).map(|(_, _, hits)| hits).unwrap_or_default()
     }
 
@@ -768,7 +768,7 @@ impl ProjectileFlow {
         }
     }
 
-    fn follow_up_steps(self, state: &GameState) -> impl Iterator<Item = Loc> + '_ {
+    fn follow_up_steps<'a>(&self, state: &'a GameState) -> impl Iterator<Item = Loc> + 'a {
         self.caster
             .filter(|_| self.post_strike_steps != 0)
             .and_then(|id| state.unit_index(id))
@@ -782,7 +782,7 @@ impl ProjectileFlow {
             .flat_map(|unit| steps_from(state, unit, state.terrain_masks()))
     }
 
-    fn offer(self, state: &GameState, player: PlayerId, mut add: impl FnMut(Action)) {
+    fn offer(&self, state: &GameState, player: PlayerId, mut add: impl FnMut(Action)) {
         if player != self.chooser() {
             return;
         }
@@ -948,7 +948,7 @@ pub(crate) fn respond<const TRACE: bool, R: ScriptRegistry>(
                 flow.post_strike_steps -= 1;
                 Some((id, flow))
             } else {
-                complete::<TRACE, R>(state, spell, registry, trace);
+                complete::<TRACE, R>(state, &spell, registry, trace);
                 None
             };
             if let Some(dest) = dest {
@@ -1022,7 +1022,7 @@ fn hit<const TRACE: bool, R: ScriptRegistry>(
         .expect("projectile spell pending")
         .payload_mut();
     spell.finish_shot();
-    let spell = *spell;
+    let spell = spell.clone();
     let source = spell.card;
     let pattern = spell.pattern;
     let caster = spell.caster;
@@ -1370,7 +1370,7 @@ fn finish_frame(state: &mut GameState) {
 
 fn complete<const TRACE: bool, R: ScriptRegistry>(
     state: &mut GameState,
-    spell: ProjectileFlow,
+    spell: &ProjectileFlow,
     registry: &R,
     trace: &mut Vec<TraceHit>,
 ) {
@@ -1414,7 +1414,7 @@ pub(crate) fn resume<const TRACE: bool, R: ScriptRegistry>(
             if spell.follow_up_steps(state).next().is_some() {
                 ask(state, spell);
             } else {
-                complete::<TRACE, R>(state, spell, registry, trace);
+                complete::<TRACE, R>(state, &spell, registry, trace);
             }
             return;
         }
