@@ -2700,5 +2700,25 @@
         "card_faqs::chat_rulings::a_genesis_for_another_or_an_enemy_minion_leaves_its_own_minion_out"
       ]
     ]
+  },
+  "babel_merge": {
+    "source": "https://sorcerytcg.com/cards/the_apex_of_babel",
+    "section": "Gothic, FAQ updated 2026-10-12 on building The Tower of Babel and playing the Apex atop the Base",
+    "reviewed": "2027-01-01",
+    "decision": "Playing the Apex atop the Base merges them into 1 site. Building the Tower triggers the draw and optional free cast. Copying the Tower does not trigger them again.",
+    "examples": [
+      [
+        "The Base of Babel",
+        "Play",
+        0,
+        "core/revelation::tower_copy_preserves_resources_without_creating_an_extra_base"
+      ],
+      [
+        "The Apex of Babel",
+        "Genesis",
+        0,
+        "revelation::tower_merges_draws_and_offers_the_physical_spell"
+      ]
+    ]
   }
 }

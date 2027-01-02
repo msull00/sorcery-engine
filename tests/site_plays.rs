@@ -145,6 +145,67 @@ fn mixed_board(state: &mut GameState) {
 }
 
 #[test]
+fn only_the_current_controller_of_the_base_can_build_babel() {
+    let mut state = realm("Sorcerer");
+    site(&mut state, "The Base of Babel", 1, 7);
+    state.players[0].hand.push(card("The Apex of Babel"));
+    let build = Action::AvatarPlaySite { hand_idx: 0, sq: 7 };
+    assert!(!offers(&state, 0).contains(&build));
+    let registry = StaticScriptRegistry::build();
+    assert!(apply_action_with::<false, _>(&mut state, 0, build, &registry, &mut Vec::new()).is_err());
+    assert!(!state.avatar_of(0).unwrap().tapped);
+    assert_eq!(state.players[0].hand, [card("The Apex of Babel")]);
+
+    state.sites[7].as_mut().unwrap().controller = 0;
+    act(&mut state, 0, build);
+    let tower = state.sites[7].unwrap();
+    assert_eq!(tower.name(), "The Tower of Babel");
+    assert_eq!(tower.foundation.unwrap().physical, Some((card("The Base of Babel"), 1)));
+    act(&mut state, 0, Action::FinishSelection);
+}
+
+#[test]
+fn site_effects_cannot_build_babel_on_an_opposing_base() {
+    let board = |state: &mut GameState| {
+        site(state, "The Base of Babel", 1, 7);
+        site(state, "The Apex of Babel", 1, 2);
+        void(state, &[5]);
+    };
+    for by in [By::Avatar, By::Measurer, By::Spell, By::Pathfinder, By::Settlers, By::Road] {
+        assert!(!plays_by(by, &board, "The Apex of Babel").contains(&(7, None, false)), "{by:?}");
+        assert!(!plays_by(by, &board, "Mirror Realm").contains(&(7, Some(2), false)), "{by:?}");
+    }
+}
+
+#[test]
+fn atlas_reveals_without_playing_when_only_the_opponent_controls_a_base_of_babel() {
+    for avatar in ["Pathfinder", "Sorcerer"] {
+        let mut state = realm(avatar);
+        site(&mut state, "The Base of Babel", 1, 7);
+        site(&mut state, "The Apex of Babel", 1, 2);
+        let id = if avatar == "Pathfinder" {
+            state.players[0].avatar_unit_id
+        } else {
+            let id = summon_token_at(&mut state, "Frontier Settlers", 0, 6, Region::Surface).unwrap();
+            let index = state.unit_index(id).unwrap();
+            state.units[index].entered_turn = 1;
+            id
+        };
+        for top in [card("The Apex of Babel"), card("Mirror Realm")] {
+            let mut state = state.clone();
+            state.players[0].atlas.push(top);
+            act(&mut state, 0, Action::activate(id, Activation::RevealAtlas));
+            let unit = &state.units[state.unit_index(id).unwrap()];
+            assert!(unit.tapped);
+            assert_eq!(unit.sq, 6);
+            let seen = sorcery_engine::ecs::observation::observe(&state, 1.try_into().unwrap(), &StaticScriptRegistry::build());
+            assert_eq!(seen.players[0].revealed_atlas_top, Some(top));
+            assert!(!state.has_pending_response());
+        }
+    }
+}
+
+#[test]
 fn an_effect_limits_the_area_and_keeps_the_sites_own_rule() {
     let next_to_6 = [1, 5, 6, 7, 11];
     for name in OWN_RULES {
