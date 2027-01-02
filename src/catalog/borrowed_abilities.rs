@@ -298,11 +298,20 @@ pub(crate) fn bust_grants(state: &GameState, unit: &Unit, out: &mut CardList) {
     }
 }
 
-/// The cards whose abilities `unit` has from Vivien's text, its own or one of the cards that it already borrows.
-pub(crate) fn realm_grants(state: &GameState, unit: &Unit, out: &mut CardList) {
+/// Vivien's text may itself come from a grant, such as The Pallid Bust.
+pub(crate) fn realm_grants<'a>(
+    state: &'a GameState,
+    unit: &Unit,
+    grants: &CardList,
+) -> smallvec::SmallVec<[&'a Unit; 16]> {
     let own = (!unit.silenced).then_some(unit.card);
-    if let Some(vivien) = own.into_iter().chain(out.iter().copied()).find(|&card| copies_realm(card)) {
-        out.extend(vivien_cards(state, vivien, Some(unit.id)));
+    match own
+        .into_iter()
+        .chain(grants.iter().copied())
+        .find(|&card| copies_realm(card))
+    {
+        Some(vivien) => vivien_sources(state, vivien, Some(unit.id)),
+        None => smallvec::SmallVec::new(),
     }
 }
 
@@ -666,19 +675,38 @@ fn is_vivien(unit: &Unit) -> bool {
 
 /// Cards of the other Avatars and printed Spellcasters in the realm, wherever Vivien is, 1 for each unit.
 fn vivien_cards(state: &GameState, vivien: CardId, id: Option<u16>) -> CardList {
-    let mut out = CardList::new();
-    let Some(PrintedInRealm { avatars, spellcasters }) = vivien.borrowing() else { return out };
+    vivien_sources(state, vivien, id)
+        .into_iter()
+        .map(|unit| unit.card)
+        .collect()
+}
+
+fn vivien_sources(
+    state: &GameState,
+    vivien: CardId,
+    id: Option<u16>,
+) -> smallvec::SmallVec<[&Unit; 16]> {
+    let mut others = smallvec::SmallVec::new();
+    let Some(PrintedInRealm {
+        avatars,
+        spellcasters,
+    }) = vivien.borrowing()
+    else {
+        return others;
+    };
+    others.extend(state.units.iter().filter(|other| {
+        let printed_spellcaster = other
+            .card
+            .def()
+            .keywords
+            .has(crate::cards::Keywords::SPELLCASTER);
+        Some(other.id) != id
+            && !is_vivien(other)
+            && ((avatars && other.is_avatar) || (spellcasters && printed_spellcaster))
+    }));
     // Ability slots follow this list, so it must not depend on storage.
-    let mut others: smallvec::SmallVec<[&Unit; 16]> = state.units.iter().collect();
     others.sort_unstable_by_key(|other| other.id);
-    for other in others {
-        let card = other.card;
-        let printed_spellcaster = card.def().keywords.has(crate::cards::Keywords::SPELLCASTER);
-        if Some(other.id) != id && !is_vivien(other) && ((avatars && other.is_avatar) || (spellcasters && printed_spellcaster)) {
-            out.push(card);
-        }
-    }
-    out
+    others
 }
 
 /// The printed keywords of a card outside the realm, with those Vivien copies "wherever she is".

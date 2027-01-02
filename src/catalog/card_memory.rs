@@ -199,6 +199,7 @@ card_memory! {
     eaten: (u16, u8) = borrowed_abilities.eaten, |row| row.0, stays;
     spent_aims: u16 = minion_entry.spent_aims, |id| *id, stays;
     spent_settlers: u16 = genesis_zones.settlers_spent, |id| *id, stays;
+    borrowed_uses: (u16, u16, CardId) = abilities_layer.borrowed_uses, |row| row.0, happened;
     abilities_used: (u16, CardId) = abilities_layer.used, |row| row.0, happened;
     staff_casts: (u16, u16) = equipment_rules.bearer_magic_casts, |row| row.0, happened;
 }

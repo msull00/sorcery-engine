@@ -570,3 +570,142 @@ fn vivien_picks_a_site_ability_only_if_they_differ() {
         assert_eq!(cards, expected, "{enemy}");
     }
 }
+
+#[test]
+fn vivien_can_swap_once_for_each_mover_of_mountains() {
+    let (mut state, vivien) = vivien_against("Sorcerer");
+    for sq in [17, 18] {
+        put(&mut state, "Mover of Mountains", 1, at(sq, Surface));
+    }
+    for sq in [6, 8] {
+        site(&mut state, sq, 0, "Spire");
+    }
+    let swap = |state: &GameState| {
+        abilities(state, vivien)
+            .into_iter()
+            .find(|ability| matches!(ability, Activation::SwapSites { .. }))
+    };
+    for _ in 0..2 {
+        let ability = swap(&state).expect("one swap per Mover");
+        use_ability(&mut state, vivien, ability);
+    }
+    assert_eq!(swap(&state), None);
+}
+
+#[test]
+fn vivien_can_swap_with_a_pallid_bust_and_a_mover_in_the_realm() {
+    for arrival in [1, 2] {
+        let (mut state, vivien) = vivien_against("Sorcerer");
+        for sq in [6, 8] {
+            site(&mut state, sq, 0, "Spire");
+        }
+        state.players[0].hand.push(card("The Pallid Bust"));
+        state.players[0].cemetery.push(card("Mover of Mountains"));
+        act(
+            &mut state,
+            0,
+            Action::CastCarriedArtifact {
+                hand_idx: 0,
+                unit_id: vivien,
+            },
+        );
+        act(
+            &mut state,
+            0,
+            Action::ChooseCemeteryCard {
+                card: Some(CemeteryCard { owner: 0, index: 0 }),
+            },
+        );
+        let swap = Activation::SwapSites {
+            first: 6,
+            second: 8,
+        };
+        for activation in 1..=2 {
+            if activation == arrival {
+                put(&mut state, "Mover of Mountains", 1, at(17, Surface));
+            }
+            use_ability(&mut state, vivien, swap);
+            assert!(!state.has_pending_response());
+        }
+        assert!(!abilities(&state, vivien).contains(&swap));
+    }
+}
+
+#[test]
+fn vivien_pays_for_each_necromancer_summon_separately() {
+    let mut state = realm_for("Necromancer", "Necromancer");
+    let vivien = put(&mut state, VIVIEN, 0, at(7, Surface));
+    let summon = |state: &GameState| {
+        abilities(state, vivien)
+            .into_iter()
+            .find(|ability| matches!(ability, Activation::Printed { .. }))
+    };
+    let mana = state.available_mana(0);
+    for count in 1..=2 {
+        let ability = summon(&state).expect("one summon per Necromancer");
+        use_ability(&mut state, vivien, ability);
+        assert_eq!(state.available_mana(0), mana - count);
+        assert_eq!(
+            state
+                .units
+                .iter()
+                .filter(|u| u.card == card("Skeleton") && u.sq == 7)
+                .count(),
+            usize::from(count)
+        );
+        assert!(!state.has_pending_response());
+    }
+    assert_eq!(summon(&state), None);
+}
+
+#[test]
+fn vivien_keeps_only_the_unspent_movers_swap() {
+    let (mut state, vivien) = vivien_against("Sorcerer");
+    let first = put(&mut state, "Mover of Mountains", 1, at(17, Surface));
+    let second = put(&mut state, "Mover of Mountains", 1, at(18, Surface));
+    for sq in [6, 8] {
+        site(&mut state, sq, 0, "Spire");
+    }
+    let swap = Activation::SwapSites {
+        first: 6,
+        second: 8,
+    };
+    use_ability(&mut state, vivien, swap);
+    for leaving in [first, second] {
+        let mut trial = state.clone();
+        sorcery_engine::effects::banish_minion(&mut trial, leaving, false);
+        if leaving == first {
+            use_ability(&mut trial, vivien, swap);
+        }
+        assert!(!abilities(&trial, vivien).contains(&swap));
+    }
+}
+
+#[test]
+fn kairos_restores_one_spent_swap_and_both_reset_next_turn() {
+    let (mut state, vivien) = vivien_against("Sorcerer");
+    for sq in [17, 18] {
+        put(&mut state, "Mover of Mountains", 1, at(sq, Surface));
+    }
+    for sq in [6, 8] {
+        site(&mut state, sq, 0, "Spire");
+    }
+    let swap = Activation::SwapSites {
+        first: 6,
+        second: 8,
+    };
+    use_ability(&mut state, vivien, swap);
+    cast_minion(&mut state, "Kairos the Archivist", at(12, Surface));
+    use_ability(&mut state, vivien, swap);
+    assert!(!abilities(&state, vivien).contains(&swap));
+    cast_magic(&mut state, "Lightning Bolt", Some(12), None);
+    use_ability(&mut state, vivien, swap);
+    assert!(!abilities(&state, vivien).contains(&swap));
+
+    pass_turn(&mut state);
+    pass_turn(&mut state);
+    for _ in 0..2 {
+        use_ability(&mut state, vivien, swap);
+    }
+    assert!(!abilities(&state, vivien).contains(&swap));
+}

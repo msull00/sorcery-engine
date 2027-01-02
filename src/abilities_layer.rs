@@ -48,29 +48,73 @@ pub(crate) struct Effects {
     /// The "once on your turn" abilities used this turn: the unit, and the card that the ability is printed on.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
     pub(crate) used: Vec<(u16, CardId)>,
+    /// Vivien can use each lending unit's printed ability once per turn.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty"))]
+    pub(crate) borrowed_uses: Vec<(u16, u16, CardId)>,
 }
 
 impl Effects {
     pub(crate) const EMPTY: Self = Self {
         grants: Vec::new(),
         used: Vec::new(),
+        borrowed_uses: Vec::new(),
     };
 }
 
 impl Effects {
     #[allow(dead_code)]
     pub(crate) fn is_empty(&self) -> bool {
-        self.grants.is_empty() && self.used.is_empty()
+        self.grants.is_empty() && self.used.is_empty() && self.borrowed_uses.is_empty()
     }
 }
 
-/// Whether the unit has used its "once on your turn" ability of this card.
+/// Identical activations have a single offer. Spend them in stable unit order,
+/// so removing a lender removes only its own remaining use.
+fn unused_lender(state: &GameState, unit: u16, card: CardId) -> Option<u16> {
+    let host = &state.units[state.unit_index(unit)?];
+    if !may_borrow(state, host) {
+        return None;
+    }
+    let grants = direct_grants(state, host);
+    crate::catalog::borrowed_abilities::realm_grants(state, host, &grants)
+        .into_iter()
+        .find(|u| {
+            u.card == card
+                && !state
+                    .abilities_layer
+                    .borrowed_uses
+                    .contains(&(unit, u.id, card))
+        })
+        .map(|u| u.id)
+}
+
 pub(crate) fn used_up(state: &GameState, unit: u16, card: CardId) -> bool {
-    state.abilities_layer.used.contains(&(unit, card))
+    let effects = &state.abilities_layer;
+    // Realm copies are spent first. The host can also have the same
+    // ability directly, for example from a carried Pallid Bust.
+    if effects.used.contains(&(unit, card)) {
+        return unused_lender(state, unit, card).is_none();
+    }
+    effects
+        .borrowed_uses
+        .iter()
+        .any(|&(id, _, source)| id == unit && source == card)
+        && unused_lender(state, unit, card).is_none()
+        && !state.unit_index(unit).is_some_and(|slot| {
+            let host = &state.units[slot];
+            (!host.silenced && host.card == card) || direct_grants(state, host).contains(&card)
+        })
 }
 
 pub(crate) fn use_up(state: &mut GameState, unit: u16, card: CardId) {
-    state.abilities_layer.used.push((unit, card));
+    if let Some(donor) = unused_lender(state, unit, card) {
+        state
+            .abilities_layer
+            .borrowed_uses
+            .push((unit, donor, card));
+    } else {
+        state.abilities_layer.used.push((unit, card));
+    }
 }
 
 /// `unit` also has the printed abilities of `card` for `duration`. A mask replaces the unit's
@@ -110,6 +154,16 @@ pub(crate) fn may_borrow(state: &GameState, unit: &Unit) -> bool {
 /// Keep distinct grants, including a second copy of the bearer's own
 /// text. Movement +X and triggered abilities count each source.
 pub(crate) fn grant_occurrences(state: &GameState, unit: &Unit) -> CardList {
+    let mut out = direct_grants(state, unit);
+    if !unit.card.resists_modification() {
+        let donors = crate::catalog::borrowed_abilities::realm_grants(state, unit, &out);
+        out.extend(donors.into_iter().map(|donor| donor.card));
+    }
+    out
+}
+
+/// Grants before expanding Vivien's text, which may itself be a grant.
+fn direct_grants(state: &GameState, unit: &Unit) -> CardList {
     let mut out = CardList::new();
     if unit.card.resists_modification() {
         return out;
@@ -125,7 +179,6 @@ pub(crate) fn grant_occurrences(state: &GameState, unit: &Unit) -> CardList {
     // equipment, even when the two sources have the same printed name.
     crate::catalog::borrowed_abilities::bust_grants(state, unit, &mut out);
     if !unit.silenced && let Some((_, card)) = unit.inherited { out.push(card); }
-    crate::catalog::borrowed_abilities::realm_grants(state, unit, &mut out);
     out
 }
 
