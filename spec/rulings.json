@@ -2523,6 +2523,12 @@
         "Kairos the Archivist",
         "Deathrite",
         0,
+        "borrowed_actions::kairos_restores_one_spent_swap_and_both_reset_next_turn"
+      ],
+      [
+        "Kairos the Archivist",
+        "Deathrite",
+        0,
         "kairos_memory::kairos_empties_a_hemogoblet_when_its_minion_comes_back"
       ],
       [
