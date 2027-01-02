@@ -332,6 +332,203 @@ fn toolbox_sacrifices_so_a_non_spellcaster_bearer_casts_an_ordinary_collection_s
     assert!(collection_casts(&state, bearer).is_empty());
 }
 
+fn prepare_collection_minion(
+    item: &str,
+    spell: &str,
+    setup: impl FnOnce(&mut GameState, u16),
+) -> (GameState, u16) {
+    let (mut state, bearer, id) = toolbox_realm(item);
+    state.players[0].collection = vec![card(spell)];
+    state.sites[4] = Some(Site::played(card("Arid Desert"), 0, 4));
+    setup(&mut state, bearer);
+    activate(&mut state, id);
+    act(
+        &mut state,
+        0,
+        Action::DrawFromCollection { card: card(spell) },
+    );
+    (state, bearer)
+}
+
+fn collection_minion(item: &str, name: &str, check: impl Fn(&GameState)) {
+    let (state, bearer) = prepare_collection_minion(item, name, |_, _| {});
+    assert!(state.players[0].cemetery.is_empty());
+
+    let casts = collection_casts(&state, bearer);
+    assert!(!casts.is_empty());
+    for cast in casts {
+        let mut cast_state = state.clone();
+        act(&mut cast_state, 0, cast);
+        assert_eq!(cast_state.players[0].cemetery.as_slice(), &[card(item)]);
+        check(&cast_state);
+    }
+}
+
+#[test]
+fn carrion_beetles_can_banish_the_toolbox_that_cast_them() {
+    collection_minion("Toolbox", "Carrion Beetles", |cast_state| {
+        for owner in [0, 1] {
+            let mut end = cast_state.clone();
+            act(&mut end, 0, Action::ChoosePlayer { player: owner });
+            assert!(!end.has_pending_response());
+            let seat = &end.players[0];
+            assert_eq!(seat.banished.contains(&card("Toolbox")), owner == 0);
+            assert_eq!(seat.cemetery.contains(&card("Toolbox")), owner == 1);
+        }
+    });
+}
+
+#[test]
+fn redmane_hyena_can_banish_the_silver_bullet_that_cast_it() {
+    use sorcery_engine::engine::CemeteryCard;
+
+    collection_minion("Silver Bullet", "Redmane Hyena", |cast_state| {
+        for pick in [None, Some(CemeteryCard { owner: 0, index: 0 })] {
+            let mut end = cast_state.clone();
+            act(&mut end, 0, Action::ChooseCemeteryCard { card: pick });
+            assert!(!end.has_pending_response());
+            let seat = &end.players[0];
+            assert_eq!(
+                seat.banished.contains(&card("Silver Bullet")),
+                pick.is_some()
+            );
+            assert_eq!(
+                seat.cemetery.contains(&card("Silver Bullet")),
+                pick.is_none()
+            );
+        }
+    });
+}
+
+fn cast_collection_at_two(
+    item: &str,
+    spell: &str,
+    setup: impl FnOnce(&mut GameState, u16),
+) -> GameState {
+    use sorcery_engine::engine::CastTarget;
+
+    let (mut state, bearer) = prepare_collection_minion(item, spell, setup);
+    let cast = collection_casts(&state, bearer)
+        .into_iter()
+        .find(|a| {
+            matches!(a,
+                Action::CastSpell { target: CastTarget::Minion { dest, .. }, .. } if dest.sq == 2
+            )
+        })
+        .expect(spell);
+    act(&mut state, 0, cast);
+    state
+}
+
+#[test]
+fn scavenging_fiend_can_conjure_the_silver_bullet_that_cast_it() {
+    use sorcery_engine::engine::CemeteryCard;
+
+    let mut state = cast_collection_at_two("Silver Bullet", "Scavenging Fiend", |_, _| {});
+    act(
+        &mut state,
+        0,
+        Action::ChooseCemeteryCard {
+            card: Some(CemeteryCard { owner: 0, index: 0 }),
+        },
+    );
+    assert!(!state.has_pending_response());
+    assert!(state.players[0].cemetery.is_empty());
+    assert_eq!(state.artifacts.len(), 1);
+    let bullet = state.artifacts[0];
+    assert_eq!(
+        (bullet.card, bullet.sq, bullet.carried_by),
+        (card("Silver Bullet"), 2, None)
+    );
+}
+
+#[test]
+fn crematory_checks_the_sacrifice_before_the_minion_changes_fire() {
+    for (item, spell, before, after) in [
+        ("Toolbox", "Blacksmith Family", 3, 4),
+        ("Toolbox", "Granary Rats", 4, 3),
+        ("Silver Bullet", "Sinterfee", 4, 3),
+        ("Toolbox", "Vandal Imp", 4, 3),
+        ("Silver Bullet", "Reed Cord Measurer", 3, 4),
+    ] {
+        let mut state = cast_collection_at_two(item, spell, |s, bearer| {
+            for sq in [1, 2] {
+                s.sites[sq] = Some(Site::played(card("Arid Desert"), 0, sq as u8));
+            }
+            if spell == "Reed Cord Measurer" {
+                s.sites[10] = None;
+                s.players[0].hand.push(card("Kor Crematory"));
+            } else {
+                s.sites[1] = Some(Site::played(card("Kor Crematory"), 0, 1));
+                if spell == "Vandal Imp" {
+                    put_artifact(s, "Ruby Core", 0, 2, Some(bearer));
+                } else if before == 4 {
+                    s.sites[5] = Some(Site::played(card("Arid Desert"), 0, 5));
+                }
+            }
+            assert_eq!(s.thresholds_of(0).fire, before, "{spell}");
+        });
+        match spell {
+            "Sinterfee" => act(&mut state, 0, Action::ChooseSquare { sq: Some(1) }),
+            "Reed Cord Measurer" => act(
+                &mut state,
+                0,
+                Action::AvatarPlaySite {
+                    hand_idx: 0,
+                    sq: 10,
+                },
+            ),
+            _ => {}
+        }
+        assert!(!state.has_pending_response(), "{spell}");
+        assert_eq!(state.thresholds_of(0).fire, after, "{spell}");
+        assert_eq!(
+            state.players[0].banished.contains(&card(item)),
+            before == 4,
+            "{spell}"
+        );
+        assert_eq!(
+            state.players[0].cemetery.contains(&card(item)),
+            before == 3,
+            "{spell}"
+        );
+    }
+}
+
+#[test]
+fn skeleton_mage_can_return_its_silver_bullet_to_the_spellbook() {
+    use sorcery_engine::engine::CemeteryCard;
+
+    let nature = card("Return to Nature");
+    let mut state = cast_collection_at_two("Silver Bullet", "Skeleton Mage", |s, _| {
+        s.sites[5] = Some(Site::played(card("Spire"), 0, 5));
+        s.sites[6] = Some(Site::played(card("Pond"), 0, 6));
+        s.players[0].cemetery.push(nature);
+    });
+    let cast = offers(&state, 0)
+        .into_iter()
+        .find(|a| matches!(a, Action::CastBuriedMagic { card, .. } if *card == nature))
+        .unwrap();
+    act(&mut state, 0, cast);
+    for pick in [None, Some(CemeteryCard { owner: 0, index: 0 })] {
+        let mut end = state.clone();
+        act(&mut end, 0, Action::ChooseCemeteryCard { card: pick });
+        if end.has_pending_response() {
+            act(&mut end, 0, Action::ChooseCemeteryCard { card: None });
+        }
+        assert!(!end.has_pending_response());
+        assert!(end.players[0].banished.contains(&nature));
+        assert_eq!(
+            end.players[0].spellbook[0] == card("Silver Bullet"),
+            pick.is_some()
+        );
+        assert_eq!(
+            end.players[0].cemetery.contains(&card("Silver Bullet")),
+            pick.is_none()
+        );
+    }
+}
+
 #[test]
 fn a_refused_collection_cast_leaves_the_choice_open() {
     let (mut state, bearer, toolbox) = toolbox_realm("Toolbox");

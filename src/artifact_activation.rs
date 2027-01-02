@@ -56,7 +56,7 @@ pub(crate) struct WeaponDamage {
 }
 
 /// Sacrifice removes the item immediately. The physical card stays out of
-/// both piles until its effects finish, even through a cast from a collection.
+/// both piles while the player decides whether to cast from a collection.
 pub(crate) fn sacrifice(state: &mut GameState, artifact: Artifact) -> Result<(), &'static str> {
     use crate::ecs::lifecycle::{ArtifactDestination, ArtifactOrder, remove_artifact_at};
     let slot = state.artifacts.iter().position(|row| row.id == artifact.id).ok_or("missing artifact")?;

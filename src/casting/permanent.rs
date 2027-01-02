@@ -1213,6 +1213,18 @@ pub(crate) fn cast<const TRACE: bool, R: ScriptRegistry>(
     if cost_choice.use_mark {
         state.harbinger_used_turn[usize::from(player)] = Some(state.turn);
     }
+    // Toolbox and Silver Bullet finish granting the cast when the minion
+    // is paid for. Its Genesis can see the sacrificed artifact.
+    if matches!(declaration.source, CastSource::Private(_))
+        && matches!(paid, Paid::Minion(..))
+        && crate::catalog::collection_access::collection_grant(
+            state,
+            declaration.caster_id,
+            Some(card),
+        )
+    {
+        crate::artifact_activation::finish_sacrifices(state);
+    }
     commit_permanent::<TRACE, R>(state, player, card, declaration.caster_id, paid, registry, trace);
     Ok(())
 }

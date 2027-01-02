@@ -2700,5 +2700,31 @@
         "card_faqs::chat_rulings::a_genesis_for_another_or_an_enemy_minion_leaves_its_own_minion_out"
       ]
     ]
+  },
+  "collection_sacrifice_declined": {
+    "source": "https://sorcerytcg.com/codex/b6ffd09a-c8fb-4b80-ac24-4900e8fd5ca3",
+    "section": "Sacrifice (2025-12-21), paragraph 2, paying a cost. Exception: Kor Crematory (Gothic), printed replacement ability, https://sorcerytcg.com/cards/kor_crematory. No applicable FAQ.",
+    "reviewed": "2027-01-01",
+    "decision": "The sacrificed artifact stays out of the cemetery while the bearer chooses whether to cast. Declining ends the ability. The artifact goes to its owner's cemetery unless a replacement applies. An active Kor Crematory with 4 or more Fire banishes it instead.",
+    "examples": [
+      [
+        "Toolbox",
+        "Activated",
+        0,
+        "codex_movement::control::a_collection_cost_stays_out_of_both_piles_through_either_decline"
+      ],
+      [
+        "Silver Bullet",
+        "Activated",
+        0,
+        "codex_movement::control::a_collection_cost_stays_out_of_both_piles_through_either_decline"
+      ],
+      [
+        "Kor Crematory",
+        "Static",
+        0,
+        "codex_movement::control::a_razed_crematory_cannot_banish_the_silver_bullet_once_its_effect_finishes"
+      ]
+    ]
   }
 }
