@@ -2700,5 +2700,19 @@
         "card_faqs::chat_rulings::a_genesis_for_another_or_an_enemy_minion_leaves_its_own_minion_out"
       ]
     ]
+  },
+  "rasputin_banishment_timing": {
+    "source": "https://sorcerytcg.com/cards/grigori_rasputin",
+    "section": "Grigori Rasputin (Gothic), FAQ: How do I resolve this ability?",
+    "reviewed": "2027-01-01",
+    "decision": "Choose the Evil ally as the cost. Rasputin gains its printed power and abilities. Remove the ally only after Genesis and other entry abilities resolve.",
+    "examples": [
+      [
+        "Grigori Rasputin",
+        "Activated",
+        0,
+        "card_faqs::grigori_rasputin::the_ally_stays_until_the_borrowed_genesis_has_resolved"
+      ]
+    ]
   }
 }

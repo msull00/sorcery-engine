@@ -508,16 +508,8 @@ pub(crate) fn reap_angels(state: &mut GameState) {
 // --- Cauldron Crones ---
 
 fn sacrifices(state: &GameState, player: PlayerId, source: u16, at: Loc) -> SmallVec<[u16; 8]> {
-    state
-        .units
-        .iter()
-        .filter(|unit| {
-            unit.id != source
-                && !unit.is_avatar
-                && !unit.marked_for_death
-                && unit.controller == player
-                && geometry::occupies(state, unit, at)
-        })
+    super::minion_entry::sacrifice_candidates(state, player, Some(source))
+        .filter(|unit| unit.id != source && geometry::occupies(state, unit, at))
         .map(|unit| unit.id)
         .collect()
 }

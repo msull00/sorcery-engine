@@ -153,6 +153,24 @@ fn unit_choice(id: Option<u16>) -> Action {
     Action::ChooseEntity { entity_id: id }
 }
 
+/// Rasputin's offering stays through Genesis, but is already committed to banishment.
+pub(super) fn sacrifice_candidates(
+    state: &GameState,
+    player: PlayerId,
+    source: Option<u16>,
+) -> impl Iterator<Item = &Unit> {
+    let offering = source
+        .and_then(|id| state.unit_index(id))
+        .and_then(|index| state.units[index].inherited)
+        .map(|(id, _)| id.get());
+    state.units.iter().filter(move |unit| {
+        !unit.is_avatar
+            && !unit.marked_for_death
+            && unit.controller == player
+            && Some(unit.id) != offering
+    })
+}
+
 pub(crate) fn choices(state: &GameState, ctx: &EffectCtx, step: Step) -> SmallVec<[Action; 4]> {
     let mut out = SmallVec::new();
     let targetable = |unit: &Unit, nearby| {
@@ -227,10 +245,8 @@ pub(crate) fn choices(state: &GameState, ctx: &EffectCtx, step: Step) -> SmallVe
             }
         }
         Step::SacrificeOrDamage { .. } => {
-            for unit in &state.units {
-                if !unit.is_avatar && !unit.marked_for_death && unit.controller == ctx.controller {
-                    out.push(unit_choice(Some(unit.id)));
-                }
+            for unit in sacrifice_candidates(state, ctx.controller, ctx.source_unit) {
+                out.push(unit_choice(Some(unit.id)));
             }
             out.push(unit_choice(None));
         }
